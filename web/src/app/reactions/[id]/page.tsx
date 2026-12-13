@@ -1,0 +1,155 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getUser } from "@/lib/auth";
+import { listSubmissions } from "@/lib/curation";
+import { getReaction } from "@/lib/data";
+import { GAP_TYPES, citationUrl, reactionTitle } from "@/lib/domain";
+import { ContributeForm } from "@/components/contribute-form";
+import { SubmissionList } from "@/components/submission-list";
+import { Breadcrumbs, Card, CheckBadge, Container, Equation, ExternalId, GapBadge, Section } from "@/components/ui";
+
+export async function generateMetadata({ params }: PageProps<"/reactions/[id]">): Promise<Metadata> {
+  const r = await getReaction((await params).id);
+  return { title: r ? reactionTitle(r.name, r.id, r.participants) : "Reaction not found" };
+}
+
+export default async function ReactionPage({ params }: PageProps<"/reactions/[id]">) {
+  const { id } = await params;
+  const [r, user] = await Promise.all([getReaction(id), getUser()]);
+  if (!r) notFound();
+  const submissions = await listSubmissions({ reactionId: id, viewerId: user?.id });
+  const title = reactionTitle(r.name, r.id, r.participants);
+  const pathway = r.pathways.find((p) => p.kind === "metabolic") ?? r.pathways[0];
+  const rheaNum = r.rhea_id?.replace(/^RHEA:/, "");
+
+  return (
+    <Container className="py-8">
+      <Breadcrumbs
+        items={[
+          { href: "/pathways", label: "Pathways" },
+          ...(pathway ? [{ href: `/pathways/${pathway.id}`, label: pathway.name as string }] : []),
+          { label: r.id },
+        ]}
+      />
+      <div className="mt-4">
+        <div className="text-sm font-medium uppercase tracking-wide text-faint">Reaction</div>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight">{title}</h1>
+        {title !== r.name && r.name !== r.id && <p className="mt-1 text-muted">{r.name}</p>}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {r.gaps.length ? r.gaps.map((g) => <GapBadge key={g} type={g} size="md" />) : <CheckBadge>No open gaps</CheckBadge>}
+          {r.spontaneous && <span className="rounded-full bg-surface px-2.5 py-1 text-sm text-muted">Spontaneous</span>}
+        </div>
+      </div>
+
+      <Card className="mt-6 p-5">
+        <div className="text-base">
+          <Equation participants={r.participants} reversible={r.reversible} />
+        </div>
+        <p className="mt-3 text-xs text-faint">
+          {r.reversible ? "Reversible" : "Irreversible"}. Cofactors such as ATP and water are shown in grey. Subscripts mark
+          compartments when the reaction crosses them.
+        </p>
+      </Card>
+
+      <div className="mt-10 grid gap-10 lg:grid-cols-[2fr_1fr]">
+        <div className="space-y-10">
+          {r.gaps.length > 0 && (
+            <Section title="Help fill this gap" id="contribute">
+              <div className="mb-4 space-y-2">
+                {r.gaps.map((g) => (
+                  <p key={g} className="text-sm text-muted">
+                    <span className="font-medium text-gap-strong">{GAP_TYPES[g].label}.</span> {GAP_TYPES[g].description}
+                  </p>
+                ))}
+              </div>
+              <ContributeForm gaps={r.gaps} reactionId={r.id} signedIn={!!user} next={`/reactions/${r.id}#contribute`} />
+            </Section>
+          )}
+
+          <Section title="Enzyme genes" count={r.geneClaims.length}>
+            {r.geneClaims.length ? (
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {r.geneClaims.map((g) => (
+                  <li key={g.id}>
+                    <Link href={`/genes/${g.id}`} className="block rounded-lg border border-line px-3 py-2 hover:border-accent">
+                      <span className="font-medium">{g.symbol}</span>
+                      <span className="ml-2 text-sm text-muted">{g.name}</span>
+                      {g.source_id === "community" && (
+                        <span className="ml-2 rounded bg-accent-soft px-1.5 py-0.5 text-xs text-accent-strong">community</span>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">No enzyme is known for this reaction.</p>
+            )}
+            {r.gene_rule && (
+              <details className="mt-3 text-sm">
+                <summary className="cursor-pointer text-muted">Gene rule from the model</summary>
+                <p className="mt-2 break-words font-mono text-xs text-muted">{r.gene_rule}</p>
+              </details>
+            )}
+          </Section>
+
+          <Section title="Evidence" count={r.evidence.length}>
+            {r.evidence.length ? (
+              <ul className="space-y-1.5 text-sm">
+                {r.evidence.map((e) => (
+                  <li key={`${e.kind}-${e.ref}-${e.predicate}`} className="flex flex-wrap items-baseline gap-2">
+                    <a className="link" href={citationUrl(e.kind, e.ref)} target="_blank" rel="noreferrer">
+                      {e.kind === "pmid" ? `PMID ${e.ref}` : e.kind === "doi" ? `doi:${e.ref}` : e.ref}
+                    </a>
+                    <span className="text-xs text-faint">
+                      {e.predicate === "catalyzed_by" ? `supports ${e.gene_symbol} as the enzyme` : "supports the reaction"} ·{" "}
+                      {e.source_name}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">No citations yet.</p>
+            )}
+          </Section>
+
+          <Section title="Contributions" count={submissions.length}>
+            <SubmissionList submissions={submissions} viewerId={user?.id ?? null} showTarget={false} />
+          </Section>
+        </div>
+
+        <aside className="space-y-8">
+          <Section title="Pathways">
+            <ul className="space-y-1 text-sm">
+              {r.pathways.map((p) => (
+                <li key={p.id}>
+                  <Link className="link" href={`/pathways/${p.id}`}>
+                    {p.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+          <Section title="Identifiers">
+            <dl>
+              <ExternalId label="Pathways" id={r.id} />
+              <ExternalId label="Rhea" id={r.rhea_id} href={rheaNum ? `https://www.rhea-db.org/rhea/${rheaNum}` : undefined} />
+              {r.ec_codes.map((ec) => (
+                <ExternalId key={ec} label="EC" id={ec} href={`https://enzyme.expasy.org/EC/${ec}`} />
+              ))}
+              <ExternalId label="Reactome" id={r.reactome_id} href={r.reactome_id ? `https://reactome.org/content/detail/${r.reactome_id}` : undefined} />
+              <ExternalId label="MetaNetX" id={r.metanetx_id} href={r.metanetx_id ? `https://www.metanetx.org/equa_info/${r.metanetx_id}` : undefined} />
+              <ExternalId label="BiGG" id={r.bigg_id} href={r.bigg_id ? `http://bigg.ucsd.edu/universal/reactions/${r.bigg_id}` : undefined} />
+              <ExternalId label="KEGG" id={r.kegg_id} href={r.kegg_id ? `https://www.kegg.jp/entry/${r.kegg_id}` : undefined} />
+            </dl>
+          </Section>
+          <p className="text-xs text-faint">
+            <Link className="hover:underline" href={`/api/reactions/${r.id}`}>
+              This reaction as JSON
+            </Link>
+          </p>
+        </aside>
+      </div>
+    </Container>
+  );
+}

@@ -1,0 +1,28 @@
+import Link from "next/link";
+
+export function SiteFooter() {
+  return (
+    <footer className="mt-16 border-t border-line bg-surface">
+      <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-8 text-sm text-muted sm:flex-row sm:justify-between sm:px-6">
+        <p>
+          Data from{" "}
+          <a className="link" href="https://github.com/SysBioChalmers/Human-GEM">
+            Human-GEM
+          </a>{" "}
+          (Chalmers, CC BY 4.0) and community contributors. Free and open.
+        </p>
+        <p className="flex gap-4">
+          <Link className="link" href="/about">
+            Sources &amp; licenses
+          </Link>
+          <Link className="link" href="/api-docs">
+            API
+          </Link>
+          <a className="link" href="https://github.com/TheBeege/pathways">
+            GitHub
+          </a>
+        </p>
+      </div>
+    </footer>
+  );
+}

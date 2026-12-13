@@ -1,0 +1,26 @@
+name: Sync Human-GEM
+
+# Re-imports Human-GEM into the production database every week.
+# Needs a DATABASE_URL repository secret (e.g. the Neon connection string).
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'TheBeege/pathways' }}
+    defaults:
+      run:
+        working-directory: importers
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - name: Import
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "No DATABASE_URL secret set; skipping."; exit 0; fi
+          uv run pathways-import human-gem

@@ -1,0 +1,78 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { getStats } from "@/lib/data";
+import { ACCEPT_SCORE, GAP_ORDER, GAP_TYPES, POINTS } from "@/lib/domain";
+import { Container } from "@/components/ui";
+
+export const metadata: Metadata = { title: "About, sources & licenses" };
+
+export default async function AboutPage() {
+  const stats = await getStats();
+  return (
+    <Container className="max-w-3xl py-10">
+      <h1 className="text-3xl font-semibold tracking-tight">About Pathways</h1>
+      <div className="mt-6 space-y-5 text-[15px] leading-7 text-ink">
+        <p>
+          Pathways is a free, open map of human metabolism. It aims to be the easiest way to look up how a molecule is
+          made or used, which enzymes are involved, and what the evidence is. It also shows, plainly, where that evidence
+          runs out, and lets researchers fill the gaps.
+        </p>
+
+        <h2 className="pt-4 text-xl font-semibold">Where the data comes from</h2>
+        <p>
+          The reaction network comes from{" "}
+          <a className="link" href="https://github.com/SysBioChalmers/Human-GEM">
+            Human-GEM
+          </a>{" "}
+          version {stats.sourceVersion}, the community genome-scale model of human metabolism maintained at Chalmers
+          University of Technology. Human-GEM is licensed under{" "}
+          <a className="link" href="https://creativecommons.org/licenses/by/4.0/">
+            CC BY 4.0
+          </a>
+          . Please cite: Robinson JL et al. (2020) An atlas of human metabolism.{" "}
+          <em>Science Signaling</em> 13(624):eaaz1482.
+        </p>
+        <p>
+          Pathways do not copy KEGG, so its content can be freely reused. Links to KEGG, Rhea, ChEBI, UniProt and other
+          databases are provided for convenience.
+        </p>
+        <p>
+          Community contributions are published under CC BY 4.0 and credited to their authors.
+        </p>
+
+        <h2 className="pt-4 text-xl font-semibold">What counts as a gap</h2>
+        <ul className="list-disc space-y-2 pl-5">
+          {GAP_ORDER.map((t) => (
+            <li key={t}>
+              <span className="font-medium">{GAP_TYPES[t].label}.</span> {GAP_TYPES[t].description}
+            </li>
+          ))}
+        </ul>
+        <p>Gaps are computed from the data, so they update automatically when evidence is added.</p>
+
+        <h2 className="pt-4 text-xl font-semibold">How contributions work</h2>
+        <ol className="list-decimal space-y-2 pl-5">
+          <li>Sign in (ORCID for researchers) and open any gap.</li>
+          <li>Submit your evidence: an enzyme, a citation, or a description of what&apos;s missing.</li>
+          <li>
+            Other contributors review it in the <Link className="link" href="/review">review queue</Link>. At a score of{" "}
+            {ACCEPT_SCORE} it&apos;s accepted and applied to the map.
+          </li>
+          <li>
+            You earn {POINTS.accepted} points per accepted contribution and {POINTS.vote} per review, shown on the{" "}
+            <Link className="link" href="/leaderboard">leaderboard</Link>.
+          </li>
+        </ol>
+
+        <h2 className="pt-4 text-xl font-semibold">Open source</h2>
+        <p>
+          The code is on{" "}
+          <a className="link" href="https://github.com/TheBeege/pathways">
+            GitHub
+          </a>{" "}
+          under the MIT license, and there is a free <Link className="link" href="/api-docs">JSON API</Link>.
+        </p>
+      </div>
+    </Container>
+  );
+}
