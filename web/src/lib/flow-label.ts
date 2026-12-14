@@ -21,5 +21,7 @@ export function flowLabel(name: string): string[] {
 export type FlowLayout = "flat" | "class" | "process" | "neighborhood";
 export const FLOW_LAYOUTS: { id: FlowLayout; label: string }[] = [
   { id: "flat", label: "Fewest crossings" },
+  { id: "class", label: "Boxes by molecule type" },
+  { id: "process", label: "Boxes by what it does" },
   { id: "neighborhood", label: "Boxes by neighborhood" },
 ];

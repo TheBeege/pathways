@@ -31,6 +31,14 @@ test("flow map shows which pathways feed which", async ({ page }) => {
   await expect(page.getByText(/· \d+ crossings$/)).toBeVisible();
   await expect(map.locator("text").filter({ hasText: /^Around / }).first()).toBeAttached();
 
+  // Boxes by molecule type: links between boxes are bundled, and there are few crossings.
+  await page.getByLabel("Layout").selectOption("class");
+  await expect(map.locator("text").filter({ hasText: /^Lipids & steroids$/ })).toBeAttached();
+  await expect(map.locator('path[marker-end="url(#flow-bundle)"]').first()).toBeAttached();
+  const crossings = Number((await page.getByText(/· \d+ crossings$/).textContent())?.match(/(\d+) crossings/)?.[1]);
+  expect(crossings).toBeLessThan(30);
+  await page.getByLabel("Layout").selectOption("neighborhood");
+
   await page.getByRole("link", { name: "More links" }).click();
   await expect(page).toHaveURL(/links=more.*layout=neighborhood/);
   await expect(page.getByRole("link", { name: "More links" })).toHaveAttribute("aria-current", "true");
