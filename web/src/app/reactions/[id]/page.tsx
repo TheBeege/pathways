@@ -127,6 +127,12 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
           </Section>
 
           <Section title="Evidence" count={r.evidence.length}>
+            <p className="mb-3 text-sm text-muted">
+              Know a paper about this reaction?{" "}
+              <Link className="link" href={`/contribute/paper?add=${encodeURIComponent(r.id)}`}>
+                Add evidence from a paper
+              </Link>
+            </p>
             {r.evidence.length ? (
               <>
                 <EvidenceSummary evidence={r.evidence} />

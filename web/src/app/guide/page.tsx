@@ -20,6 +20,13 @@ export default function GuidePage() {
           A gap is a place where the map of human metabolism has no evidence behind it. Each one you close makes the map
           more trustworthy for everyone who uses it. Most take five to fifteen minutes.
         </p>
+        <p>
+          Starting from a paper instead, perhaps your own?{" "}
+          <Link className="link" href="/contribute/paper">
+            Add evidence from a paper
+          </Link>
+          : paste its PubMed ID or DOI and tick what it shows.
+        </p>
 
         <h2 className={h2}>1. Pick a gap</h2>
         <p>

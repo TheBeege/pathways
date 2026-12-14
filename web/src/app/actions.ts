@@ -67,6 +67,29 @@ export async function submitContributionAction(_: ContributionState, form: FormD
   return { ok: true, at: Date.now() };
 }
 
+export async function submitPaperAction(_: ContributionState, form: FormData): Promise<ContributionState & { filed?: number; skipped?: string[] }> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in first." };
+  const citation = String(form.get("citation") ?? "");
+  const statements = form
+    .getAll("statement")
+    .map(String)
+    .map((v) => {
+      const [reactionId, geneId] = v.split("|");
+      return { reactionId, geneId: geneId || null };
+    })
+    .filter((s) => s.reactionId);
+  try {
+    const { createPaperSubmissions } = await import("@/lib/curation");
+    const { filed, skipped } = await createPaperSubmissions(user, citation, statements, String(form.get("note") ?? "").trim() || null);
+    revalidatePath("/", "layout");
+    return { ok: filed > 0, at: Date.now(), filed, skipped, error: filed ? undefined : skipped[0] };
+  } catch (err) {
+    if (err instanceof CurationError) return { error: err.message };
+    throw err;
+  }
+}
+
 export async function voteAction(
   _: { error?: string; status?: string },
   form: FormData,

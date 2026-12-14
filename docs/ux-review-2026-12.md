@@ -30,6 +30,12 @@ missing pieces. Missing = can't be done.
   detect), hub metabolites such as ATP and water are left out by default, merged inputs are
   named ("HMDB0000190 and L-lactate are the same"), unmatched names get "did you mean" picks,
   and results state the tested set size, the hubs left out and the Human-GEM version.
+- Recommendation 5 (paper-first contributions): done. /contribute/paper takes a PMID or DOI,
+  reads the title and abstract from Europe PMC, suggests reactions from the genes and
+  metabolites it mentions, and files ticked statements ("happens in humans", "gene X is the
+  enzyme") for review. Its link can be sent to a co-author. Inviting authors when a paper
+  appears is still open.
+
 - Recommendation 7 (gap quality): done. Curators can mark "not a gap, because…" with a reason.
   Good first gaps now need a few specific human candidate enzymes (or a complete EC number), and
   leave out gaps already fixed in Human-GEM's development version and enzymes humans lost

@@ -22,6 +22,7 @@ const PAGES = [
   "/review",
   "/leaderboard",
   "/guide",
+  "/contribute/paper?ref=12345678&add=MAR04388",
   "/downloads",
   "/about",
   "/signin",
