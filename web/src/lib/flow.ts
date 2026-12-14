@@ -8,8 +8,8 @@ import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.j
 import { query } from "./db";
 import { isCurrency } from "./domain";
 import { listPathways } from "./data";
-import { flowLabel, FLOW_CHAR_W } from "./flow-label";
-import { groupOf } from "./grouping";
+import { flowLabel, FLOW_CHAR_W, type FlowLayout } from "./flow-label";
+import { groupOf, networkClusters } from "./grouping";
 
 export interface FlowNode {
   id: string;
@@ -33,14 +33,27 @@ export interface FlowEdge {
   points: { x: number; y: number }[];
 }
 
+export interface FlowGroup {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface Flow {
   nodes: FlowNode[];
   edges: FlowEdge[];
+  groups: FlowGroup[];
   width: number;
   height: number;
+  crossings: number;
 }
 
 export type FlowDetail = "backbone" | "more";
+
+export type { FlowLayout } from "./flow-label";
 
 /** Molecules in more than this many pathways are hubs (water-like) and say little about flow. */
 const HUB = 30;
@@ -148,19 +161,51 @@ export async function flowEdges(detail: FlowDetail, opts: { k?: number; strict?:
 const cache = new Map<string, { at: number; flow: Promise<Flow> }>();
 const TTL = 10 * 60 * 1000;
 
-export function getFlow(detail: FlowDetail = "backbone"): Promise<Flow> {
-  const hit = cache.get(detail);
+export function getFlow(detail: FlowDetail = "backbone", layout: FlowLayout = "flat"): Promise<Flow> {
+  const key = `${detail}:${layout}`;
+  const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.flow;
-  const flow = buildFlow(detail);
-  cache.set(detail, { at: Date.now(), flow });
-  flow.catch(() => cache.delete(detail));
+  const flow = buildFlow(detail, layout);
+  cache.set(key, { at: Date.now(), flow });
+  flow.catch(() => cache.delete(key));
   return flow;
 }
 
-async function buildFlow(detail: FlowDetail): Promise<Flow> {
+async function buildFlow(detail: FlowDetail, layout: FlowLayout): Promise<Flow> {
   const { edges, pathways } = await flowEdges(detail);
   const linked = new Set(edges.flatMap((e) => [e.source, e.target]));
   const nodes = pathways.filter((p) => linked.has(p.id));
+  const leaf = (p: (typeof nodes)[number]): ElkNode => {
+    const lines = flowLabel(p.name);
+    return { id: p.id, width: Math.max(...lines.map((l) => l.length)) * FLOW_CHAR_W + 22, height: lines.length * 14 + 16 };
+  };
+
+  // Group boxes, if any.
+  let groupOfNode: ((p: (typeof nodes)[number]) => { id: string; name: string; order: number }) | null = null;
+  if (layout === "neighborhood") {
+    const clusters = networkClusters(nodes, edges.map((e) => ({ ...e, shared: e.weight })));
+    groupOfNode = (p) => clusters.get(p.id) ? { ...clusters.get(p.id)!, order: 0 } : { id: "loose", name: "Smaller links", order: 1 };
+  } else if (layout !== "flat") {
+    groupOfNode = (p) => groupOf({ ...p, cluster: null }, layout);
+  }
+  let children: ElkNode[];
+  const groupNames = new Map<string, string>();
+  if (groupOfNode) {
+    const byGroup = new Map<string, ElkNode[]>();
+    for (const p of nodes) {
+      const g = groupOfNode(p);
+      groupNames.set(`g:${g.id}`, g.name);
+      byGroup.set(`g:${g.id}`, [...(byGroup.get(`g:${g.id}`) ?? []), leaf(p)]);
+    }
+    children = [...byGroup].map(([id, kids]) => ({
+      id,
+      layoutOptions: { "elk.padding": "[top=30,left=14,bottom=14,right=14]" },
+      children: kids,
+    }));
+  } else {
+    children = nodes.map(leaf);
+  }
+
   const elk = new ELK();
   const input: ElkNode = {
     id: "root",
@@ -183,22 +228,47 @@ async function buildFlow(detail: FlowDetail): Promise<Flow> {
       "elk.aspectRatio": "1.3",
       "elk.layered.compaction.connectedComponents": "true",
       "elk.randomSeed": "1",
+      ...(groupOfNode ? { "elk.hierarchyHandling": "INCLUDE_CHILDREN" } : {}),
     },
-    children: nodes.map((p) => {
-      const lines = flowLabel(p.name);
-      return {
-        id: p.id,
-        width: Math.max(...lines.map((l) => l.length)) * FLOW_CHAR_W + 22,
-        height: lines.length * 14 + 16,
-      };
-    }),
+    children,
     edges: edges.map((e, i) => ({ id: `e${i}`, sources: [e.source], targets: [e.target] })),
   };
   const graph: ElkNode = await elk.layout(input);
-  const pos = new Map((graph.children ?? []).map((c) => [c.id, c]));
+
+  // Collect absolute positions: ELK gives child coordinates relative to their parent, and edge
+  // coordinates relative to the container that holds the edge.
+  const pos = new Map<string, { x: number; y: number; w: number; h: number }>();
+  const groups: FlowGroup[] = [];
+  const routed = new Map<string, { x: number; y: number }[]>();
+  const walk = (n: ElkNode, ox: number, oy: number) => {
+    for (const e of (n.edges ?? []) as ElkExtendedEdge[]) {
+      const sec = e.sections?.[0];
+      if (sec) routed.set(e.id, [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint].map((q) => ({ x: q.x + ox, y: q.y + oy })));
+    }
+    for (const c of n.children ?? []) {
+      const x = ox + (c.x ?? 0);
+      const y = oy + (c.y ?? 0);
+      if (c.children?.length) {
+        groups.push({ id: c.id, name: groupNames.get(c.id) ?? c.id, x, y, w: c.width ?? 0, h: c.height ?? 0 });
+        walk(c, x, y);
+      } else pos.set(c.id, { x, y, w: c.width ?? 0, h: c.height ?? 0 });
+    }
+  };
+  walk(graph, 0, 0);
+
+  const flowEdgesOut: FlowEdge[] = edges.map((e, i) => ({
+    id: `e${i}`,
+    source: e.source,
+    target: e.target,
+    weight: e.weight,
+    examples: e.examples,
+    points: routed.get(`e${i}`) ?? [],
+  }));
   return {
     width: graph.width ?? 0,
     height: graph.height ?? 0,
+    crossings: countCrossings(flowEdgesOut),
+    groups,
     nodes: nodes.map((p) => {
       const c = pos.get(p.id)!;
       return {
@@ -207,18 +277,10 @@ async function buildFlow(detail: FlowDetail): Promise<Flow> {
         reactions: p.reactions,
         gapReactions: p.gapReactions,
         group: groupOf({ ...p, cluster: null }, "process").name,
-        x: c.x ?? 0,
-        y: c.y ?? 0,
-        w: c.width ?? 0,
-        h: c.height ?? 0,
+        ...c,
       };
     }),
-    edges: ((graph.edges ?? []) as ElkExtendedEdge[]).map((ge) => {
-      const e = edges[Number(ge.id.slice(1))];
-      const sec = ge.sections?.[0];
-      const points = sec ? [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint] : [];
-      return { id: ge.id, source: e.source, target: e.target, weight: e.weight, examples: e.examples, points };
-    }),
+    edges: flowEdgesOut,
   };
 }
 

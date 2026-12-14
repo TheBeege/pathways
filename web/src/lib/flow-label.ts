@@ -16,3 +16,10 @@ export function flowLabel(name: string): string[] {
   if (lines.length > 3) return [...lines.slice(0, 2), `${lines.slice(2).join(" ").slice(0, MAX_LINE - 1)}…`];
   return lines;
 }
+
+/** "flat" puts no boxes around pathways and has the fewest crossings. */
+export type FlowLayout = "flat" | "class" | "process" | "neighborhood";
+export const FLOW_LAYOUTS: { id: FlowLayout; label: string }[] = [
+  { id: "flat", label: "Fewest crossings" },
+  { id: "neighborhood", label: "Boxes by neighborhood" },
+];

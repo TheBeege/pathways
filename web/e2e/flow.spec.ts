@@ -5,7 +5,7 @@ test("flow map shows which pathways feed which", async ({ page }) => {
   await page.waitForLoadState("networkidle");
   const map = page.getByTestId("flow-map");
   await expect(map).toBeVisible();
-  await expect(page.getByText(/^\d+ pathways · \d+ links$/)).toBeVisible();
+  await expect(page.getByText(/^\d+ pathways · \d+ links · \d+ crossings$/)).toBeVisible();
   expect(await map.locator("g[data-id]").count()).toBeGreaterThan(50);
   expect(await map.locator("path[marker-end]").count()).toBeGreaterThan(50);
 
@@ -26,7 +26,12 @@ test("flow map shows which pathways feed which", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Open pathway" })).toBeVisible();
   await expect(page.getByText(/^(Fed by|Feeds)$/).first()).toBeVisible();
 
+  await page.getByLabel("Layout").selectOption("neighborhood");
+  await expect(page).toHaveURL(/layout=neighborhood/);
+  await expect(page.getByText(/· \d+ crossings$/)).toBeVisible();
+  await expect(map.locator("text").filter({ hasText: /^Around / }).first()).toBeAttached();
+
   await page.getByRole("link", { name: "More links" }).click();
-  await expect(page).toHaveURL(/links=more/);
+  await expect(page).toHaveURL(/links=more.*layout=neighborhood/);
   await expect(page.getByRole("link", { name: "More links" })).toHaveAttribute("aria-current", "true");
 });
