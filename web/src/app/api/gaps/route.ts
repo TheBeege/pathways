@@ -8,6 +8,7 @@ export async function GET(req: NextRequest) {
   const result = await listGaps({
     type: isGapType(type) ? type : undefined,
     pathway: sp.get("pathway") ?? undefined,
+    good: sp.get("good") === "1",
     page: Number(sp.get("page")) || 1,
     pageSize: Math.min(200, Number(sp.get("pageSize")) || 50),
   });

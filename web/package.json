@@ -9,7 +9,8 @@
     "lint": "eslint",
     "snapshot": "tsx scripts/build-snapshot.ts",
     "snapshot:migrate": "tsx scripts/migrate-snapshot.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "snapshot:copy": "tsx scripts/snapshot-copy.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

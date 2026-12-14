@@ -10,3 +10,21 @@ uv run pathways-import human-gem    # download and import Human-GEM (about a min
 ```
 
 `human-gem --ref v2.1.1` pins a Human-GEM release, and `--model-dir DIR` uses files you've already downloaded.
+
+```shell
+uv run pathways-import checks       # gap quality, after human-gem (and ideally enrich)
+```
+
+`checks` brings in what other tools already know about each gap:
+
+- `qc`: Human-GEM's own QC results for the same ref (`data/testResults/macaw_results.tsv` and
+  `balance_results.csv`): MACAW dead-end and duplicate flags and mass/charge imbalance. Dead ends
+  are grouped into clusters of reactions that share a (non-hub) metabolite, as MACAW does.
+- `upstream`: diffs our reactions against Human-GEM's `develop` branch (`--upstream-ref`) and
+  records gaps it already fixes (gene added, chemistry mapped, reaction removed).
+- `enzymes`: candidate human enzymes for orphan reactions (UniProt: same Rhea reaction or complete
+  EC; HGNC: same EC), and orphan reactions whose enzyme humans lost (another mammal has it, HGNC
+  says the human gene is a pseudogene, e.g. CMAH) or never had. Without UniProt it falls back to
+  HGNC plus a short list of well-known losses, each still confirmed by HGNC.
+
+`--only qc,upstream,enzymes` runs a subset.

@@ -1,0 +1,7 @@
+Entry	Gene Names (primary)	Organism	Organism (ID)	EC number	Rhea ID
+P52789	HK2	Homo sapiens (Human)	9606	2.7.1.1	RHEA:17825 RHEA:22740
+Q61419	Cmah	Mus musculus (Mouse)	10090	1.14.18.2	RHEA:16145
+Q9QXX0	Uox	Mus musculus (Mouse)	10090	1.7.3.3	RHEA:21368
+P00001	Foo1	Rattus norvegicus (Rat)	10116	9.9.9.9	
+P00338	LDHA	Homo sapiens (Human)	9606	1.1.1.27	RHEA:23444
+Q9Y471	CMAHP	Homo sapiens (Human)	9606	1.14.18.2	

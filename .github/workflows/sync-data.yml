@@ -1,7 +1,8 @@
 name: Sync data
 
 # Re-imports Human-GEM, then UniProt, Human Protein Atlas, Reactome, NCBI gene2pubmed and
-# Europe PMC paper records, every week, and records a landscape snapshot for /landscape.
+# Europe PMC paper records, then the gap-quality checks (Human-GEM QC,
+# fixes on Human-GEM's develop branch, enzyme hints), every week, and records a landscape snapshot for /landscape.
 # Needs a DATABASE_URL repository secret (e.g. the Neon connection string).
 on:
   schedule:
@@ -26,3 +27,4 @@ jobs:
           if [ -z "$DATABASE_URL" ]; then echo "No DATABASE_URL secret set; skipping."; exit 0; fi
           uv run pathways-import human-gem
           uv run pathways-import enrich
+          uv run pathways-import checks

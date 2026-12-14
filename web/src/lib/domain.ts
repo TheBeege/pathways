@@ -254,3 +254,15 @@ export const REPORT_PROBLEMS: Record<ReportProblem, { label: string; targets: Re
 export function isReportProblem(value: string | null | undefined): value is ReportProblem {
   return !!value && value in REPORT_PROBLEMS;
 }
+
+/** Why a curator closed a gap without filling it (migration 011). */
+export const DISMISS_REASONS = {
+  not_in_humans: "Not in humans (the enzyme or reaction doesn't exist in people)",
+  spontaneous: "Happens on its own, no enzyme needed",
+  model_artifact: "Modeling artifact (a pool, lumped or placeholder reaction)",
+  fixed_upstream: "Already fixed in Human-GEM",
+  known_elsewhere: "Answered elsewhere (cite it in the note)",
+  other: "Other (explain in the note)",
+} as const;
+export type DismissReason = keyof typeof DISMISS_REASONS;
+export const isDismissReason = (v: string): v is DismissReason => v in DISMISS_REASONS;

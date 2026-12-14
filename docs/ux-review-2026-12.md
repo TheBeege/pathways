@@ -27,6 +27,12 @@ missing pieces. Missing = can't be done.
   journal, "review", and the species PubMed indexed them under (MeSH), with a one-line summary
   ("3 of 4 papers studied humans"). Evidence type (direct assay vs inferred) is still open.
 
+- Recommendation 7 (gap quality): done. Curators can mark "not a gap, because…" with a reason.
+  Good first gaps now need a few specific human candidate enzymes (or a complete EC number), and
+  leave out gaps already fixed in Human-GEM's development version and enzymes humans lost
+  (CMAH, urate oxidase). Human-GEM's MACAW dead-end and balance checks show on each reaction, and
+  dead ends are grouped into clusters on /gaps/checks.
+
 ## Scorecard
 
 | ID | Use case | Priority | Result |

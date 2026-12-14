@@ -1,0 +1,6 @@
+hgnc_id	symbol	name	locus_group	locus_type	status	location	alias_symbol	alias_name	prev_symbol	prev_name	gene_group	ensembl_gene_id	uniprot_ids	enzyme_id
+HGNC:4923	HK2	hexokinase 2	protein-coding gene	gene with protein product	Approved	2p12	HKII				Hexokinase family	ENSG00000159399	P52789	2.7.1.1
+HGNC:6535	LDHA	lactate dehydrogenase A	protein-coding gene	gene with protein product	Approved	11p15.1					L-lactate dehydrogenase family	ENSG00000134333	P00338	1.1.1.27
+HGNC:6541	LDHB	lactate dehydrogenase B	protein-coding gene	gene with protein product	Approved	12p12.1					L-lactate dehydrogenase family	ENSG00000111716	P07195	1.1.1.27
+HGNC:43695	URAHP	urate (hydroxyiso-) hydrolase, pseudogene	pseudogene	pseudogene	Approved	16q24.3	URAH	HIU hydrolase			Unitary pseudogenes	ENSG00000222019		3.5.2.17
+HGNC:2098	CMAHP	cytidine monophospho-N-acetylneuraminic acid hydroxylase, pseudogene	pseudogene	pseudogene	Approved	6p22.3			CMAH	cytidine monophosphate-N-acetylneuraminic acid hydroxylase (CMP-N-acetylneuraminate monooxygenase)(pseudogene)	"Metallo-beta-lactamase fold containing family|Unitary pseudogenes"	ENSG00000168405	Q9Y471	

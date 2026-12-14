@@ -3,6 +3,7 @@ import Link from "next/link";
 import { countGoodGaps, getGapCounts, getPathway, listGaps, listPathways } from "@/lib/data";
 import { COMPARTMENT_NAMES, GAP_ORDER, GAP_TYPES, isGapType } from "@/lib/domain";
 import { Container, GapIcon, Pagination } from "@/components/ui";
+import { countFixedUpstream, gapNotes, upstreamLabel } from "@/lib/quality";
 
 export const metadata: Metadata = { title: "Open gaps" };
 
@@ -18,6 +19,10 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
     pathwayId ? getPathway(pathwayId) : null,
     listPathways(),
     countGoodGaps(),
+  ]);
+  const [notes, fixedUpstream] = await Promise.all([
+    gapNotes(gaps.rows.map((g) => g.reaction_id).filter((id): id is string => !!id)),
+    countFixedUpstream(),
   ]);
   const href = (o: { type?: string; page?: number; pathway?: string | null; good?: boolean }) => {
     const p = new URLSearchParams();
@@ -38,6 +43,14 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
       <p className="mt-2 max-w-2xl text-muted">
         Places where the map of human metabolism runs out of evidence. Pick one you know something about, add a citation,
         and other contributors will review it.
+      </p>
+      <p className="mt-2 max-w-2xl text-sm text-muted">
+        Each gap is checked against Human-GEM&apos;s own quality control, its development version, UniProt and HGNC, so you
+        can see when a gap is already fixed, when humans simply lack the enzyme, and which human proteins could fill it.
+        {fixedUpstream > 0 && ` ${fixedUpstream.toLocaleString("en-US")} gaps are already fixed in Human-GEM's next version and are listed last.`}{" "}
+        <Link className="link" href="/gaps/checks">
+          Dead ends grouped by pathway
+        </Link>
       </p>
 
       <div className="mt-8 flex flex-wrap gap-2" role="tablist" aria-label="Gap type">
@@ -76,8 +89,9 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
       {type && <p className="mt-4 max-w-3xl text-sm text-muted">{GAP_TYPES[type].description} {GAP_TYPES[type].help}</p>}
       {good && (
         <p className="mt-4 max-w-3xl text-sm text-muted">
-          Gaps you can close with one lookup: the enzyme or its EC number is already known, so the answer is usually one
-          UniProt, Rhea or PubMed search away. New here? Read the{" "}
+          Gaps you can close with one lookup: the enzyme is known and needs a paper, a few specific human proteins are
+          candidates, or a complete EC number points to the chemistry. The answer is usually one UniProt, Rhea or PubMed
+          search away. Gaps already fixed in Human-GEM, and enzymes humans don&apos;t have, are left out. New here? Read the{" "}
           <Link className="link" href="/guide">
             contributor guide
           </Link>
@@ -127,6 +141,7 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
           </thead>
           <tbody className="divide-y divide-line">
             {gaps.rows.map((g) => {
+              const note = g.reaction_id ? notes.get(g.reaction_id) : undefined;
               const target = g.reaction_id ? `/reactions/${g.reaction_id}#contribute` : `/molecules/${g.molecule_id}#contribute`;
               const name = g.reaction_id
                 ? /^MAR\d+$/.test(g.reaction_name ?? "")
@@ -147,13 +162,29 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
                       <div className="mt-0.5 text-xs text-muted">
                         {g.gap_type === "unsupported_reaction" && g.hint_genes?.length
                           ? `Enzyme known (${g.hint_genes.slice(0, 3).join(", ")}): find a paper showing it does this.`
-                          : g.gap_type === "orphan_reaction" && g.hint_ec?.length
-                            ? `EC ${g.hint_ec[0]}: look it up in UniProt for the human gene.`
-                            : g.hint_ec?.length
-                              ? `EC ${g.hint_ec[0]}: search Rhea by EC number for the matching reaction.`
-                              : null}
+                          : g.gap_type === "orphan_reaction" && note?.hints?.length
+                            ? `Candidates: ${note.hints.join(", ")}. Check which one UniProt or a paper shows doing this.`
+                            : g.gap_type === "orphan_reaction" && g.hint_ec?.length
+                              ? `EC ${g.hint_ec[0]}: look it up in UniProt for the human gene.`
+                              : g.hint_ec?.length
+                                ? `EC ${g.hint_ec[0]}: search Rhea by EC number for the matching reaction.`
+                                : null}
                       </div>
                     )}
+                    {note?.upstream && (
+                      <div className="mt-1 text-xs font-medium text-good">✓ {upstreamLabel(note.upstream.change, note.upstream.detail)}</div>
+                    )}
+                    {note?.absence && g.gap_type === "orphan_reaction" && (
+                      <div className="mt-1 text-xs font-medium text-amber-800">
+                        Probably not in humans{note.absence.symbol ? ` (${note.absence.symbol} is a pseudogene)` : ""}
+                      </div>
+                    )}
+                    {!g.good && g.gap_type === "orphan_reaction" && !note?.absence && note?.hints?.length ? (
+                      <div className="mt-0.5 text-xs text-muted">
+                        {note.hintCount} candidate{note.hintCount === 1 ? "" : "s"} share its EC number ({note.hints.join(", ")}
+                        {(note.hintCount ?? 0) > note.hints.length ? ", …" : ""})
+                      </div>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-gap-strong">{GAP_TYPES[g.gap_type].label}</td>
                   <td className="px-4 py-3">

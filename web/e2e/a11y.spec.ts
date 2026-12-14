@@ -12,6 +12,8 @@ const PAGES = [
   "/genes/ENSG00000159399",
   "/gaps",
   "/gaps?good=1",
+  "/gaps/checks",
+  "/reactions/MAR04533",
   "/overlay",
   "/landscape",
   "/landscape/lipid",
