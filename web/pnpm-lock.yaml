@@ -17,6 +17,9 @@ importers:
       cytoscape-dagre:
         specifier: ^4.1.0
         version: 4.1.0(cytoscape@3.35.1)
+      elkjs:
+        specifier: 0.12.2
+        version: 0.12.2
       next:
         specifier: 16.5.1
         version: 16.5.1(@babel/core@7.29.19)(@playwright/test@1.63.0)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1175,6 +1178,9 @@ packages:
 
   electron-to-chromium@1.5.506:
     resolution: {integrity: sha512-JhFskueBono6E/zOUXtRaCigBZ/jMcHXk5xhm3yIoQxTTSjmtff89uj8JbI7xUxRYuTJ5FhArUlfqF1MkD+wjw==}
+
+  elkjs@0.12.2:
+    resolution: {integrity: sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==}
 
   emoji-regex@9.2.2:
     resolution: {integrity: sha512-L18DaJsXSUk2+42pv8mLs5jJT2hqFkFE4j21wOmgbUqsZ2hL72NsUU785g9RXgo3s0ZNgVl42TiHp3ZtOv/Vyg==}
@@ -3187,6 +3193,8 @@ snapshots:
       gopd: 1.2.0
 
   electron-to-chromium@1.5.506: {}
+
+  elkjs@0.12.2: {}
 
   emoji-regex@9.2.2: {}
 

@@ -1,0 +1,30 @@
+import type { Metadata } from "next";
+import { getFlow, type FlowDetail } from "@/lib/flow";
+import { Container } from "@/components/ui";
+import { FlowMap } from "@/components/flow-map";
+import { MapTabs } from "@/components/map-tabs";
+
+export const metadata: Metadata = {
+  title: "How metabolism flows",
+  description: "A map of which human metabolic pathways feed which, laid out so that as few lines as possible cross.",
+};
+
+export default async function FlowPage(props: PageProps<"/map/flow">) {
+  const sp = await props.searchParams;
+  const detail: FlowDetail = sp.links === "more" ? "more" : "backbone";
+  const flow = await getFlow(detail);
+  return (
+    <Container className="py-8">
+      <h1 className="text-3xl font-semibold tracking-tight">Map of human metabolism</h1>
+      <MapTabs current="flow" />
+      <p className="mt-4 max-w-3xl text-muted">
+        Arrows run from a pathway that makes a metabolite to a pathway that uses it, so the map reads top to bottom.
+        Only each pathway&apos;s strongest links are shown, and cofactors such as ATP and water are left out. Tap a
+        pathway to see what feeds it and what it feeds; tap again to open it.
+      </p>
+      <div className="mt-5">
+        <FlowMap key={detail} flow={flow} detail={detail} />
+      </div>
+    </Container>
+  );
+}

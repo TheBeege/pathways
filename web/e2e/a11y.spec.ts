@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 const PAGES = [
   "/",
   "/map",
+  "/map/flow",
   "/pathways",
   "/pathways/glycolysis-gluconeogenesis",
   "/reactions/MAR04394",

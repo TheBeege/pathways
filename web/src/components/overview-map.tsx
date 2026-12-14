@@ -27,7 +27,7 @@ const GROUP_COLORS = [
 ];
 
 /** Complete pathways are teal; the more gaps, the more amber. */
-function completenessColor(done: number): string {
+export function completenessColor(done: number): string {
   const a = [245, 158, 11];
   const b = [15, 118, 110];
   const t = Math.max(0, Math.min(1, done));
