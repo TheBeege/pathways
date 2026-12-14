@@ -39,6 +39,13 @@ Should = important for secondary personas or for growth. Could = nice to have.
 | [UC-20](#uc-20) | Use the data from code | P1 | Should |
 | [UC-21](#uc-21) | Make a figure for a paper or talk | P2 P6 | Could |
 | [UC-22](#uc-22) | Test myself on a pathway | P6 | Could |
+| [UC-23](#uc-23) | See where human metabolism is poorly understood | P8 P10 P9 | Should |
+| [UC-24](#uc-24) | Weigh how little is known against how much it matters | P8 P10 | Should |
+| [UC-25](#uc-25) | Understand what it would take to close a gap area | P8 P9 | Should |
+| [UC-26](#uc-26) | Find who works on or near a gap | P9 P8 | Should |
+| [UC-27](#uc-27) | Share a briefing that non-scientists can trust | P8 P10 P9 | Should |
+| [UC-28](#uc-28) | Track how a gap area changes over time | P8 P10 | Could |
+| [UC-29](#uc-29) | Compare a funding portfolio with the gaps | P8 P9 | Could |
 
 ---
 
@@ -286,6 +293,109 @@ Should = important for secondary personas or for growth. Could = nice to have.
 - **Success.** Blank out enzymes or intermediates in a pathway and fill them in; see
   answers and explanations.
 
+## Funding and policy
+
+These use cases serve people who decide where money and effort go but don't read
+reaction equations (P8–P10). They build on the gap data from UC-04 and UC-11, shown at
+a higher level and in plain language. The pattern to follow is the **evidence gap
+map**: a picture of where evidence is plentiful and where it is missing, which informs
+a decision without making it.
+
+<a id="uc-23"></a>
+### UC-23 — See where human metabolism is poorly understood (Should)
+
+- **Who.** P8 scoping a funding call; P10 writing a briefing; P9 orienting before a bid.
+- **Trigger.** "Where are the unknowns in human metabolism?"
+- **Entry point.** A landing page or link aimed at funders, not the search box.
+- **Success.**
+  - One overview of all of human metabolism, grouped into areas a non-biochemist
+    recognises (energy, fats, amino acids, vitamins and cofactors, and so on), showing
+    how well understood each area is.
+  - "Understood" is split into plain categories, not one score: steps with no known
+    enzyme or gene, steps only inferred from other species or models, steps with direct
+    human evidence.
+  - Each figure is a share with its denominator ("41 of 230 steps, 18%"), not a bare count.
+  - Click into an area for a short plain-language summary and its largest gaps.
+  - The first screen has no identifiers, equations or compartments.
+- **Watch for.** Areas looking "well understood" only because the database is thin
+  there. Say when an area is sparsely covered rather than complete.
+
+<a id="uc-24"></a>
+### UC-24 — Weigh how little is known against how much it matters (Should)
+
+- **Who.** P8 deciding between areas; P10 asking "where would investment pay off?".
+- **Success.**
+  - Areas or gaps can be ordered by signals of importance, each shown separately and
+    explained: links to known diseases (for example inherited metabolic disorders), how
+    many other pathways depend on the step, whether the gene is expressed broadly, and
+    how much research attention it has had (papers per gene).
+  - A simple two-way view: importance against how little is known, so "important and
+    neglected" stands out.
+  - The user chooses which signals count; there is no single hidden "priority score".
+  - Each signal links to its source.
+- **Watch for.** Publication counts treated as importance. Attention follows history
+  more than biology, so low attention is a reason to look, not proof of low value.
+
+<a id="uc-25"></a>
+### UC-25 — Understand what it would take to close a gap area (Should)
+
+- **Who.** P8 choosing a grant mechanism and size; P9 judging whether a team could bid.
+- **Success.**
+  - For an area or a set of gaps, a breakdown by the kind of work needed: literature
+    and database search, computational analysis, or new lab work, in plain words and
+    with a rough scale (weeks, months, years).
+  - Which gaps are probably "already answered somewhere" (quick wins for small awards
+    or community effort) and which need new experiments.
+  - Whether anyone has claimed or is working on them already (from UC-12).
+  - Can be copied into a call text or a briefing as-is.
+- **Watch for.** False precision. Effort estimates are rough bands with a stated basis.
+
+<a id="uc-26"></a>
+### UC-26 — Find who works on or near a gap (Should)
+
+- **Who.** P9 building a team; P8 finding reviewers or likely applicants.
+- **Success.**
+  - For a gap area, list the people and groups who published on or contributed to the
+    nearby reactions, enzymes and metabolites, with the papers that put them there.
+  - Filter by institution or country.
+  - Only uses public information: published papers and contributions people chose to
+    make under their ORCID.
+- **Watch for.** Reading this as a ranking of researchers. Show the evidence of
+  relevance, not a score.
+
+<a id="uc-27"></a>
+### UC-27 — Share a briefing that non-scientists can trust (Should)
+
+- **Who.** P8 reporting to a council; P10 writing for legislators; P9 for leadership.
+- **Success.**
+  - Export a short summary of a chosen area or view (a chart plus a few plain sentences)
+    as PDF, image or text.
+  - Every figure carries its definition, date, data version and a citation, and keeps
+    them when copied.
+  - A stable link to the same view, so readers can check it.
+  - Standard caveats are included: gap figures describe what the databases record,
+    not everything that is known; Pathways doesn't recommend what to fund.
+
+<a id="uc-28"></a>
+### UC-28 — Track how a gap area changes over time (Could)
+
+- **Who.** P8 showing what a programme achieved; P10 asking whether the unknown is
+  shrinking.
+- **Success.** For an area, see how its gap figures changed between data versions, and
+  which gaps were closed, with the papers that closed them and the date.
+- **Watch for.** Changes caused by importing new data or changing a gap definition,
+  rather than new science. Label them separately.
+
+<a id="uc-29"></a>
+### UC-29 — Compare a funding portfolio with the gaps (Could)
+
+- **Who.** P8 checking what her funder already covers; P9 mapping his institution.
+- **Success.** Upload or paste a list of genes, papers (DOIs or PMIDs) or grant
+  abstracts; see which areas and gaps they touch and which gaps no item touches.
+  Nothing uploaded is made public.
+- **Watch for.** Mismatched terms in free-text abstracts. Show how each item was
+  matched so it can be corrected.
+
 ---
 
 ## Cross-cutting requirements
@@ -304,3 +414,6 @@ These come up in many use cases, so check them everywhere:
 5. **Contributions are small, structured and credited.** Five minutes, not an
    afternoon. Credit is tied to ORCID and counts accepted work.
 6. **Nothing reads as medical advice.**
+7. **Numbers are honest for non-experts.** Every figure has a plain definition, a
+   denominator, a date and a data version, and says what it can't tell you. Pathways
+   describes the landscape; it never says what to fund or ranks people.
