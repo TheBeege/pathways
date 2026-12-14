@@ -57,7 +57,7 @@ def main() -> None:
             enrich.record_snapshot(conn)
         elif args.command == "enrich":
             only = {x.strip() for x in args.only.split(",")} if args.only else None
-            enrich.run_all(conn, args.cache / "enrich", only, args.refresh)
+            enrich.run_all(conn, args.cache / "enrich", only, args.refresh, reconnect=db.connect)
         elif args.command == "checks":
             only = {x.strip() for x in args.only.split(",")} if args.only else None
             checks.run_all(conn, args.cache / "checks", args.ref, args.upstream_ref, only, args.refresh)
