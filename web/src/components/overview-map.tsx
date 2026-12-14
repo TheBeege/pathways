@@ -168,7 +168,11 @@ export function OverviewMap({
   useEffect(() => {
     if (!overlay) return;
     let cancelled = false;
-    overlayEnrichmentAction(Object.keys(overlay.genes), Object.keys(overlay.molecules)).then((rows) => {
+    overlayEnrichmentAction(Object.keys(overlay.genes), Object.keys(overlay.molecules), {
+      backgroundGenes: overlay.background?.genes ?? null,
+      backgroundMolecules: overlay.background?.molecules ?? null,
+      excludeHubs: overlay.excludeHubs !== false,
+    }).then((rows) => {
       if (!cancelled) setEnrichment(new Map(rows.map((r) => [r.id, r])));
     });
     return () => {
