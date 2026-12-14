@@ -13,7 +13,9 @@ import { Breadcrumbs, Completeness, Container, GapBadge, Section, Stat } from "@
 
 export async function generateMetadata({ params }: PageProps<"/pathways/[id]">): Promise<Metadata> {
   const p = await getPathway((await params).id);
-  return { title: p?.name ?? "Pathway not found" };
+  if (!p) return { title: "Pathway not found" };
+  const description = `${p.name} in human metabolism: every reaction, enzyme and metabolite on an interactive map, with the evidence and the open gaps.`;
+  return { title: p.name, description, openGraph: { title: p.name, description }, alternates: { canonical: `/pathways/${p.id}` } };
 }
 
 export default async function PathwayPage({ params }: PageProps<"/pathways/[id]">) {

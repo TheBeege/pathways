@@ -13,7 +13,9 @@ import { Breadcrumbs, CompartmentTag, Container, ExternalId, GapBadge, Section }
 
 export async function generateMetadata({ params }: PageProps<"/molecules/[id]">): Promise<Metadata> {
   const m = await getMolecule((await params).id);
-  return { title: m?.name ?? "Molecule not found" };
+  if (!m) return { title: "Metabolite not found" };
+  const description = `${m.name}${m.formula ? ` (${m.formula})` : ""} in human metabolism: the reactions that make and use it, where in the cell, and identifiers.`;
+  return { title: m.name, description, alternates: { canonical: `/molecules/${m.id}` } };
 }
 
 export default async function MoleculePage({ params }: PageProps<"/molecules/[id]">) {

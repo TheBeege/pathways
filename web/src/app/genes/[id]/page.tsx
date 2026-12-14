@@ -7,7 +7,9 @@ import { Breadcrumbs, Container, ExternalId, Section } from "@/components/ui";
 
 export async function generateMetadata({ params }: PageProps<"/genes/[id]">): Promise<Metadata> {
   const g = await getGene((await params).id);
-  return { title: g?.symbol ?? "Gene not found" };
+  if (!g) return { title: "Gene not found" };
+  const description = `${g.symbol ?? g.id}${g.protein_name ? ` (${g.protein_name})` : ""}: the reactions it catalyzes in human metabolism, with evidence, expression and links.`;
+  return { title: g.symbol ?? g.id, description, alternates: { canonical: `/genes/${g.id}` } };
 }
 
 export default async function GenePage({ params }: PageProps<"/genes/[id]">) {

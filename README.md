@@ -6,6 +6,17 @@ A free, open map of human metabolism that shows what's known, what's missing, an
 - **See the gaps.** These are computed from the data: reactions with no known enzyme, dead-end metabolites, unmapped chemistry, and reactions with no supporting literature.
 - **Fill them.** Contributors sign in (ORCID), submit evidence, and peers review it. Accepted work updates the map and earns reputation.
 
+Also included:
+
+- **Moderation.** Weighted votes (trusted contributors and curators count more), flags, curator accept/reject/revert, and a public moderation log.
+- **Follow and notifications.** Follow any pathway, reaction, gene or metabolite and get notified about new submissions and decisions.
+- **Data overlay.** Paste gene or metabolite lists (with optional values) to colour the maps and run a pathway enrichment test. Data stays in the browser.
+- **Overview map** of all pathways, and curated layouts that curators can save per pathway.
+- **Good first gaps** with hints, and a [contributor guide](web/src/app/guide/page.tsx).
+- **Downloads** as TSV and SBML (L3V1 + fbc), a JSON API with an OpenAPI spec, and [CITATION.cff](CITATION.cff).
+- **Literature crawler.** Searches Europe PMC for each gap and asks Claude to suggest a fix. Suggestions go into the normal review queue, tagged as machine-suggested with the supporting quote.
+- **Enrichment** from UniProt (protein function, enzyme suggestions via Rhea), Human Protein Atlas (tissue expression) and Reactome (cross-links), plus 2D structure drawings.
+
 The design and roadmap are in [docs/spec.md](docs/spec.md).
 
 ## Layout
@@ -45,7 +56,32 @@ Then open http://localhost:3000.
 | `ORCID_CLIENT_ID`, `ORCID_CLIENT_SECRET` | Enable "Sign in with ORCID". Register at https://orcid.org/developer-tools with redirect URI `https://<your-domain>/auth/orcid/callback`. |
 | `ORCID_ENV` | `sandbox` to use sandbox.orcid.org while testing. |
 | `ALLOW_DEMO_SIGNIN` | `true` keeps the name-only demo sign-in available after ORCID is enabled. |
+| `ADMIN_IDS` | Comma-separated user ids (ORCID iDs) that become admins at sign-in. Admins can make other users curators. |
+| `SITE_URL` | Public base URL for the sitemap and share links. Defaults to the Vercel production URL. |
+
+## Importers
+
+```shell
+cd importers && uv sync --extra llm
+uv run pathways-import human-gem     # base data
+uv run pathways-import enrich        # UniProt, Human Protein Atlas, Reactome
+uv run pathways-import literature --gaps 20 --dry-run   # needs ANTHROPIC_API_KEY
+```
+
+GitHub Actions runs these for you once secrets are set:
+
+| Workflow | Schedule | Secrets |
+| --- | --- | --- |
+| `sync-data.yml` | Weekly | `DATABASE_URL` |
+| `literature.yml` | Tue and Fri | `DATABASE_URL`, `ANTHROPIC_API_KEY` (costs API credits; skipped if unset) |
+
+## Tests
+
+```shell
+cd importers && TEST_DATABASE_URL=postgresql://localhost/pathways_test uv run pytest
+cd web && pnpm build && pnpm test:e2e   # Playwright, runs in demo mode
+```
 
 ## License
 
-Code: MIT. Data: Human-GEM is CC BY 4.0 (Robinson et al., *Sci. Signal.* 2020). Community contributions are CC BY 4.0.
+Code: MIT. Data: Human-GEM is CC BY 4.0 (Robinson et al., *Sci. Signal.* 2020). UniProt is CC BY 4.0, Human Protein Atlas is CC BY-SA 3.0, Reactome is CC0. Community contributions are CC BY 4.0.

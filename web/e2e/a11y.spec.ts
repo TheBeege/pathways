@@ -1,0 +1,49 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+const PAGES = [
+  "/",
+  "/map",
+  "/pathways",
+  "/pathways/glycolysis-gluconeogenesis",
+  "/reactions/MAR04394",
+  "/molecules/MAM01965",
+  "/genes/ENSG00000159399",
+  "/gaps",
+  "/gaps?good=1",
+  "/overlay",
+  "/review",
+  "/leaderboard",
+  "/guide",
+  "/downloads",
+  "/about",
+  "/signin",
+];
+
+for (const path of PAGES) {
+  test(`no serious accessibility problems on ${path}`, async ({ page }) => {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      // The map canvases are drawn by Cytoscape; their content is also in tables on the page.
+      .exclude("canvas")
+      .analyze();
+    const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(
+      serious.map((v) => `${v.id}: ${v.help} (${v.nodes.length}) e.g. ${v.nodes[0]?.target.join(" ")}`),
+    ).toEqual([]);
+  });
+}
+
+test("no serious accessibility problems on signed-in curator pages", async ({ browser }) => {
+  const { demoUser } = await import("./helpers");
+  const page = await demoUser(browser, "Ally", { curator: true });
+  for (const path of ["/review", "/review?tab=flags", "/review?tab=log", "/notifications", "/reactions/MAR04394"]) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).exclude("canvas").analyze();
+    const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(serious.map((v) => `${path} ${v.id}: ${v.nodes[0]?.target.join(" ")}`)).toEqual([]);
+  }
+});

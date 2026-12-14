@@ -22,13 +22,25 @@ const TABLES = [
   "app_user",
   "submission",
   "vote",
+  "flag",
+  "moderation_log",
   "claim",
   "evidence",
+  "watch",
+  "notification",
+  "pathway_layout",
+  "gene_expression",
+  "xref_pathway",
+  "literature_search",
 ];
+// Tables with a bigserial id whose sequence must continue after the copied rows.
 const SEQUENCES: [string, string][] = [
   ["claim", "id"],
   ["evidence", "id"],
   ["submission", "id"],
+  ["flag", "id"],
+  ["moderation_log", "id"],
+  ["notification", "id"],
 ];
 const BATCH = 5000;
 

@@ -12,7 +12,13 @@ import { Breadcrumbs, Card, CheckBadge, Container, Equation, ExternalId, GapBadg
 
 export async function generateMetadata({ params }: PageProps<"/reactions/[id]">): Promise<Metadata> {
   const r = await getReaction((await params).id);
-  return { title: r ? reactionTitle(r.name, r.id, r.participants) : "Reaction not found" };
+  if (!r) return { title: "Reaction not found" };
+  const title = reactionTitle(r.name, r.id, r.participants);
+  return {
+    title,
+    description: `${title} (${r.id}) in human metabolism: equation, enzymes, evidence${r.gaps.length ? " and what's still unknown" : ""}.`,
+    alternates: { canonical: `/reactions/${r.id}` },
+  };
 }
 
 export default async function ReactionPage({ params }: PageProps<"/reactions/[id]">) {

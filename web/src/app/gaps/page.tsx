@@ -57,7 +57,7 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
             good && !type ? "border-accent bg-accent text-white" : "border-accent/40 text-accent-strong hover:bg-accent/5"
           }`}
         >
-          ★ Good first gaps <span className="opacity-70">{goodCount.toLocaleString("en-US")}</span>
+          ★ Good first gaps <span className="font-normal">{goodCount.toLocaleString("en-US")}</span>
         </Link>
         {GAP_ORDER.map((t) => (
           <Link
