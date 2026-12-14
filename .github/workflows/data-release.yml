@@ -1,0 +1,75 @@
+name: Data release
+
+# Publishes a dated, unchanging copy of every download as a GitHub release (tag data-YYYY-MM-DD),
+# so people can cite data that others can download again. Runs on the 1st of each month, after
+# that week's Sync data, or by hand. If the Zenodo GitHub integration is switched on for this
+# repository, each release also gets a DOI.
+on:
+  schedule:
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'TheBeege/pathways' }}
+    env:
+      SITE: ${{ vars.PATHWAYS_URL || 'https://pathways.beege.works' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download every file from the live site
+        run: |
+          set -euo pipefail
+          tag="data-$(date -u +%F)"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          mkdir out
+          for f in reactions.tsv metabolites.tsv genes.tsv gaps.tsv evidence.tsv contributions.tsv network.sbml release.json; do
+            curl -fsS --retry 4 --retry-delay 10 --max-time 300 -o "out/pathways-$f" "$SITE/api/export/$f"
+          done
+          gzip -9 out/pathways-network.sbml
+          ls -l out
+
+      - name: Check the files match their manifest
+        run: |
+          set -euo pipefail
+          cd out
+          python3 - <<'EOF'
+          import gzip, hashlib, json, pathlib, sys
+          manifest = json.load(open("pathways-release.json"))
+          bad = []
+          for name, meta in manifest["files"].items():
+              path = pathlib.Path(name)
+              data = path.read_bytes() if path.exists() else gzip.open(f"{name}.gz").read()
+              if hashlib.sha256(data).hexdigest() != meta["sha256"]:
+                  bad.append(name)
+          # Files are regenerated per request; a contribution accepted mid-download makes them differ.
+          if bad:
+              sys.exit(f"Files changed while downloading, re-run: {bad}")
+          print(manifest["version"]["label"])
+          EOF
+
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$TAG already exists; leaving it unchanged."
+            exit 0
+          fi
+          python3 - <<'EOF'
+          import json, os, re
+          m = json.load(open("out/pathways-release.json"))
+          tag, site = os.environ["TAG"], os.environ["SITE"]
+          citation = re.sub(r"downloaded \d{4}-\d{2}-\d{2}", f"data release {tag}", m["citation"])
+          open("notes.md", "w").write(
+              f"Data version: {m['version']['label']}.\n\n"
+              f"Every file from {site}/downloads as it was on {tag[5:]}. "
+              "`pathways-release.json` lists each file's SHA-256 checksum (of the uncompressed file).\n\n"
+              f"**Cite as:** {citation}\n\n"
+              f"Please also cite Human-GEM: {m['cite_also']}\n"
+          )
+          EOF
+          gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Pathways data ${TAG#data-}" --notes-file notes.md

@@ -1,4 +1,5 @@
 /** Bulk downloads: TSV tables and SBML (Level 3, with the fbc package for gene associations). */
+import { createHash } from "node:crypto";
 import { query } from "./db";
 
 export const EXPORTS = {
@@ -9,6 +10,7 @@ export const EXPORTS = {
   "evidence.tsv": "Every claim (reaction occurs, or reaction catalyzed by gene) with its citations and source, including accepted community contributions.",
   "contributions.tsv": "Accepted community contributions with their authors (ORCID iDs where available).",
   "network.sbml": "The whole reaction network as SBML Level 3 Version 1 with FBC v2 gene associations. Pathways are SBML groups.",
+  "release.json": "What this download is: data version, date, counts, and a SHA-256 checksum of every file above, with a citation.",
 } as const;
 export type ExportName = keyof typeof EXPORTS;
 export const isExportName = (s: string): s is ExportName => s in EXPORTS;
@@ -35,8 +37,75 @@ const EQUATION_SQL = `(
       || m.name || '[' || rp.compartment_id || ']' END, ' + '))
   FROM reaction_participant rp JOIN molecule m ON m.id = rp.molecule_id WHERE rp.reaction_id = r.id)`;
 
-export async function buildExport(name: ExportName): Promise<{ body: string; type: string }> {
+export interface DataVersion {
+  /** Human-GEM release the network comes from. */
+  humanGem: string | null;
+  /** Accepted community contributions included. */
+  contributions: number;
+  /** When the last accepted contribution was accepted (YYYY-MM-DD). */
+  lastContribution: string | null;
+  /** When this data was read (ISO timestamp). */
+  generatedAt: string;
+  /** "Human-GEM 2.1.1 + 12 community contributions (to 2026-12-14)" */
+  label: string;
+}
+
+export async function dataVersion(): Promise<DataVersion> {
+  const [row] = await query(
+    `SELECT (SELECT version FROM source WHERE id = 'human-gem') AS human_gem,
+            (SELECT count(*)::int FROM submission WHERE status = 'accepted') AS contributions,
+            (SELECT max(resolved_at)::date::text FROM submission WHERE status = 'accepted') AS last_contribution`,
+  );
+  const humanGem = (row?.human_gem as string | null) ?? null;
+  const contributions = (row?.contributions as number) ?? 0;
+  const lastContribution = (row?.last_contribution as string | null) ?? null;
+  const label =
+    `Human-GEM ${humanGem ?? "(unknown version)"} + ${contributions} community contribution${contributions === 1 ? "" : "s"}` +
+    (lastContribution ? ` (to ${lastContribution})` : "");
+  return { humanGem, contributions, lastContribution, generatedAt: new Date().toISOString(), label };
+}
+
+const REPO = "https://github.com/TheBeege/pathways";
+
+/** A citation for this exact data. */
+export function citationFor(v: DataVersion, siteUrl: string): string {
+  const date = v.generatedAt.slice(0, 10);
+  return `Pathways contributors. Pathways: an open, community-curated map of human metabolism. Data version: ${v.label}, downloaded ${date}. ${siteUrl}/downloads (${REPO}).`;
+}
+
+async function buildRelease(siteUrl: string): Promise<string> {
+  const version = await dataVersion();
+  const files: Record<string, { bytes: number; sha256: string; rows?: number }> = {};
+  for (const name of Object.keys(EXPORTS) as ExportName[]) {
+    if (name === "release.json") continue;
+    const { body } = await buildExport(name, siteUrl);
+    files[`pathways-${name}`] = {
+      bytes: Buffer.byteLength(body),
+      sha256: createHash("sha256").update(body).digest("hex"),
+      ...(name.endsWith(".tsv") ? { rows: Math.max(0, body.split("\n").length - 2) } : {}),
+    };
+  }
+  return (
+    JSON.stringify(
+      {
+        name: "Pathways data",
+        version,
+        license: "CC BY 4.0 (data), MIT (code)",
+        citation: citationFor(version, siteUrl),
+        cite_also: "Robinson JL, et al. An atlas of human metabolism. Sci Signal. 2020;13(624):eaaz1482. doi:10.1126/scisignal.aaz1482",
+        releases: `${REPO}/releases`,
+        files,
+      },
+      null,
+      2,
+    ) + "\n"
+  );
+}
+
+export async function buildExport(name: ExportName, siteUrl = ""): Promise<{ body: string; type: string }> {
   switch (name) {
+    case "release.json":
+      return { type: "application/json", body: await buildRelease(siteUrl) };
     case "reactions.tsv": {
       const rows = await query(
         `SELECT r.id, r.name, ${EQUATION_SQL} AS equation, r.reversible, r.spontaneous, r.ec_codes,
@@ -133,6 +202,7 @@ const sid = (s: string) => s.replace(/[^A-Za-z0-9_]/g, "_").replace(/^([^A-Za-z_
 
 /** SBML for the whole network, or for the reactions of one pathway. */
 export async function buildSbml(pathwayId?: string): Promise<string> {
+  const version = await dataVersion();
   const filter = pathwayId ? `WHERE r.id IN (SELECT reaction_id FROM pathway_reaction WHERE pathway_id = $1)` : "";
   const params = pathwayId ? [pathwayId] : [];
   const [reactions, participants, species, genes, pathways, compartments, claims] = await Promise.all([
@@ -181,7 +251,7 @@ export async function buildSbml(pathwayId?: string): Promise<string> {
     `      xmlns:fbc="http://www.sbml.org/sbml/level3/version1/fbc/version2" fbc:required="false"`,
     `      xmlns:groups="http://www.sbml.org/sbml/level3/version1/groups/version1" groups:required="false">`,
     `  <model id="${modelId}" name="${esc(pathwayId ? pathways[0]?.name : "Human metabolism (Pathways)")}" fbc:strict="false">`,
-    `    <notes><body xmlns="http://www.w3.org/1999/xhtml"><p>Exported from Pathways. Network from Human-GEM (CC BY 4.0) plus accepted community contributions (CC BY 4.0). Flux bounds are not included.</p></body></notes>`,
+    `    <notes><body xmlns="http://www.w3.org/1999/xhtml"><p>Exported from Pathways on ${version.generatedAt.slice(0, 10)}. Data version: ${esc(version.label)}. Network from Human-GEM (CC BY 4.0) plus accepted community contributions (CC BY 4.0). Flux bounds are not included.</p></body></notes>`,
     `    <listOfCompartments>`,
   );
   for (const c of compartments) {
