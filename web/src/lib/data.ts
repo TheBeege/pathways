@@ -1,4 +1,5 @@
 import { query, queryOne, type Row } from "./db";
+import { networkClusters } from "./grouping";
 import { categoryOf, isCurrency, type GapType, type Participant } from "./domain";
 
 export interface Stats {
@@ -35,6 +36,8 @@ export interface PathwaySummary {
   reactions: number;
   gapReactions: number;
   orphans: number;
+  /** The compartment where most of the pathway's reactions take place. */
+  compartment: string | null;
   category: { id: string; name: string };
 }
 
@@ -43,7 +46,11 @@ export async function listPathways(): Promise<PathwaySummary[]> {
     SELECT p.id, p.name, p.kind,
            count(DISTINCT pr.reaction_id)::int AS reactions,
            count(DISTINCT g.reaction_id)::int AS "gapReactions",
-           count(DISTINCT g.reaction_id) FILTER (WHERE g.gap_type = 'orphan_reaction')::int AS orphans
+           count(DISTINCT g.reaction_id) FILTER (WHERE g.gap_type = 'orphan_reaction')::int AS orphans,
+           (SELECT rp.compartment_id FROM pathway_reaction pr2
+              JOIN reaction_participant rp ON rp.reaction_id = pr2.reaction_id
+             WHERE pr2.pathway_id = p.id
+             GROUP BY rp.compartment_id ORDER BY count(*) DESC, rp.compartment_id LIMIT 1) AS compartment
     FROM pathway p
     JOIN pathway_reaction pr ON pr.pathway_id = p.id
     LEFT JOIN gap g ON g.reaction_id = pr.reaction_id
@@ -346,9 +353,12 @@ export async function genesForPicker(q: string) {
 export interface OverviewNode {
   id: string;
   name: string;
+  kind: string;
   category: { id: string; name: string };
+  compartment: string | null;
   reactions: number;
   gapReactions: number;
+  cluster: { id: string; name: string } | null;
 }
 export interface OverviewEdge {
   source: string;
@@ -411,15 +421,20 @@ export async function getOverview(): Promise<{ nodes: OverviewNode[]; edges: Ove
     list.sort((a, b) => b.shared - a.shared);
     for (const e of list.slice(0, 4)) keep.add(`${e.source}|${e.target}`);
   }
+  const kept = all.filter((e) => keep.has(`${e.source}|${e.target}`));
+  const clusters = networkClusters(pathways, kept);
   return {
     nodes: pathways.map((p) => ({
       id: p.id,
       name: p.name,
+      kind: p.kind,
       category: p.category,
+      compartment: p.compartment,
       reactions: p.reactions,
       gapReactions: p.gapReactions,
+      cluster: clusters.get(p.id) ?? null,
     })),
-    edges: all.filter((e) => keep.has(`${e.source}|${e.target}`)),
+    edges: kept,
   };
 }
 
