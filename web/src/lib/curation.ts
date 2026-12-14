@@ -532,6 +532,7 @@ export interface LogView {
   actor_id: string | null;
   actor_name: string | null;
   submission_id: number | null;
+  report_id: number | null;
   target_user_id: string | null;
   target_name: string | null;
   note: string | null;
@@ -540,7 +541,8 @@ export interface LogView {
 
 export async function listModerationLog(limit = 100): Promise<LogView[]> {
   return (await query(
-    `SELECT l.id::int AS id, l.action, l.actor_id, a.name AS actor_name, l.submission_id::int AS submission_id,
+    // report_id arrives with migration 008; reading it through jsonb keeps the log working before then.
+    `SELECT l.id::int AS id, l.action, l.actor_id, a.name AS actor_name, l.submission_id::int AS submission_id, (to_jsonb(l) ->> 'report_id')::int AS report_id,
             l.target_user_id, t.name AS target_name, l.note, l.created_at::text AS created_at
      FROM moderation_log l
      LEFT JOIN app_user a ON a.id = l.actor_id

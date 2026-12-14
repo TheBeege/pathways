@@ -13,6 +13,13 @@ so curation flows were read from the UI and code, not exercised with real submis
 **Scale.** Works = success criteria met. Partial = possible, but with real friction or
 missing pieces. Missing = can't be done.
 
+## Progress since the review
+
+- Recommendation 1 (report a problem anywhere): done. Every reaction, metabolite and gene
+  page has "Report a problem". Reports go to a "Problem reports" tab in the review queue.
+- Recommendation 2 (completeness): done. Only a missing enzyme or unmapped chemistry
+  counts against completeness. "No supporting literature" is now "Needs a citation".
+
 ## Scorecard
 
 | ID | Use case | Priority | Result |

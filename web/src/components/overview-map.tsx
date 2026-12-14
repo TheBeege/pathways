@@ -272,7 +272,7 @@ export function OverviewMap({
           <div className="pointer-events-none absolute right-3 top-3 w-64 rounded-lg bg-white/95 p-3 text-sm shadow ring-1 ring-line">
             <p className="font-semibold leading-snug">{hover.name}</p>
             <p className="mt-1 text-muted">
-              {hover.reactions} reactions · {hover.gapReactions} with gaps ·{" "}
+              {hover.reactions} reactions · {hover.gapReactions} incomplete ·{" "}
               {Math.round(((hover.reactions - hover.gapReactions) / Math.max(1, hover.reactions)) * 100)}% complete
             </p>
             <p className="mt-0.5 text-xs text-faint">

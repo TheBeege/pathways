@@ -26,7 +26,7 @@ export default async function PathwaysPage(props: PageProps<"/pathways">) {
       <p className="mt-2 max-w-2xl text-muted">
         {pathways.filter((p) => p.kind === "metabolic").length} metabolic pathways from Human-GEM. Group them by what
         they do, by molecule type, by where they happen in the cell, or by how complete they are. The bar shows how much
-        of each pathway is free of known gaps.
+        of each pathway has a known enzyme and mapped chemistry.
       </p>
       <PathwayBrowser pathways={pathways} initial={initial} />
     </Container>

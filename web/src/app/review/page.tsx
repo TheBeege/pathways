@@ -6,6 +6,8 @@ import { ACCEPT_SCORE, TRUSTED_AFTER, VOTE_WEIGHT, isCurator } from "@/lib/domai
 import { SubmissionList } from "@/components/submission-list";
 import { ResolveFlagForm } from "@/components/moderation-controls";
 import { Container } from "@/components/ui";
+import { ReportList } from "@/components/report-list";
+import { listReports, openReportCount } from "@/lib/reports";
 
 export const metadata: Metadata = { title: "Review queue" };
 
@@ -19,6 +21,8 @@ const LOG_LABEL: Record<string, string> = {
   set_role: "changed the role of",
   save_layout: "saved the map layout of",
   reset_layout: "reset the map layout of",
+  resolve_report: "marked fixed",
+  dismiss_report: "dismissed",
 };
 
 export default async function ReviewPage({ searchParams }: PageProps<"/review">) {
@@ -26,12 +30,14 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
   const user = await getUser();
   const curator = isCurator(user?.role);
   const tab =
-    curator && (sp.tab === "flags" || sp.tab === "log")
-      ? sp.tab
-      : (STATUSES as readonly string[]).includes(String(sp.status))
-        ? String(sp.status)
-        : "open";
-  const viewer = await viewerInfo(user);
+    sp.tab === "reports"
+      ? "reports"
+      : curator && (sp.tab === "flags" || sp.tab === "log")
+        ? sp.tab
+        : (STATUSES as readonly string[]).includes(String(sp.status))
+          ? String(sp.status)
+          : "open";
+  const [viewer, openReports] = await Promise.all([viewerInfo(user), openReportCount()]);
   const single = Number(sp.id) > 0 ? Number(sp.id) : null;
   const origin = sp.origin === "literature" || sp.origin === "database" ? sp.origin : undefined;
   const tabs: [string, string, string][] = [
@@ -39,6 +45,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
     ["accepted", "Accepted", "/review?status=accepted"],
     ["rejected", "Rejected", "/review?status=rejected"],
     ["reverted", "Reverted", "/review?status=reverted"],
+    ["reports", `Problem reports${openReports ? ` (${openReports})` : ""}`, "/review?tab=reports"],
   ];
   if (curator) {
     tabs.push(["flags", "Flags", "/review?tab=flags"], ["log", "Moderation log", "/review?tab=log"]);
@@ -93,6 +100,8 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
           <FlagQueue viewer={viewer} />
         ) : tab === "log" ? (
           <ModerationLog />
+        ) : tab === "reports" ? (
+          <ReportQueue curator={curator} closed={sp.closed === "1"} />
         ) : (
           <>
             {tab === "open" && (
@@ -190,6 +199,10 @@ async function ModerationLog() {
             <Link className="link" href={`/review?id=${l.submission_id}`}>
               contribution #{l.submission_id}
             </Link>
+          ) : l.report_id ? (
+            <Link className="link" href="/review?tab=reports&closed=1">
+              problem report #{l.report_id}
+            </Link>
           ) : l.target_user_id ? (
             <Link className="link" href={`/contributors/${encodeURIComponent(l.target_user_id)}`}>
               {l.target_name}
@@ -204,5 +217,25 @@ async function ModerationLog() {
         </li>
       ))}
     </ol>
+  );
+}
+
+async function ReportQueue({ curator, closed }: { curator: boolean; closed: boolean }) {
+  const reports = await listReports({ status: closed ? "closed" : "open", limit: 200 });
+  return (
+    <>
+      <p className="mb-4 text-sm text-muted">
+        Problems people reported on reactions, metabolites and genes.{" "}
+        {curator ? "Fix the data, then mark the report fixed, or dismiss it with a note." : "Curators close these."}{" "}
+        <Link className="link" href={closed ? "/review?tab=reports" : "/review?tab=reports&closed=1"}>
+          {closed ? "Show open reports" : "Show closed reports"}
+        </Link>
+      </p>
+      {reports.length ? (
+        <ReportList reports={reports} curator={curator} showTarget />
+      ) : (
+        <p className="text-sm text-muted">{closed ? "No closed reports yet." : "No open problem reports."}</p>
+      )}
+    </>
   );
 }

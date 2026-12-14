@@ -1,0 +1,36 @@
+/**
+ * Apply any new db/migrations/*.sql files to the bundled PGlite snapshot (data/snapshot.tar.gz),
+ * so demo deployments and e2e tests get schema changes without a full re-import.
+ *
+ *   pnpm snapshot:migrate
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+
+async function main() {
+  const file = path.join(process.cwd(), "data", "snapshot.tar.gz");
+  const dir = path.join(process.cwd(), "..", "db", "migrations");
+  const db = await PGlite.create({ loadDataDir: new Blob([fs.readFileSync(file)]) });
+  const done = new Set((await db.query<{ name: string }>("SELECT name FROM schema_migration")).rows.map((r) => r.name));
+  const pending = fs.readdirSync(dir).filter((f) => f.endsWith(".sql") && !done.has(f)).sort();
+  if (!pending.length) {
+    console.log("Snapshot is up to date.");
+    return;
+  }
+  for (const name of pending) {
+    await db.transaction(async (tx) => {
+      await tx.exec(fs.readFileSync(path.join(dir, name), "utf8"));
+      await tx.query("INSERT INTO schema_migration (name) VALUES ($1)", [name]);
+    });
+    console.log(`Applied ${name}`);
+  }
+  const blob = await db.dumpDataDir("gzip");
+  fs.writeFileSync(file, Buffer.from(await blob.arrayBuffer()));
+  console.log(`Wrote ${file}`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
