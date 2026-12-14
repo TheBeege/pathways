@@ -7,6 +7,7 @@ import { unreadCount } from "@/lib/notify";
 import { BellIcon } from "./moderation-controls";
 
 const NAV = [
+  { href: "/map", label: "Map" },
   { href: "/pathways", label: "Pathways" },
   { href: "/gaps", label: "Gaps" },
   { href: "/overlay", label: "Overlay" },

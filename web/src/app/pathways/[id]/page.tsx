@@ -5,6 +5,9 @@ import { Follow } from "@/components/follow";
 import { getPathway, getPathwayDeadEnds, getPathwayReactions } from "@/lib/data";
 import { GAP_TYPES, reactionTitle, type GapType } from "@/lib/domain";
 import { PathwayMap } from "@/components/pathway-map";
+import { getUser } from "@/lib/auth";
+import { getLayout } from "@/lib/layouts";
+import { isCurator } from "@/lib/domain";
 import { ReactionTable } from "@/components/reaction-table";
 import { Breadcrumbs, Completeness, Container, GapBadge, Section, Stat } from "@/components/ui";
 
@@ -17,7 +20,12 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
   const { id } = await params;
   const pathway = await getPathway(id);
   if (!pathway) notFound();
-  const [reactions, deadEnds] = await Promise.all([getPathwayReactions(id), getPathwayDeadEnds(id)]);
+  const [reactions, deadEnds, layout, user] = await Promise.all([
+    getPathwayReactions(id),
+    getPathwayDeadEnds(id),
+    getLayout(id),
+    getUser(),
+  ]);
 
   const genes = new Set(reactions.flatMap((r) => r.genes.map((g) => g.id)));
   const molecules = new Set(reactions.flatMap((r) => r.participants.map((p) => p.molecule_id)));
@@ -56,7 +64,14 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
       </div>
 
       <div className="mt-8">
-        <PathwayMap reactions={reactions} deadEnds={deadEnds as never} />
+        <PathwayMap
+          pathwayId={id}
+          reactions={reactions}
+          deadEnds={deadEnds as never}
+          layout={layout?.positions ?? null}
+          layoutBy={layout?.updated_by_name ?? null}
+          canEditLayout={isCurator(user?.role)}
+        />
       </div>
 
       <div className="mt-12">

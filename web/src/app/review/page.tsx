@@ -17,6 +17,8 @@ const LOG_LABEL: Record<string, string> = {
   uphold_flag: "upheld a flag on",
   dismiss_flag: "dismissed a flag on",
   set_role: "changed the role of",
+  save_layout: "saved the map layout of",
+  reset_layout: "reset the map layout of",
 };
 
 export default async function ReviewPage({ searchParams }: PageProps<"/review">) {
@@ -168,8 +170,12 @@ async function ModerationLog() {
             <Link className="link" href={`/contributors/${encodeURIComponent(l.target_user_id)}`}>
               {l.target_name}
             </Link>
+          ) : l.action.endsWith("_layout") && l.note ? (
+            <Link className="link" href={`/pathways/${l.note}`}>
+              {l.note}
+            </Link>
           ) : null}
-          {l.note && <span className="text-muted"> · {l.note}</span>}
+          {l.note && !l.action.endsWith("_layout") && <span className="text-muted"> · {l.note}</span>}
           <span className="block text-xs text-faint">{new Date(l.created_at).toLocaleString("en-US")}</span>
         </li>
       ))}

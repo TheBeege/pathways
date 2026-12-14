@@ -134,7 +134,7 @@ export async function resolveOverlay(inputs: OverlayInput[]): Promise<OverlayRes
 }
 
 /** Over-representation of the hits in each metabolic pathway (one-sided hypergeometric test, BH-adjusted). */
-async function enrich(geneIds: string[], moleculeIds: string[]): Promise<PathwayEnrichment[]> {
+export async function enrich(geneIds: string[], moleculeIds: string[]): Promise<PathwayEnrichment[]> {
   if (!geneIds.length && !moleculeIds.length) return [];
   const rows = await query(
     `WITH members AS (

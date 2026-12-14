@@ -3,7 +3,8 @@
 import cytoscape, { type Core, type ElementDefinition } from "cytoscape";
 import dagre from "cytoscape-dagre";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { saveLayoutAction } from "@/app/actions";
 import type { ReactionRow } from "@/lib/data";
 import { COMPARTMENT_COLORS, COMPARTMENT_NAMES, GAP_TYPES, isCurrency, reactionTitle } from "@/lib/domain";
 import { CheckBadge, Equation, GapBadge } from "./ui";
@@ -14,13 +15,18 @@ cytoscape.use(dagre);
 const MAX_REACTIONS = 220;
 
 interface Props {
+  pathwayId: string;
   reactions: ReactionRow[];
   deadEnds: { molecule_id: string; compartment_id: string; name: string }[];
+  /** A curator-arranged layout (node id → [x, y]); used when cofactors are hidden. */
+  layout?: Record<string, [number, number]> | null;
+  layoutBy?: string | null;
+  canEditLayout?: boolean;
 }
 
 type Selection = { kind: "reaction"; id: string } | { kind: "molecule"; id: string; compartment: string; name: string } | null;
 
-export function PathwayMap({ reactions, deadEnds }: Props) {
+export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, canEditLayout }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   const [showCofactors, setShowCofactors] = useState(false);
@@ -30,6 +36,9 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
   const overlay = useOverlay();
   const [showOverlay, setShowOverlay] = useState(true);
   const [ready, setReady] = useState(0);
+  const [moved, setMoved] = useState(false);
+  const [saving, startSaving] = useTransition();
+  const [layoutMsg, setLayoutMsg] = useState<string | null>(null);
 
   const tooBig = reactions.length > MAX_REACTIONS && !force;
   const deadEndKeys = useMemo(() => new Set(deadEnds.map((d) => `${d.molecule_id}@${d.compartment_id}`)), [deadEnds]);
@@ -83,6 +92,13 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
     }
     return [...mols.values(), ...els];
   }, [reactions, showCofactors, deadEndKeys]);
+
+  const usePreset = useMemo(() => {
+    if (!layout || showCofactors) return false;
+    const nodes = elements.filter((e) => !e.data.source);
+    const covered = nodes.filter((n) => layout[n.data.id as string]).length;
+    return covered >= nodes.length * 0.5;
+  }, [layout, showCofactors, elements]);
 
   useEffect(() => {
     if (tooBig || !box.current) return;
@@ -165,22 +181,48 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
           style: { "background-color": "data(ov)", "border-width": 1.5, "border-color": "#334155", "border-style": "solid", width: 16, height: 16 },
         },
       ],
-      layout: {
-        name: "dagre",
-        rankDir: "TB",
-        nodeSep: 18,
-        rankSep: 34,
-        edgeSep: 6,
-        animate: false,
-      } as cytoscape.LayoutOptions,
+      layout: usePreset
+        ? ({ name: "preset", positions: (n: cytoscape.NodeSingular) => {
+            const p = layout![n.id()];
+            return p ? { x: p[0], y: p[1] } : { x: 0, y: 0 };
+          } } as unknown as cytoscape.LayoutOptions)
+        : ({
+            name: "dagre",
+            rankDir: "TB",
+            nodeSep: 18,
+            rankSep: 34,
+            edgeSep: 6,
+            animate: false,
+          } as cytoscape.LayoutOptions),
     });
+    if (usePreset) {
+      // Nodes added since the layout was saved go next to their placed neighbours.
+      const missing = instance.nodes().filter((n) => !layout![n.id()]);
+      missing.forEach((n, i) => {
+        const placed = n.neighborhood("node").filter((m) => !!layout![m.id()]);
+        if (placed.length) {
+          const bb = placed.boundingBox();
+          n.position({ x: (bb.x1 + bb.x2) / 2 + 30, y: (bb.y1 + bb.y2) / 2 + 30 + (i % 3) * 12 });
+        } else {
+          const bb = instance.nodes().filter((m) => !!layout![m.id()]).boundingBox();
+          n.position({ x: bb.x2 + 80, y: bb.y1 + i * 30 });
+        }
+      });
+    }
+    instance.on("dragfree", "node", () => setMoved(true));
     // Fitting a whole pathway usually makes labels unreadable. Frame the biggest connected part
     // at a readable zoom instead; the Fit button shows everything.
     const main = instance
       .elements()
       .components()
       .sort((a, b) => b.length - a.length)[0];
-    if (main) {
+    if (usePreset) {
+      instance.fit(undefined, 30);
+      if (instance.zoom() < 0.6) {
+        instance.zoom(0.6);
+        instance.center(main);
+      }
+    } else if (main) {
       instance.fit(main, 40);
       const z = Math.min(1.1, Math.max(0.75, instance.zoom()));
       instance.zoom(z);
@@ -198,12 +240,30 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
       if (e.target === instance) setSelected(null);
     });
     cy.current = instance;
+    // Handy for debugging and end-to-end tests.
+    (window as unknown as { __pathwayMap?: Core }).__pathwayMap = instance;
     setReady((n) => n + 1);
+    setMoved(false);
     return () => {
       instance.destroy();
       cy.current = null;
     };
-  }, [elements, tooBig]);
+  }, [elements, tooBig, usePreset, layout]);
+
+  const save = (reset = false) => {
+    const c = cy.current;
+    if (!c) return;
+    const positions: Record<string, [number, number]> = {};
+    c.nodes().forEach((n) => {
+      const p = n.position();
+      positions[n.id()] = [p.x, p.y];
+    });
+    startSaving(async () => {
+      const res = await saveLayoutAction(pathwayId, reset ? null : positions);
+      setLayoutMsg(res.error ?? (reset ? "Layout reset to automatic." : "Layout saved for everyone."));
+      if (!res.error) setMoved(false);
+    });
+  };
 
   useEffect(() => {
     const c = cy.current;
@@ -300,6 +360,21 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
+          {canEditLayout && !showCofactors && (
+            <span className="mr-2 flex items-center gap-2 text-xs">
+              {layoutMsg && <span role="status" className="text-muted">{layoutMsg}</span>}
+              {moved && (
+                <button onClick={() => save()} disabled={saving} className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 font-medium text-amber-900 hover:bg-amber-100">
+                  {saving ? "Saving…" : "Save layout"}
+                </button>
+              )}
+              {layout && !moved && (
+                <button onClick={() => save(true)} disabled={saving} className="rounded-md px-2 py-1 text-muted hover:bg-white">
+                  Reset layout
+                </button>
+              )}
+            </span>
+          )}
           <button onClick={() => cy.current?.fit(undefined, 30)} className="rounded-md px-2 py-1 hover:bg-white" aria-label="Fit map to view">
             Fit
           </button>
@@ -351,6 +426,14 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
               <p className="mt-1">
                 Dots are reactions, labelled with their enzyme genes. Boxes are metabolites, outlined by where in the
                 cell they are. Scroll to zoom, drag to pan.
+              </p>
+              <p className="mt-3 text-xs text-faint">
+                {usePreset
+                  ? `Layout arranged by ${layoutBy ?? "a curator"}.`
+                  : "Layout drawn automatically."}{" "}
+                {canEditLayout
+                  ? "Drag nodes to tidy it, then save it for everyone."
+                  : "You can drag nodes around; curators can save a tidier layout for everyone."}
               </p>
             </div>
           )}

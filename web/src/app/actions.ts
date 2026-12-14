@@ -156,3 +156,16 @@ export async function overlayAction(text: string) {
   const { parseOverlay, resolveOverlay } = await import("@/lib/overlay");
   return resolveOverlay(parseOverlay(String(text ?? "").slice(0, 400_000)));
 }
+
+export async function saveLayoutAction(pathwayId: string, positions: Record<string, [number, number]> | null): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const { saveLayout, resetLayout } = await import("@/lib/layouts");
+  return run(() => (positions ? saveLayout(user, pathwayId, positions) : resetLayout(user, pathwayId)));
+}
+
+/** Pathway enrichment for an overlay already stored in the browser. */
+export async function overlayEnrichmentAction(geneIds: string[], moleculeIds: string[]) {
+  const { enrich } = await import("@/lib/overlay");
+  return enrich(geneIds.slice(0, 20000).map(String), moleculeIds.slice(0, 20000).map(String));
+}

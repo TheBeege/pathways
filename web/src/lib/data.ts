@@ -1,5 +1,5 @@
 import { query, queryOne, type Row } from "./db";
-import { categoryOf, type GapType, type Participant } from "./domain";
+import { categoryOf, isCurrency, type GapType, type Participant } from "./domain";
 
 export interface Stats {
   reactions: number;
@@ -318,4 +318,84 @@ export async function genesForPicker(q: string) {
      ORDER BY (symbol ILIKE $1) DESC, length(symbol) LIMIT 8`,
     [`${q.trim()}%`, `%${q.trim()}%`],
   );
+}
+
+export interface OverviewNode {
+  id: string;
+  name: string;
+  category: { id: string; name: string };
+  reactions: number;
+  gapReactions: number;
+}
+export interface OverviewEdge {
+  source: string;
+  target: string;
+  shared: number;
+  examples: string[];
+}
+
+/**
+ * The whole-metabolism overview: one node per metabolic pathway, linked when pathways share
+ * metabolites. Cofactors and hub metabolites (in many pathways) are left out so links mean
+ * something.
+ */
+export async function getOverview(): Promise<{ nodes: OverviewNode[]; edges: OverviewEdge[] }> {
+  const pathways = (await listPathways()).filter((p) => p.kind === "metabolic");
+  const ids = new Set(pathways.map((p) => p.id));
+  const rows = await query(
+    `SELECT DISTINCT pr.pathway_id, rp.molecule_id, m.name
+     FROM pathway_reaction pr
+     JOIN pathway p ON p.id = pr.pathway_id AND p.kind = 'metabolic'
+     JOIN reaction_participant rp ON rp.reaction_id = pr.reaction_id
+     JOIN molecule m ON m.id = rp.molecule_id`,
+  );
+  const byMolecule = new Map<string, { name: string; pathways: string[] }>();
+  for (const r of rows as { pathway_id: string; molecule_id: string; name: string }[]) {
+    if (isCurrency(r.name) || !ids.has(r.pathway_id)) continue;
+    const e = byMolecule.get(r.molecule_id) ?? { name: r.name, pathways: [] };
+    e.pathways.push(r.pathway_id);
+    byMolecule.set(r.molecule_id, e);
+  }
+  const HUB = 8;
+  const pairs = new Map<string, { shared: number; examples: string[] }>();
+  for (const { name, pathways: ps } of byMolecule.values()) {
+    if (ps.length < 2 || ps.length > HUB) continue;
+    for (let i = 0; i < ps.length; i++) {
+      for (let j = i + 1; j < ps.length; j++) {
+        const key = ps[i] < ps[j] ? `${ps[i]}|${ps[j]}` : `${ps[j]}|${ps[i]}`;
+        const e = pairs.get(key) ?? { shared: 0, examples: [] };
+        e.shared++;
+        if (e.examples.length < 4) e.examples.push(name);
+        pairs.set(key, e);
+      }
+    }
+  }
+  // Keep each pathway's strongest links so the picture stays readable.
+  const all = [...pairs.entries()].map(([k, v]) => {
+    const [source, target] = k.split("|");
+    return { source, target, ...v };
+  });
+  const keep = new Set<string>();
+  const perNode = new Map<string, typeof all>();
+  for (const e of all) {
+    for (const n of [e.source, e.target]) {
+      const list = perNode.get(n) ?? [];
+      list.push(e);
+      perNode.set(n, list);
+    }
+  }
+  for (const list of perNode.values()) {
+    list.sort((a, b) => b.shared - a.shared);
+    for (const e of list.slice(0, 4)) keep.add(`${e.source}|${e.target}`);
+  }
+  return {
+    nodes: pathways.map((p) => ({
+      id: p.id,
+      name: p.name,
+      category: p.category,
+      reactions: p.reactions,
+      gapReactions: p.gapReactions,
+    })),
+    edges: all.filter((e) => keep.has(`${e.source}|${e.target}`)),
+  };
 }
