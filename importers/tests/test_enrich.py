@@ -134,3 +134,26 @@ def test_run_all_continues_after_a_failed_source(conn, monkeypatch, tmp_path):  
     assert conn.execute("SELECT count(*) FROM gene_expression").fetchone()[0] == 3
     assert conn.execute("SELECT count(*) FROM xref_pathway").fetchone()[0] == 2
     assert conn.execute("SELECT count(*) FROM landscape_snapshot WHERE taken_on = current_date").fetchone()[0] > 0
+
+
+def test_papers_fetch_outside_a_transaction_in_chunks(conn, monkeypatch, tmp_path):  # noqa: F811
+    from psycopg.pq import TransactionStatus
+
+    conn.execute(
+        "INSERT INTO evidence (claim_id, kind, ref) SELECT id, 'pmid', x FROM claim, "
+        "unnest(ARRAY['111', '222', '333']) AS x WHERE claim.id = (SELECT min(id) FROM claim) ON CONFLICT DO NOTHING"
+    )
+    conn.commit()
+    batches = []
+
+    def fake_fetch(pmids):
+        # A long fetch must not hold a transaction open (Neon drops idle-in-transaction connections).
+        assert conn.info.transaction_status == TransactionStatus.IDLE
+        batches.append(list(pmids))
+        return [enrich.Paper(p, None, f"Paper {p}", 2000, None, []) for p in pmids]
+
+    monkeypatch.setattr(enrich, "fetch_europepmc", fake_fetch)
+    monkeypatch.setattr(enrich, "PAPER_CHUNK", 2)
+    enrich.run_all(conn, tmp_path, {"papers"})
+    assert len(batches) >= 2 and all(len(b) <= 2 for b in batches)
+    assert conn.execute("SELECT count(*) FROM paper WHERE pmid IN ('111', '222', '333')").fetchone() == (3,)

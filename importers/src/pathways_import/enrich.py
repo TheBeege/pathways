@@ -471,6 +471,9 @@ def fetch_europepmc(pmids: list[str], batch: int = 100) -> list[Paper]:
     return papers
 
 
+PAPER_CHUNK = 500
+
+
 def cited_pmids(conn: psycopg.Connection, only_missing: bool = True) -> list[str]:
     with conn.cursor() as cur:
         cur.execute(
@@ -528,7 +531,12 @@ def run_all(conn: psycopg.Connection, cache: Path, only: set[str] | None = None,
         load_publications(conn, parse_gene2pubmed(download(GENE2PUBMED_URL, cache / "gene2pubmed.gz", refresh)))
 
     def papers() -> None:
-        load_papers(conn, fetch_europepmc(cited_pmids(conn, only_missing=not refresh)))
+        pmids = cited_pmids(conn, only_missing=not refresh)
+        # End the read transaction before minutes of Europe PMC calls: Neon drops connections left
+        # idle in a transaction. Store in chunks so a late failure keeps what was already fetched.
+        conn.commit()
+        for i in range(0, len(pmids), PAPER_CHUNK):
+            load_papers(conn, fetch_europepmc(pmids[i : i + PAPER_CHUNK]))
 
     steps = {"uniprot": uniprot, "hpa": hpa, "reactome": reactome, "publications": publications, "papers": papers}
     failed = []
