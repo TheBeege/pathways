@@ -23,7 +23,6 @@ import json
 import logging
 import re
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -59,29 +58,27 @@ SOURCES = {
 
 
 def download(url: str, dest: Path, refresh: bool = False, attempts: int = 4) -> Path:
-    """Download to dest, retrying dropped connections (UniProt's stream sometimes cuts off mid-file)."""
+    """Download to dest via a temporary file, retrying dropped connections (UniProt's stream drops often)."""
     if dest.exists() and not refresh:
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    partial = dest.with_suffix(dest.suffix + ".part")
+    tmp = dest.with_suffix(dest.suffix + ".part")
     for attempt in range(1, attempts + 1):
-        log.info("Downloading %s%s", url, f" (attempt {attempt})" if attempt > 1 else "")
-        req = urllib.request.Request(url, headers={"User-Agent": "pathways-importer"})
+        log.info("Downloading %s (attempt %d)", url, attempt)
         try:
-            with urllib.request.urlopen(req, timeout=600) as res, partial.open("wb") as fh:
+            req = urllib.request.Request(url, headers={"User-Agent": "pathways-importer"})
+            with urllib.request.urlopen(req, timeout=600) as res, tmp.open("wb") as fh:
                 while chunk := res.read(1 << 20):
                     fh.write(chunk)
-        except (http.client.IncompleteRead, ConnectionError, TimeoutError, urllib.error.URLError) as err:
-            partial.unlink(missing_ok=True)
+            tmp.replace(dest)
+            return dest
+        except (OSError, http.client.HTTPException) as exc:
+            log.warning("Download failed: %s", exc)
+            tmp.unlink(missing_ok=True)
             if attempt == attempts:
                 raise
-            wait = 30 * attempt
-            log.warning("Download of %s failed (%s); retrying in %ds", url, err, wait)
-            time.sleep(wait)
-            continue
-        partial.replace(dest)
-        return dest
-    raise AssertionError("unreachable")
+            time.sleep(10 * attempt)
+    return dest
 
 
 def _source(cur: psycopg.Cursor, key: str) -> None:
@@ -513,17 +510,38 @@ def record_snapshot(conn: psycopg.Connection) -> None:
 
 
 def run_all(conn: psycopg.Connection, cache: Path, only: set[str] | None = None, refresh: bool = False) -> None:
+    """Run each source on its own, so one failing download doesn't stop the others. Raises at the end if any failed."""
     want = only or {"uniprot", "hpa", "reactome", "publications", "papers"}
-    if "uniprot" in want:
+
+    def uniprot() -> None:
         load_uniprot(conn, parse_uniprot(download(UNIPROT_URL, cache / "uniprot-human.tsv", refresh)))
-    if "hpa" in want:
+
+    def hpa() -> None:
         load_hpa(conn, parse_hpa(download(HPA_URL, cache / "hpa-rna-tissue.tsv.zip", refresh)))
-    if "reactome" in want:
+
+    def reactome() -> None:
         genes = parse_reactome(download(REACTOME_GENES_URL, cache / "Ensembl2Reactome.txt", refresh), r"ENSG\d+")
         chebi = parse_reactome(download(REACTOME_CHEBI_URL, cache / "ChEBI2Reactome.txt", refresh), r"\d+")
         load_reactome(conn, genes, chebi)
-    if "publications" in want:
+
+    def publications() -> None:
         load_publications(conn, parse_gene2pubmed(download(GENE2PUBMED_URL, cache / "gene2pubmed.gz", refresh)))
-    if "papers" in want:
+
+    def papers() -> None:
         load_papers(conn, fetch_europepmc(cited_pmids(conn, only_missing=not refresh)))
+
+    steps = {"uniprot": uniprot, "hpa": hpa, "reactome": reactome, "publications": publications, "papers": papers}
+    failed = []
+    for name, step in steps.items():
+        if name not in want:
+            continue
+        try:
+            step()
+        except Exception:
+            log.exception("%s failed; continuing with the other sources", name)
+            if not conn.closed:
+                conn.rollback()
+            failed.append(name)
     record_snapshot(conn)
+    if failed:
+        raise SystemExit(f"Enrichment failed for: {', '.join(failed)}")
