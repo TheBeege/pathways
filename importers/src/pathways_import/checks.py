@@ -15,12 +15,14 @@ Each part is a pure parse step (tested against fixtures) and one load transactio
 from __future__ import annotations
 
 import csv
+import gzip
 import json
 import logging
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -41,6 +43,7 @@ UNIPROT_MAMMALS_URL = "https://rest.uniprot.org/uniprotkb/stream?" + urllib.pars
         "query": "taxonomy_id:40674 AND reviewed:true",
         "format": "tsv",
         "fields": "accession,gene_primary,organism_name,organism_id,ec,rhea",
+        "compressed": "true",
     }
 )
 HUMAN_TAXON = "9606"
@@ -162,7 +165,7 @@ def load_checks(conn: psycopg.Connection, checks: list[Check], version: str) -> 
     return len(rows)
 
 
-def run_qc(conn: psycopg.Connection, cache: Path, ref: str, refresh: bool = False) -> int:
+def fetch_qc(cache: Path, ref: str, refresh: bool = False) -> list[Check]:
     dest = cache / f"human-gem-qc-{ref}"
     paths = {}
     for name in QC_FILES:
@@ -175,11 +178,16 @@ def run_qc(conn: psycopg.Connection, cache: Path, ref: str, refresh: bool = Fals
         checks += parse_macaw(paths["macaw_results.tsv"])
     if "balance_results.csv" in paths:
         checks += parse_balance(paths["balance_results.csv"])
+    return checks
+
+
+def load_qc(conn: psycopg.Connection, checks: list[Check], ref: str) -> int:
     with conn.cursor() as cur:
         cur.execute("SELECT reaction_id, molecule_id, compartment_id FROM reaction_participant")
         participants = cur.fetchall()
         cur.execute("SELECT version FROM source WHERE id = 'human-gem'")
         row = cur.fetchone()
+    conn.commit()
     clusters = cluster_dead_ends(checks, participants)
     log.info("Human-GEM QC: %d dead-end clusters", clusters)
     return load_checks(conn, checks, row[0] if row else ref)
@@ -241,16 +249,20 @@ def load_upstream(conn: psycopg.Connection, changes: list[UpstreamChange], label
     return len(changes)
 
 
-def run_upstream(conn: psycopg.Connection, cache: Path, ref: str, refresh: bool = False) -> int:
+def fetch_upstream(cache: Path, ref: str, refresh: bool = False) -> tuple[human_gem.Model, str]:
     model_dir = cache / f"human-gem-{ref}"
     if refresh:
         for name in human_gem.FILES:
             (model_dir / name).unlink(missing_ok=True)
-    upstream = human_gem.parse(human_gem.download(model_dir, ref))
+    return human_gem.parse(human_gem.download(model_dir, ref)), resolve_ref(ref)
+
+
+def load_upstream_diff(conn: psycopg.Connection, upstream: human_gem.Model, label: str) -> int:
     with conn.cursor() as cur:
         cur.execute("SELECT id, gene_rule, rhea_id, ec_codes FROM reaction WHERE source_id = 'human-gem'")
         ours = [dict(zip(("id", "gene_rule", "rhea_id", "ec_codes"), row)) for row in cur.fetchall()]
-    return load_upstream(conn, diff_upstream(ours, upstream), resolve_ref(ref))
+    conn.commit()
+    return load_upstream(conn, diff_upstream(ours, upstream), label)
 
 
 # ------------------------------------------------------------------ Enzyme hints and absence in humans
@@ -341,7 +353,8 @@ def parse_hgnc(path: Path) -> list[HgncGene]:
 
 def parse_uniprot_mammals(path: Path) -> list[MammalProtein]:
     out = []
-    with path.open(newline="", encoding="utf-8") as fh:
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh, delimiter="\t"):
             rheas = [m for r in re.findall(r"RHEA:\d+", row.get("Rhea ID") or "") if (m := rhea_master(r))]
             out.append(
@@ -520,18 +533,22 @@ def orphans(conn: psycopg.Connection) -> list[Orphan]:
                   OR EXISTS (SELECT 1 FROM gap_dismissal d WHERE d.reaction_id = r.id
                              AND d.gap_type = 'orphan_reaction')"""
         )
-        return [Orphan(rid, rhea, list(ecs or [])) for rid, rhea, ecs in cur.fetchall()]
+        out = [Orphan(rid, rhea, list(ecs or [])) for rid, rhea, ecs in cur.fetchall()]
+    conn.commit()
+    return out
 
 
-def run_enzymes(conn: psycopg.Connection, cache: Path, refresh: bool = False, uniprot: bool = True) -> None:
+def fetch_enzyme_sources(
+    cache: Path, refresh: bool = False, uniprot: bool = True
+) -> tuple[list[HgncGene], list[MammalProtein]]:
     hgnc = parse_hgnc(download(HGNC_URL, cache / "hgnc_complete_set.txt", refresh))
     proteins: list[MammalProtein] = []
     if uniprot:
         try:
-            proteins = parse_uniprot_mammals(download(UNIPROT_MAMMALS_URL, cache / "uniprot-mammals.tsv", refresh))
+            proteins = parse_uniprot_mammals(download(UNIPROT_MAMMALS_URL, cache / "uniprot-mammals.tsv.gz", refresh))
         except (urllib.error.URLError, OSError) as err:
             log.warning("UniProt unavailable (%s); using HGNC only", err)
-    load_enzymes(conn, find_enzymes(orphans(conn), hgnc, proteins))
+    return hgnc, proteins
 
 
 def run_all(
@@ -541,11 +558,42 @@ def run_all(
     upstream_ref: str = "develop",
     only: set[str] | None = None,
     refresh: bool = False,
+    reconnect: Callable[[], psycopg.Connection] | None = None,
 ) -> None:
+    """Download everything first, then load. Downloads can take many minutes, and Neon drops
+    connections left idle that long, so the connection is checked (and reopened) before loading.
+    """
     want = only or {"qc", "upstream", "enzymes"}
-    if "qc" in want:
-        run_qc(conn, cache, ref, refresh)
-    if "upstream" in want and upstream_ref and upstream_ref != ref:
-        run_upstream(conn, cache, upstream_ref, refresh)
-    if "enzymes" in want:
-        run_enzymes(conn, cache, refresh)
+    qc = fetch_qc(cache, ref, refresh) if "qc" in want else None
+    upstream = (
+        fetch_upstream(cache, upstream_ref, refresh)
+        if "upstream" in want and upstream_ref and upstream_ref != ref
+        else None
+    )
+    sources = fetch_enzyme_sources(cache, refresh) if "enzymes" in want else None
+
+    opened = None
+    if conn.closed or conn.broken or not _alive(conn):
+        if reconnect is None:
+            raise RuntimeError("The database connection was dropped during downloads")
+        log.info("Database connection was dropped; reconnecting")
+        conn = opened = reconnect()
+    try:
+        if qc is not None:
+            load_qc(conn, qc, ref)
+        if upstream is not None:
+            load_upstream_diff(conn, *upstream)
+        if sources is not None:
+            load_enzymes(conn, find_enzymes(orphans(conn), *sources))
+    finally:
+        if opened is not None:
+            opened.close()
+
+
+def _alive(conn: psycopg.Connection) -> bool:
+    try:
+        conn.execute("SELECT 1")
+        conn.commit()
+        return True
+    except psycopg.OperationalError:
+        return False

@@ -26,5 +26,8 @@ jobs:
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "No DATABASE_URL secret set; skipping."; exit 0; fi
           uv run pathways-import human-gem
-          uv run pathways-import enrich
-          uv run pathways-import checks
+          # One failing enrichment source shouldn't stop the gap-quality checks; fail the job at the end.
+          status=0
+          uv run pathways-import enrich || status=$?
+          uv run pathways-import checks || status=$?
+          exit $status
