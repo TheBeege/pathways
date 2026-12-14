@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from pathways_import import enrich
@@ -22,6 +23,24 @@ def test_parse_uniprot():
     assert [a.rhea for a in hk2.activities] == ["RHEA:17824", "RHEA:22740"]
     assert hk2.activities[0].pmids == ["23185017", "26985301"]
     assert hk2.activities[0].experimental and not hk2.activities[1].experimental
+
+
+def test_parse_diseases():
+    hk2 = enrich.parse_uniprot(FIX / "uniprot.tsv")[0]
+    assert hk2.diseases == [
+        ("Hyperinsulinemic hypoglycemia, familial, 9 (HHF9)", "620051"),
+        ("Made-up disorder without MIM", None),
+    ]
+
+
+def test_parse_gene2pubmed_and_europepmc():
+    assert enrich.parse_gene2pubmed(FIX / "gene2pubmed.tsv") == {"3099": 2, "3101": 1}
+    papers = enrich.parse_europepmc(json.loads((FIX / "europepmc.json").read_text()))
+    assert len(papers) == 1
+    p = papers[0]
+    assert (p.pmid, p.year, p.journal) == ("23185017", 2012, "J Test")
+    assert p.authors[0] == {"name": "Doe J", "orcid": "0000-0001-2345-6789", "affiliation": "Uni A"}
+    assert p.authors[1]["name"] == "Ann Lee" and p.authors[1]["orcid"] is None
 
 
 def test_parse_hpa_and_reactome():
@@ -52,3 +71,26 @@ def test_load_all(conn):  # noqa: F811
     genes = enrich.parse_reactome(FIX / "Ensembl2Reactome.txt", r"ENSG\d+")
     chebi = enrich.parse_reactome(FIX / "ChEBI2Reactome.txt", r"\d+")
     assert enrich.load_reactome(conn, genes, chebi) == 2
+
+    assert conn.execute("SELECT disease FROM gene_disease WHERE gene_id = 'ENSG00000159399' ORDER BY 1").fetchall() == [
+        ("Hyperinsulinemic hypoglycemia, familial, 9 (HHF9)",),
+        ("Made-up disorder without MIM",),
+    ]
+    assert conn.execute("SELECT count(*) FROM gene_disease").fetchone()[0] == 2
+
+    assert enrich.load_publications(conn, enrich.parse_gene2pubmed(FIX / "gene2pubmed.tsv")) >= 2
+    assert conn.execute("SELECT publications FROM gene WHERE symbol = 'HK2'").fetchone() == (2,)
+
+    papers = enrich.parse_europepmc(json.loads((FIX / "europepmc.json").read_text()))
+    assert enrich.load_papers(conn, papers) == 1
+    assert enrich.load_papers(conn, papers) == 1  # upsert, no duplicate
+    assert conn.execute("SELECT authors->0->>'orcid' FROM paper WHERE pmid = '23185017'").fetchone() == (
+        "0000-0001-2345-6789",
+    )
+
+    enrich.record_snapshot(conn)
+    row = conn.execute(
+        "SELECT reactions, documented + no_paper + no_enzyme FROM landscape_snapshot "
+        "WHERE taken_on = current_date AND pathway_id = (SELECT id FROM pathway WHERE kind = 'metabolic' LIMIT 1)"
+    ).fetchone()
+    assert row[0] == row[1] > 0

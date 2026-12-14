@@ -16,6 +16,7 @@ async function main() {
   const pending = fs.readdirSync(dir).filter((f) => f.endsWith(".sql") && !done.has(f)).sort();
   if (!pending.length) {
     console.log("Snapshot is up to date.");
+    await db.close();
     return;
   }
   for (const name of pending) {
@@ -28,6 +29,7 @@ async function main() {
   const blob = await db.dumpDataDir("gzip");
   fs.writeFileSync(file, Buffer.from(await blob.arrayBuffer()));
   console.log(`Wrote ${file}`);
+  await db.close();
 }
 
 main().catch((err) => {

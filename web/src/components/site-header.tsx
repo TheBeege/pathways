@@ -11,6 +11,7 @@ const NAV = [
   { href: "/pathways", label: "Pathways" },
   { href: "/gaps", label: "Gaps" },
   { href: "/overlay", label: "Overlay" },
+  { href: "/landscape", label: "Funding view" },
   { href: "/review", label: "Review" },
   { href: "/leaderboard", label: "Leaderboard" },
   { href: "/about", label: "About" },
