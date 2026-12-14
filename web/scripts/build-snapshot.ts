@@ -33,6 +33,9 @@ const TABLES = [
   "xref_pathway",
   "literature_search",
   "report",
+  "gene_disease",
+  "paper",
+  "landscape_snapshot",
 ];
 // Tables with a bigserial id whose sequence must continue after the copied rows.
 const SEQUENCES: [string, string][] = [

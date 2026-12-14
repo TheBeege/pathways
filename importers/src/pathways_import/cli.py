@@ -19,7 +19,7 @@ def main() -> None:
     hg.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
 
     en = sub.add_parser("enrich", help="Add UniProt, Human Protein Atlas and Reactome data (after human-gem)")
-    en.add_argument("--only", help="Comma-separated subset: uniprot,hpa,reactome")
+    en.add_argument("--only", help="Comma-separated subset: uniprot,hpa,reactome,publications,papers")
     en.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
     en.add_argument("--refresh", action="store_true", help="Download again even if cached")
 
@@ -44,6 +44,7 @@ def main() -> None:
         if args.command == "human-gem":
             model_dir = args.model_dir or human_gem.download(args.cache / f"human-gem-{args.ref}", args.ref)
             human_gem.load(conn, human_gem.parse(model_dir))
+            enrich.record_snapshot(conn)
         elif args.command == "enrich":
             only = {x.strip() for x in args.only.split(",")} if args.only else None
             enrich.run_all(conn, args.cache / "enrich", only, args.refresh)
