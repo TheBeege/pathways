@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Follow } from "@/components/follow";
 import { getUser } from "@/lib/auth";
-import { listSubmissions } from "@/lib/curation";
+import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getMolecule } from "@/lib/data";
 import { COMPARTMENT_NAMES, GAP_TYPES } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
@@ -51,7 +52,10 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
       <div className="mt-4 flex flex-wrap items-start justify-between gap-6">
         <div>
           <div className="text-sm font-medium uppercase tracking-wide text-faint">Metabolite</div>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">{m.name}</h1>
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="text-3xl font-semibold tracking-tight">{m.name}</h1>
+            <Follow kind="molecule" id={m.id} path={`/molecules/${m.id}`} />
+          </div>
           <p className="mt-2 text-muted">
             {m.formula && <span className="font-mono">{m.formula}</span>}
             {m.charge !== null && <span className="ml-3">charge {m.charge > 0 ? `+${m.charge}` : m.charge}</span>}
@@ -93,7 +97,7 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
           </Section>
           {submissions.length > 0 && (
             <Section title="Contributions" count={submissions.length}>
-              <SubmissionList submissions={submissions} viewerId={user?.id ?? null} showTarget={false} />
+              <SubmissionList submissions={submissions} viewer={await viewerInfo(user)} showTarget={false} />
             </Section>
           )}
         </div>

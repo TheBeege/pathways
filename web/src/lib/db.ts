@@ -10,7 +10,7 @@ import postgres from "postgres";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string, any>;
-type Query = (text: string, params?: unknown[]) => Promise<Row[]>;
+export type Query = (text: string, params?: unknown[]) => Promise<Row[]>;
 interface Backend {
   query: Query;
   transaction: <T>(fn: (q: Query) => Promise<T>) => Promise<T>;

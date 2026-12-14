@@ -3,6 +3,8 @@ import { getUser } from "@/lib/auth";
 import { demoMode } from "@/lib/db";
 import { SearchBox } from "./search-box";
 import { signOutAction } from "@/app/actions";
+import { unreadCount } from "@/lib/notify";
+import { BellIcon } from "./moderation-controls";
 
 const NAV = [
   { href: "/pathways", label: "Pathways" },
@@ -14,6 +16,21 @@ const NAV = [
 
 export async function SiteHeader() {
   const user = await getUser();
+  const unread = user ? await unreadCount(user.id) : 0;
+  const bell = (
+    <Link
+      href="/notifications"
+      aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+      className="relative flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-ink"
+    >
+      <BellIcon className="h-5 w-5" />
+      {unread > 0 && (
+        <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-semibold leading-4 text-white">
+          {unread > 99 ? "99+" : unread}
+        </span>
+      )}
+    </Link>
+  );
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
       {demoMode && (
@@ -29,7 +46,8 @@ export async function SiteHeader() {
         <div className="order-3 w-full md:order-none md:w-auto md:flex-1">
           <SearchBox />
         </div>
-        <details className="group relative ml-auto md:hidden">
+        {user && <div className="ml-auto md:hidden">{bell}</div>}
+        <details className={`group relative md:hidden ${user ? "" : "ml-auto"}`}>
           <summary className="flex h-10 cursor-pointer list-none items-center rounded-md px-3 text-sm font-medium hover:bg-surface [&::-webkit-details-marker]:hidden">
             Menu
           </summary>
@@ -62,7 +80,8 @@ export async function SiteHeader() {
             </Link>
           ))}
           {user ? (
-            <div className="ml-2 flex items-center gap-2">
+            <div className="ml-2 flex items-center gap-1">
+              {bell}
               <Link
                 href={`/contributors/${encodeURIComponent(user.id)}`}
                 className="rounded-md px-2.5 py-2 font-medium hover:bg-surface"

@@ -125,8 +125,8 @@ export function ContributeForm({ gaps, reactionId, moleculeId, compartments, sig
       )}
       {state.ok && (
         <p role="status" className="rounded-lg bg-green-50 px-3 py-2 text-sm text-good">
-          Thanks! Your contribution is in the <Link href="/review" className="underline">review queue</Link>. Two
-          approvals from other contributors will apply it to the map.
+          Thanks! Your contribution is in the <Link href="/review" className="underline">review queue</Link>. It is
+          applied to the map once other contributors or a curator approve it.
         </p>
       )}
       <button

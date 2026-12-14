@@ -165,5 +165,21 @@ export function parseCitation(raw: string): { kind: "pmid" | "doi" | "url"; ref:
 }
 
 export const POINTS = { accepted: 10, vote: 1 } as const;
-export const ACCEPT_SCORE = 2;
-export const REJECT_SCORE = -2;
+/** A submission is accepted when its weighted score reaches ACCEPT_SCORE, and closed at REJECT_SCORE. */
+export const ACCEPT_SCORE = 3;
+export const REJECT_SCORE = -3;
+
+export type Role = "member" | "curator" | "admin" | "banned";
+export const ROLES: Role[] = ["member", "curator", "admin", "banned"];
+export const isCurator = (role: string | null | undefined) => role === "curator" || role === "admin";
+
+/** How much one review counts. Trusted contributors have TRUSTED_AFTER accepted contributions. */
+export const VOTE_WEIGHT = { member: 1, trusted: 2, curator: 3 } as const;
+export const TRUSTED_AFTER = 3;
+
+/** Per-user limits over a rolling 24 hours. New accounts (nothing accepted yet) get the lower one. */
+export const RATE_LIMITS = {
+  submissions: { newcomer: 10, member: 40 },
+  votes: { newcomer: 60, member: 300 },
+  flags: 20,
+} as const;

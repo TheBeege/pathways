@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getUser, orcidEnabled } from "@/lib/auth";
+import { demoCuratorsAllowed, getUser, orcidEnabled } from "@/lib/auth";
 import { Container } from "@/components/ui";
 import { DemoSignInForm } from "@/components/demo-signin-form";
 
@@ -43,7 +43,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/signin">)
             </p>
           </div>
         )}
-        {demoAllowed && <DemoSignInForm next={next} />}
+        {demoAllowed && <DemoSignInForm next={next} allowCurator={demoCuratorsAllowed} />}
       </div>
     </Container>
   );

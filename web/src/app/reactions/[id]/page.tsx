@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Follow } from "@/components/follow";
 import { getUser } from "@/lib/auth";
-import { listSubmissions } from "@/lib/curation";
+import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getReaction } from "@/lib/data";
 import { GAP_TYPES, citationUrl, reactionTitle } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
@@ -34,7 +35,10 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
       />
       <div className="mt-4">
         <div className="text-sm font-medium uppercase tracking-wide text-faint">Reaction</div>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight">{title}</h1>
+        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+            <Follow kind="reaction" id={r.id} path={`/reactions/${r.id}`} />
+          </div>
         {title !== r.name && r.name !== r.id && <p className="mt-1 text-muted">{r.name}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {r.gaps.length ? r.gaps.map((g) => <GapBadge key={g} type={g} size="md" />) : <CheckBadge>No open gaps</CheckBadge>}
@@ -114,7 +118,7 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
           </Section>
 
           <Section title="Contributions" count={submissions.length}>
-            <SubmissionList submissions={submissions} viewerId={user?.id ?? null} showTarget={false} />
+            <SubmissionList submissions={submissions} viewer={await viewerInfo(user)} showTarget={false} />
           </Section>
         </div>
 

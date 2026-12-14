@@ -9,7 +9,9 @@
  */
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import { query } from "./db";
+import { cache } from "react";
+import { query, queryOne } from "./db";
+import type { Role } from "./domain";
 
 const COOKIE = "pathways_session";
 const MAX_AGE = 60 * 60 * 24 * 30;
@@ -19,7 +21,22 @@ export interface SessionUser {
   name: string;
 }
 
+export interface Viewer extends SessionUser {
+  role: Role;
+}
+
+/** ORCID iDs (or demo ids) listed in ADMIN_IDS become admins when they sign in. */
+const ADMIN_IDS = new Set(
+  (process.env.ADMIN_IDS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+);
+
+
 export const orcidEnabled = !!(process.env.ORCID_CLIENT_ID && process.env.ORCID_CLIENT_SECRET);
+/** Demo deployments (no ORCID) let anyone try the curator tools. Never once real sign-in is on. */
+export const demoCuratorsAllowed = !orcidEnabled;
 export const orcidBase = process.env.ORCID_ENV === "sandbox" ? "https://sandbox.orcid.org" : "https://orcid.org";
 
 function secret(): string {
@@ -55,15 +72,23 @@ export function decodeSession(value: string | undefined): SessionUser | null {
   }
 }
 
-export async function getUser(): Promise<SessionUser | null> {
+/** The signed-in user with their current role, read once per request. */
+export const getUser = cache(async (): Promise<Viewer | null> => {
   const store = await cookies();
-  return decodeSession(store.get(COOKIE)?.value);
-}
+  const session = decodeSession(store.get(COOKIE)?.value);
+  if (!session) return null;
+  const row = await queryOne(`SELECT id, name, role FROM app_user WHERE id = $1`, [session.id]);
+  if (!row) return null;
+  return { id: row.id as string, name: row.name as string, role: row.role as Role };
+});
 
-export async function signIn(user: SessionUser): Promise<void> {
+export async function signIn(user: SessionUser, opts: { role?: Role } = {}): Promise<void> {
+  const role = ADMIN_IDS.has(user.id) ? "admin" : (opts.role ?? null);
   await query(
-    `INSERT INTO app_user (id, name) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET name = excluded.name`,
-    [user.id, user.name],
+    `INSERT INTO app_user (id, name, role) VALUES ($1, $2, COALESCE($3, 'member'))
+     ON CONFLICT (id) DO UPDATE SET name = excluded.name,
+       role = CASE WHEN $3::text IS NOT NULL AND app_user.role <> 'banned' THEN $3 ELSE app_user.role END`,
+    [user.id, user.name, role],
   );
   const store = await cookies();
   store.set(COOKIE, encodeSession(user), {

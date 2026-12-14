@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Follow } from "@/components/follow";
 import { getPathway, getPathwayDeadEnds, getPathwayReactions } from "@/lib/data";
 import { GAP_TYPES, reactionTitle, type GapType } from "@/lib/domain";
 import { PathwayMap } from "@/components/pathway-map";
@@ -31,7 +32,10 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
       <Breadcrumbs items={[{ href: "/pathways", label: "Pathways" }, { label: pathway.category.name }, { label: pathway.name }]} />
       <div className="mt-4 flex flex-wrap items-end justify-between gap-6">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight">{pathway.name}</h1>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="text-3xl font-semibold tracking-tight">{pathway.name}</h1>
+            <Follow kind="pathway" id={pathway.id} path={`/pathways/${pathway.id}`} />
+          </div>
           <div className="mt-2 flex items-center gap-3 text-sm text-muted">
             <Completeness total={reactions.length} gaps={gapReactions.length} />
             <span>·</span>

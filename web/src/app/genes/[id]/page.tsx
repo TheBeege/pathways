@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Follow } from "@/components/follow";
 import { getGene } from "@/lib/data";
 import { ReactionTable } from "@/components/reaction-table";
 import { Breadcrumbs, Container, ExternalId, Section } from "@/components/ui";
@@ -18,7 +19,10 @@ export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
       <div className="mt-4 grid gap-8 lg:grid-cols-[2fr_1fr]">
         <div>
           <div className="text-sm font-medium uppercase tracking-wide text-faint">Gene</div>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight">{g.symbol ?? g.id}</h1>
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="text-3xl font-semibold tracking-tight">{g.symbol ?? g.id}</h1>
+            <Follow kind="gene" id={g.id} path={`/genes/${g.id}`} />
+          </div>
           {g.name && <p className="mt-1 text-lg text-muted">{g.name}</p>}
         </div>
         <dl>

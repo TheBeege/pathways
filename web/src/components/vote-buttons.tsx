@@ -10,12 +10,14 @@ export function VoteButtons({
   myVote,
   disabled,
   reason,
+  weight = 1,
 }: {
   submissionId: number;
   score: number;
   myVote: number | null;
   disabled: boolean;
   reason?: string;
+  weight?: number;
 }) {
   const [state, action, pending] = useActionState(voteAction, {});
   const btn = (value: 1 | -1, label: string, active: boolean) => (
@@ -47,6 +49,7 @@ export function VoteButtons({
       <span className="text-xs tabular-nums text-faint">
         score {score} / {ACCEPT_SCORE} to accept
       </span>
+      {!disabled && weight > 1 && <span className="text-xs text-faint">your vote counts {weight}×</span>}
       {reason && disabled && <span className="text-xs text-faint">{reason}</span>}
       {state.error && <span role="alert" className="text-xs text-red-700">{state.error}</span>}
     </div>

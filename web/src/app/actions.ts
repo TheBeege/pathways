@@ -3,9 +3,19 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import crypto from "node:crypto";
-import { getUser, orcidEnabled, signIn, signOut } from "@/lib/auth";
-import { castVote, createSubmission, CurationError } from "@/lib/curation";
-import { isGapType } from "@/lib/domain";
+import { demoCuratorsAllowed, getUser, orcidEnabled, signIn, signOut } from "@/lib/auth";
+import {
+  castVote,
+  createSubmission,
+  curatorDecide,
+  CurationError,
+  flagSubmission,
+  resolveFlag,
+  revertSubmission,
+  setRole,
+} from "@/lib/curation";
+import { ROLES, isGapType, type Role } from "@/lib/domain";
+import { markAllRead, setWatch, WATCH_KINDS, type WatchKind } from "@/lib/notify";
 
 export async function signOutAction() {
   await signOut();
@@ -23,7 +33,8 @@ export async function demoSignInAction(_: unknown, form: FormData): Promise<{ er
   }
   const name = String(form.get("name") ?? "").trim().slice(0, 60);
   if (name.length < 2) return { error: "Enter a name of at least 2 characters." };
-  await signIn({ id: `demo:${crypto.randomUUID().slice(0, 8)}`, name });
+  const curator = form.get("curator") === "on" && demoCuratorsAllowed;
+  await signIn({ id: `demo:${crypto.randomUUID().slice(0, 8)}`, name }, curator ? { role: "curator" } : {});
   redirect(safeNext(form.get("next")));
 }
 
@@ -72,4 +83,71 @@ export async function voteAction(
     if (err instanceof CurationError) return { error: err.message };
     throw err;
   }
+}
+
+export interface ActionState {
+  ok?: boolean;
+  at?: number;
+  error?: string;
+}
+
+async function run(fn: () => Promise<unknown>): Promise<ActionState> {
+  try {
+    await fn();
+  } catch (err) {
+    if (err instanceof CurationError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, at: Date.now() };
+}
+
+/** Curator tools: accept, reject or revert a submission directly. */
+export async function moderateAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const id = Number(form.get("submissionId"));
+  const op = String(form.get("op"));
+  const note = (form.get("note") as string) || null;
+  return run(() =>
+    op === "revert"
+      ? revertSubmission(user, id, note)
+      : curatorDecide(user, id, op === "accept" ? "accepted" : "rejected", note),
+  );
+}
+
+export async function flagAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in to flag." };
+  return run(() => flagSubmission(user, Number(form.get("submissionId")), String(form.get("reason") ?? "")));
+}
+
+export async function resolveFlagAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const outcome = form.get("outcome") === "upheld" ? "upheld" : "dismissed";
+  return run(() => resolveFlag(user, Number(form.get("flagId")), outcome, (form.get("note") as string) || null));
+}
+
+export async function setRoleAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const role = String(form.get("role")) as Role;
+  if (!ROLES.includes(role)) return { error: "Unknown role." };
+  return run(() => setRole(user, String(form.get("userId")), role));
+}
+
+export async function watchAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in to follow updates." };
+  const kind = String(form.get("kind")) as WatchKind;
+  if (!WATCH_KINDS.includes(kind)) return { error: "Unknown item." };
+  return run(() => setWatch(user.id, kind, String(form.get("id")), form.get("on") === "1"));
+}
+
+export async function markReadAction() {
+  const user = await getUser();
+  if (!user) return;
+  await markAllRead(user.id);
+  revalidatePath("/", "layout");
 }
