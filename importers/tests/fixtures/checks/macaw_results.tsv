@@ -1,0 +1,4 @@
+reaction_id	reaction_equation	dead_end_test	duplicate_test_exact	duplicate_test_directions	duplicate_test_coefficients	duplicate_test_redox
+MAR04394	MAM01965c --> MAM01968c	MAM01968c	ok	ok	ok	N/A
+MAR09034	MAM01965e <=> MAM01965c	ok	ok	MAR04394	ok	N/A
+MAR99999	X --> Y	MAMX	ok	ok	ok	N/A

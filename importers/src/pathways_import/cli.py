@@ -2,7 +2,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from pathways_import import db, enrich, human_gem, literature
+from pathways_import import checks, db, enrich, human_gem, literature
 
 DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".cache"
 
@@ -22,6 +22,16 @@ def main() -> None:
     en.add_argument("--only", help="Comma-separated subset: uniprot,hpa,reactome")
     en.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
     en.add_argument("--refresh", action="store_true", help="Download again even if cached")
+
+    ck = sub.add_parser(
+        "checks",
+        help="Gap quality: Human-GEM QC (MACAW, balance), fixes upstream, enzyme hints, enzymes humans lack",
+    )
+    ck.add_argument("--ref", default="main", help="Human-GEM ref whose QC results to import (match human-gem --ref)")
+    ck.add_argument("--upstream-ref", default="develop", help="Human-GEM ref to compare with for upstream fixes")
+    ck.add_argument("--only", help="Comma-separated subset: qc,upstream,enzymes")
+    ck.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
+    ck.add_argument("--refresh", action="store_true", help="Download again even if cached")
 
     lit = sub.add_parser(
         "literature", help="Search Europe PMC for evidence that closes gaps (needs an Anthropic API key)"
@@ -47,6 +57,9 @@ def main() -> None:
         elif args.command == "enrich":
             only = {x.strip() for x in args.only.split(",")} if args.only else None
             enrich.run_all(conn, args.cache / "enrich", only, args.refresh)
+        elif args.command == "checks":
+            only = {x.strip() for x in args.only.split(",")} if args.only else None
+            checks.run_all(conn, args.cache / "checks", args.ref, args.upstream_ref, only, args.refresh)
         elif args.command == "literature":
             types = tuple(t.strip() for t in args.types.split(",") if t.strip() in literature.SEARCHABLE)
             literature.run(
