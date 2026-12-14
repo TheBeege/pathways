@@ -3,47 +3,47 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { PathwaySummary } from "@/lib/data";
+import { done, groupItems, matchesProgress, type GroupingId, type ProgressFilter } from "@/lib/grouping";
+import { GroupBySelect, ProgressSelect, useUrlState } from "./grouping-controls";
 import { Completeness } from "./ui";
 
-const ORDER = [
-  "carbohydrate",
-  "energy",
-  "lipid",
-  "amino-acid",
-  "nucleotide",
-  "cofactor",
-  "glycan",
-  "protein",
-  "xenobiotic",
-  "transport",
-  "exchange",
-  "other",
+export type PathwaySort = "name" | "size" | "least" | "most";
+const SORTS: { id: PathwaySort; label: string }[] = [
+  { id: "name", label: "Name" },
+  { id: "size", label: "Most reactions" },
+  { id: "least", label: "Least complete first" },
+  { id: "most", label: "Most complete first" },
 ];
 
-type Sort = "name" | "size" | "gaps";
-
-export function PathwayBrowser({ pathways }: { pathways: PathwaySummary[] }) {
+export function PathwayBrowser({
+  pathways,
+  initial,
+}: {
+  pathways: PathwaySummary[];
+  initial: { group: GroupingId; sort: PathwaySort; progress: ProgressFilter };
+}) {
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState<Sort>("name");
+  const [group, setGroup] = useUrlState<GroupingId>("group", initial.group, "process");
+  const [sort, setSort] = useUrlState<PathwaySort>("sort", initial.sort, "name");
+  const [progress, setProgress] = useUrlState<ProgressFilter>("show", initial.progress, "any");
 
-  const groups = useMemo(() => {
+  const { groups, shown } = useMemo(() => {
     const term = q.trim().toLowerCase();
-    const filtered = pathways.filter((p) => !term || p.name.toLowerCase().includes(term));
+    const filtered = pathways.filter((p) => (!term || p.name.toLowerCase().includes(term)) && matchesProgress(p, progress));
     const sorted = [...filtered].sort((a, b) =>
       sort === "size"
         ? b.reactions - a.reactions
-        : sort === "gaps"
-          ? b.gapReactions / b.reactions - a.gapReactions / a.reactions
-          : a.name.localeCompare(b.name),
+        : sort === "least"
+          ? done(a) - done(b) || b.reactions - a.reactions
+          : sort === "most"
+            ? done(b) - done(a) || b.reactions - a.reactions
+            : a.name.localeCompare(b.name),
     );
-    const byCat = new Map<string, { name: string; items: PathwaySummary[] }>();
-    for (const p of sorted) {
-      const g = byCat.get(p.category.id) ?? { name: p.category.name, items: [] };
-      g.items.push(p);
-      byCat.set(p.category.id, g);
-    }
-    return ORDER.filter((id) => byCat.has(id)).map((id) => ({ id, ...byCat.get(id)! }));
-  }, [pathways, q, sort]);
+    const grouped = groupItems(sorted, group);
+    // Grouped by completeness, "least complete first" should also put the least complete group first.
+    if (group === "progress" && sort === "least") grouped.reverse();
+    return { groups: grouped, shown: filtered.length };
+  }, [pathways, q, sort, group, progress]);
 
   return (
     <div className="mt-8">
@@ -60,6 +60,8 @@ export function PathwayBrowser({ pathways }: { pathways: PathwaySummary[] }) {
             className="w-full rounded-lg border border-line px-3 py-2 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
           />
         </div>
+        <GroupBySelect value={group} onChange={setGroup} id="pw-group" />
+        <ProgressSelect value={progress} onChange={setProgress} id="pw-progress" />
         <div>
           <label htmlFor="pw-sort" className="mb-1 block text-sm font-medium">
             Sort by
@@ -67,26 +69,31 @@ export function PathwayBrowser({ pathways }: { pathways: PathwaySummary[] }) {
           <select
             id="pw-sort"
             value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
+            onChange={(e) => setSort(e.target.value as PathwaySort)}
             className="rounded-lg border border-line bg-white px-3 py-2"
           >
-            <option value="name">Name</option>
-            <option value="size">Most reactions</option>
-            <option value="gaps">Most gaps</option>
+            {SORTS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
           </select>
         </div>
       </div>
+      <p className="mt-3 text-sm text-muted" aria-live="polite">
+        Showing {shown} of {pathways.length} pathways.
+      </p>
 
-      {groups.length === 0 && <p className="mt-10 text-muted">No pathways match “{q}”.</p>}
-      <div className="mt-8 space-y-10">
+      {groups.length === 0 && <p className="mt-10 text-muted">No pathways match these filters.</p>}
+      <div className="mt-6 space-y-10">
         {groups.map((g) => (
-          <section key={g.id} aria-labelledby={`cat-${g.id}`}>
-            <h2 id={`cat-${g.id}`} className="mb-3 text-sm font-semibold uppercase tracking-wide text-faint">
+          <section key={g.id} aria-labelledby={`grp-${g.id}`}>
+            <h2 id={`grp-${g.id}`} className="mb-3 text-sm font-semibold uppercase tracking-wide text-faint">
               {g.name} <span className="font-normal">· {g.items.length}</span>
             </h2>
-            <ul className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
               {g.items.map((p) => (
-                <li key={p.id} className="border-b border-line">
+                <li key={p.id} className="min-w-0 border-b border-line">
                   <Link
                     href={`/pathways/${p.id}`}
                     className="flex items-center justify-between gap-3 py-3 hover:text-accent"

@@ -6,21 +6,25 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { overlayEnrichmentAction } from "@/app/actions";
 import type { OverviewEdge, OverviewNode } from "@/lib/data";
+import { groupItems, groupOf, matchesProgress, type GroupingId, type ProgressFilter } from "@/lib/grouping";
 import type { PathwayEnrichment } from "@/lib/overlay";
+import { GroupBySelect, ProgressSelect, useUrlState } from "./grouping-controls";
 import { saveOverlay, useOverlay } from "@/lib/overlay-store";
 
-const CATEGORY_COLORS: Record<string, string> = {
-  energy: "#fef3c7",
-  carbohydrate: "#dcfce7",
-  lipid: "#fde68a",
-  "amino-acid": "#dbeafe",
-  nucleotide: "#fce7f3",
-  cofactor: "#ede9fe",
-  xenobiotic: "#fee2e2",
-  protein: "#e0e7ff",
-  glycan: "#ccfbf1",
-  other: "#f1f5f9",
-};
+const GROUP_COLORS = [
+  "#dcfce7",
+  "#dbeafe",
+  "#fef3c7",
+  "#fce7f3",
+  "#ede9fe",
+  "#ccfbf1",
+  "#fee2e2",
+  "#e0e7ff",
+  "#fde68a",
+  "#e2e8f0",
+  "#cffafe",
+  "#fae8ff",
+];
 
 /** Complete pathways are teal; the more gaps, the more amber. */
 function completenessColor(done: number): string {
@@ -30,7 +34,17 @@ function completenessColor(done: number): string {
   return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(",")})`;
 }
 
-export function OverviewMap({ nodes, edges }: { nodes: OverviewNode[]; edges: OverviewEdge[] }) {
+export function OverviewMap({
+  nodes,
+  edges,
+  initial,
+}: {
+  nodes: OverviewNode[];
+  edges: OverviewEdge[];
+  initial: { group: GroupingId; progress: ProgressFilter };
+}) {
+  const [group, setGroup] = useUrlState<GroupingId>("group", initial.group, "process");
+  const [progress, setProgress] = useUrlState<ProgressFilter>("show", initial.progress, "any");
   const box = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   const [hover, setHover] = useState<OverviewNode | null>(null);
@@ -42,16 +56,14 @@ export function OverviewMap({ nodes, edges }: { nodes: OverviewNode[]; edges: Ov
 
   const elements = useMemo(() => {
     const els: ElementDefinition[] = [];
-    const cats = new Map<string, string>();
-    for (const n of nodes) cats.set(n.category.id, n.category.name);
-    for (const [id, name] of cats) {
-      els.push({ data: { id: `c:${id}`, label: name, kind: "category", color: CATEGORY_COLORS[id] ?? "#f1f5f9" } });
-    }
+    groupItems(nodes, group).forEach((g, i) => {
+      els.push({ data: { id: `c:${g.id}`, label: g.name, kind: "category", color: GROUP_COLORS[i % GROUP_COLORS.length] } });
+    });
     for (const n of nodes) {
       els.push({
         data: {
           id: n.id,
-          parent: `c:${n.category.id}`,
+          parent: `c:${groupOf(n, group).id}`,
           kind: "pathway",
           label: n.name,
           size: 14 + Math.sqrt(n.reactions) * 4,
@@ -63,9 +75,9 @@ export function OverviewMap({ nodes, edges }: { nodes: OverviewNode[]; edges: Ov
       els.push({ data: { id: `${e.source}|${e.target}`, source: e.source, target: e.target, w: Math.min(6, 0.6 + Math.log2(e.shared)) } });
     }
     return els;
-  }, [nodes, edges]);
+  }, [nodes, edges, group]);
 
-  const positions = useMemo(() => atlasLayout(nodes, edges), [nodes, edges]);
+  const positions = useMemo(() => atlasLayout(nodes, edges, (n) => groupOf(n, group).id), [nodes, edges, group]);
 
   useEffect(() => {
     if (!box.current) return;
@@ -121,6 +133,8 @@ export function OverviewMap({ nodes, edges }: { nodes: OverviewNode[]; edges: Ov
         },
         { selector: "node[ov]", style: { "border-width": "data(ovw)", "border-color": "#7c3aed" } },
         { selector: ".faded", style: { opacity: 0.12 } },
+        { selector: "node.dimmed", style: { opacity: 0.15, events: "no" } },
+        { selector: "edge.dimmed", style: { opacity: 0.04 } },
         { selector: ".match", style: { "border-width": 4, "border-color": "#0f172a" } },
       ],
       layout: {
@@ -188,6 +202,22 @@ export function OverviewMap({ nodes, edges }: { nodes: OverviewNode[]; edges: Ov
     });
   }, [filter]);
 
+  const shown = useMemo(() => nodes.filter((n) => matchesProgress(n, progress)).length, [nodes, progress]);
+  useEffect(() => {
+    const c = cy.current;
+    if (!c) return;
+    c.batch(() => {
+      c.elements().removeClass("dimmed");
+      if (progress === "any") return;
+      const off = c.nodes("[kind='pathway']").filter((n) => {
+        const p = byId.get(n.id());
+        return !p || !matchesProgress(p, progress);
+      });
+      off.addClass("dimmed");
+      off.connectedEdges().addClass("dimmed");
+    });
+  }, [progress, byId, elements]);
+
   const e = hover && overlay ? enrichment?.get(hover.id) : undefined;
   return (
     <div className="overflow-hidden rounded-xl border border-line">
@@ -201,6 +231,13 @@ export function OverviewMap({ nodes, edges }: { nodes: OverviewNode[]; edges: Ov
             className="w-52 rounded-md border border-line bg-white px-2.5 py-1.5"
           />
         </label>
+        <GroupBySelect value={group} onChange={setGroup} includeMapOnly id="map-group" compact />
+        <ProgressSelect value={progress} onChange={setProgress} id="map-progress" compact />
+        {progress !== "any" && (
+          <span className="text-muted" aria-live="polite">
+            {shown} of {nodes.length} pathways
+          </span>
+        )}
         {overlay ? (
           <span className="flex items-center gap-2 rounded-full bg-violet-50 px-2.5 py-0.5 text-violet-900 ring-1 ring-violet-200">
             {overlay.name}: thicker purple rings mean stronger enrichment
@@ -235,7 +272,11 @@ export function OverviewMap({ nodes, edges }: { nodes: OverviewNode[]; edges: Ov
           <div className="pointer-events-none absolute right-3 top-3 w-64 rounded-lg bg-white/95 p-3 text-sm shadow ring-1 ring-line">
             <p className="font-semibold leading-snug">{hover.name}</p>
             <p className="mt-1 text-muted">
-              {hover.reactions} reactions · {hover.gapReactions} with gaps · {hover.category.name}
+              {hover.reactions} reactions · {hover.gapReactions} with gaps ·{" "}
+              {Math.round(((hover.reactions - hover.gapReactions) / Math.max(1, hover.reactions)) * 100)}% complete
+            </p>
+            <p className="mt-0.5 text-xs text-faint">
+              {hover.category.name}
             </p>
             {e && (
               <p className="mt-1 text-violet-800">
@@ -250,10 +291,14 @@ export function OverviewMap({ nodes, edges }: { nodes: OverviewNode[]; edges: Ov
 }
 
 /**
- * A tidy, deterministic "atlas" layout: one block per category, pathways on a grid inside it,
+ * A tidy, deterministic "atlas" layout: one block per group, pathways on a grid inside it,
  * ordered so that pathways sharing many metabolites sit next to each other.
  */
-function atlasLayout(nodes: OverviewNode[], edges: OverviewEdge[]): Map<string, { x: number; y: number }> {
+function atlasLayout(
+  nodes: OverviewNode[],
+  edges: OverviewEdge[],
+  groupKey: (n: OverviewNode) => string,
+): Map<string, { x: number; y: number }> {
   const CELL_W = 150;
   const CELL_H = 110;
   const GAP = 90;
@@ -271,9 +316,9 @@ function atlasLayout(nodes: OverviewNode[], edges: OverviewEdge[]): Map<string, 
   }
   const groups = new Map<string, OverviewNode[]>();
   for (const n of nodes) {
-    const list = groups.get(n.category.id) ?? [];
+    const list = groups.get(groupKey(n)) ?? [];
     list.push(n);
-    groups.set(n.category.id, list);
+    groups.set(groupKey(n), list);
   }
   // Greedy ordering: start at the most connected pathway, then repeatedly take the unplaced
   // pathway most strongly linked to the ones already placed.
