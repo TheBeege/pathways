@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Flow, FlowDetail, FlowNode } from "@/lib/flow";
-import { flowLabel } from "@/lib/flow-label";
+import { FLOW_LAYOUTS, flowLabel, type FlowLayout } from "@/lib/flow-label";
 import { completenessColor } from "./overview-map";
 
 interface View {
@@ -16,7 +16,17 @@ interface View {
 
 const PAD = 24;
 
-export function FlowMap({ flow, detail }: { flow: Flow; detail: FlowDetail }) {
+const GROUP_SHADES = ["#dcfce7", "#dbeafe", "#fef3c7", "#fce7f3", "#ede9fe", "#ccfbf1", "#fee2e2", "#e0e7ff", "#ffedd5", "#e2e8f0", "#cffafe", "#fae8ff"];
+
+function flowHref(detail: FlowDetail, layout: FlowLayout) {
+  const q = new URLSearchParams();
+  if (detail === "more") q.set("links", "more");
+  if (layout !== "flat") q.set("layout", layout);
+  const s = q.toString();
+  return s ? `/map/flow?${s}` : "/map/flow";
+}
+
+export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDetail; layout: FlowLayout }) {
   const router = useRouter();
   const svg = useRef<SVGSVGElement>(null);
   const full: View = useMemo(
@@ -184,7 +194,7 @@ export function FlowMap({ flow, detail }: { flow: Flow; detail: FlowDetail }) {
           ).map(([id, label]) => (
             <Link
               key={id}
-              href={id === "backbone" ? "/map/flow" : "/map/flow?links=more"}
+              href={flowHref(id, layout)}
               replace
               scroll={false}
               aria-current={detail === id ? "true" : undefined}
@@ -194,8 +204,22 @@ export function FlowMap({ flow, detail }: { flow: Flow; detail: FlowDetail }) {
             </Link>
           ))}
         </div>
+        <label className="flex items-center gap-2">
+          <span className="font-medium">Layout</span>
+          <select
+            value={layout}
+            onChange={(e) => router.replace(flowHref(detail, e.target.value as FlowLayout), { scroll: false })}
+            className="rounded-md border border-line bg-white px-2 py-1.5"
+          >
+            {FLOW_LAYOUTS.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <span className="text-muted">
-          {flow.nodes.length} pathways · {flow.edges.length} links
+          {flow.nodes.length} pathways · {flow.edges.length} links · {flow.crossings} crossings
         </span>
         <div className="ml-auto flex items-center gap-1">
           <button onClick={() => setView(full)} className="rounded-md px-2 py-1 hover:bg-white" aria-label="Fit map to view">
@@ -234,6 +258,16 @@ export function FlowMap({ flow, detail }: { flow: Flow; detail: FlowDetail }) {
               <path d="M0,0 L10,5 L0,10 z" fill="#0f766e" />
             </marker>
           </defs>
+          <g aria-hidden="true" opacity={focus ? 0.5 : 1}>
+            {flow.groups.map((g, i) => (
+              <g key={g.id}>
+                <rect x={g.x} y={g.y} width={g.w} height={g.h} rx={12} fill={GROUP_SHADES[i % GROUP_SHADES.length]} fillOpacity={0.55} />
+                <text x={g.x + 12} y={g.y + 19} fontSize={13} fontWeight={600} fill="#334155" fontFamily="Inter, system-ui, sans-serif">
+                  {g.name}
+                </text>
+              </g>
+            ))}
+          </g>
           <g>
             {flow.edges.map((e) => {
               const hi = focus && (e.source === focus || e.target === focus);

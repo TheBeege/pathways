@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getFlow, type FlowDetail } from "@/lib/flow";
+import { FLOW_LAYOUTS, type FlowLayout } from "@/lib/flow-label";
 import { Container } from "@/components/ui";
 import { FlowMap } from "@/components/flow-map";
 import { MapTabs } from "@/components/map-tabs";
@@ -12,7 +13,8 @@ export const metadata: Metadata = {
 export default async function FlowPage(props: PageProps<"/map/flow">) {
   const sp = await props.searchParams;
   const detail: FlowDetail = sp.links === "more" ? "more" : "backbone";
-  const flow = await getFlow(detail);
+  const layout: FlowLayout = FLOW_LAYOUTS.some((l) => l.id === sp.layout) ? (sp.layout as FlowLayout) : "flat";
+  const flow = await getFlow(detail, layout);
   return (
     <Container className="py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Map of human metabolism</h1>
@@ -20,10 +22,11 @@ export default async function FlowPage(props: PageProps<"/map/flow">) {
       <p className="mt-4 max-w-3xl text-muted">
         Arrows run from a pathway that makes a metabolite to a pathway that uses it, so the map reads top to bottom.
         Only each pathway&apos;s strongest links are shown, and cofactors such as ATP and water are left out. Tap a
-        pathway to see what feeds it and what it feeds; tap again to open it.
+        pathway to see what feeds it and what it feeds; tap again to open it. Boxes group related pathways, at the cost
+        of more crossing lines.
       </p>
       <div className="mt-5">
-        <FlowMap key={detail} flow={flow} detail={detail} />
+        <FlowMap key={`${detail}:${layout}`} flow={flow} detail={detail} layout={layout} />
       </div>
     </Container>
   );
