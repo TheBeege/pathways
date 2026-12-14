@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from pathways_import import enrich
 
 from .test_literature import conn  # noqa: F401  (database fixture)
@@ -94,3 +96,23 @@ def test_load_all(conn):  # noqa: F811
         "WHERE taken_on = current_date AND pathway_id = (SELECT id FROM pathway WHERE kind = 'metabolic' LIMIT 1)"
     ).fetchone()
     assert row[0] == row[1] > 0
+
+
+def test_run_all_continues_after_a_failed_source(conn, monkeypatch, tmp_path):  # noqa: F811
+    files = {
+        "hpa-rna-tissue.tsv.zip": FIX / "rna_tissue_consensus.tsv",
+        "Ensembl2Reactome.txt": FIX / "Ensembl2Reactome.txt",
+        "ChEBI2Reactome.txt": FIX / "ChEBI2Reactome.txt",
+    }
+
+    def fake_download(url, dest, refresh=False):
+        if dest.name not in files:
+            raise OSError("connection dropped")
+        return files[dest.name]
+
+    monkeypatch.setattr(enrich, "download", fake_download)
+    with pytest.raises(SystemExit, match="uniprot"):
+        enrich.run_all(conn, tmp_path, {"uniprot", "hpa", "reactome"})
+    assert conn.execute("SELECT count(*) FROM gene_expression").fetchone()[0] == 3
+    assert conn.execute("SELECT count(*) FROM xref_pathway").fetchone()[0] == 2
+    assert conn.execute("SELECT count(*) FROM landscape_snapshot WHERE taken_on = current_date").fetchone()[0] > 0
