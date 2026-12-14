@@ -15,7 +15,6 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "cytoscape": "^3.35.1",
-    "cytoscape-dagre": "^4.1.0",
     "elkjs": "0.12.2",
     "next": "16.5.1",
     "postgres": "^4.3.0",
@@ -28,7 +27,6 @@
     "@playwright/test": "1.63.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/cytoscape": "^3.31.0",
-    "@types/cytoscape-dagre": "^2.3.4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

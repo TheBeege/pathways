@@ -1,16 +1,14 @@
 "use client";
 
 import cytoscape, { type Core, type ElementDefinition } from "cytoscape";
-import dagre from "cytoscape-dagre";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { saveLayoutAction } from "@/app/actions";
 import type { ReactionRow } from "@/lib/data";
-import { COMPARTMENT_COLORS, COMPARTMENT_NAMES, GAP_TYPES, isCurrency, reactionTitle } from "@/lib/domain";
+import { COMPARTMENT_COLORS, COMPARTMENT_NAMES, GAP_TYPES, reactionTitle } from "@/lib/domain";
+import { buildGraph, elkPositions } from "@/lib/map-layout";
 import { CheckBadge, Equation, GapBadge } from "./ui";
 import { HIT_COLOR, divergingColor, overlayScale, saveOverlay, useOverlay } from "@/lib/overlay-store";
-
-cytoscape.use(dagre);
 
 const MAX_REACTIONS = 220;
 
@@ -24,7 +22,10 @@ interface Props {
   canEditLayout?: boolean;
 }
 
-type Selection = { kind: "reaction"; id: string } | { kind: "molecule"; id: string; compartment: string; name: string } | null;
+type Selection =
+  | { kind: "reaction"; id: string }
+  | { kind: "molecule"; id: string; compartment: string; name: string; copies: number }
+  | null;
 
 export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, canEditLayout }: Props) {
   const box = useRef<HTMLDivElement>(null);
@@ -44,54 +45,59 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
   const deadEndKeys = useMemo(() => new Set(deadEnds.map((d) => `${d.molecule_id}@${d.compartment_id}`)), [deadEnds]);
   const byId = useMemo(() => new Map(reactions.map((r) => [r.id, r])), [reactions]);
 
+  const graph = useMemo(() => buildGraph(reactions, { showCofactors, splitHubs: true }), [reactions, showCofactors]);
   const elements = useMemo(() => {
-    const els: ElementDefinition[] = [];
-    const mols = new Map<string, ElementDefinition>();
-    const keyOf = (p: { molecule_id: string; compartment_id: string }) => `${p.molecule_id}@${p.compartment_id}`;
-    const shownParts = (r: ReactionRow) => {
-      const shown = r.participants.filter((p) => showCofactors || !isCurrency(p.name));
-      return shown.length ? shown : r.participants;
-    };
-    const flip = orientReactions(reactions, shownParts, keyOf);
-    for (const r of reactions) {
-      els.push({
-        data: {
-          id: `r:${r.id}`,
-          kind: "reaction",
-          label: r.genes.length ? r.genes.slice(0, 2).map((g) => g.symbol).join(", ") + (r.genes.length > 2 ? "…" : "") : "?",
-          gap: r.gaps.length > 0 ? 1 : 0,
-          orphan: r.gaps.includes("orphan_reaction") ? 1 : 0,
-        },
-      });
-      for (const p of shownParts(r)) {
-        const key = keyOf(p);
-        if (!mols.has(key)) {
-          mols.set(key, {
-            data: {
-              id: `m:${key}`,
-              kind: "molecule",
-              label: p.name,
-              color: COMPARTMENT_COLORS[p.compartment_id] ?? "#64748b",
-              deadEnd: deadEndKeys.has(key) ? 1 : 0,
-              minor: isCurrency(p.name) ? 1 : 0,
-            },
-          });
-        }
-        // Draw reversible reactions in the direction the pathway flows, so the layout reads top to bottom.
-        const forward = flip.has(r.id) ? p.stoichiometry > 0 : p.stoichiometry < 0;
-        els.push({
+    const gapOf = new Map(reactions.map((r) => [r.id, r.gaps]));
+    const els: ElementDefinition[] = graph.nodes.map((n) => {
+      if (n.kind === "reaction") {
+        const gaps = gapOf.get(n.id.slice(2)) ?? [];
+        return {
           data: {
-            id: `e:${r.id}:${key}`,
-            source: forward ? `m:${key}` : `r:${r.id}`,
-            target: forward ? `r:${r.id}` : `m:${key}`,
-            reversible: r.reversible ? 1 : 0,
-            gap: r.gaps.length > 0 ? 1 : 0,
+            id: n.id,
+            kind: "reaction",
+            label: n.side ? `${n.label}\n${n.side}` : n.label,
+            gap: gaps.length > 0 ? 1 : 0,
+            orphan: gaps.includes("orphan_reaction") ? 1 : 0,
           },
-        });
+        };
       }
+      const key = `${n.moleculeId}@${n.compartment}`;
+      return {
+        data: {
+          id: n.id,
+          kind: "molecule",
+          label: n.label,
+          color: COMPARTMENT_COLORS[n.compartment ?? ""] ?? "#64748b",
+          deadEnd: deadEndKeys.has(key) ? 1 : 0,
+          minor: n.minor ? 1 : 0,
+          copies: n.copies ?? 0,
+          w: n.width,
+        },
+      };
+    });
+    for (const e of graph.edges) {
+      els.push({
+        data: { id: e.id, source: e.source, target: e.target, reversible: e.reversible ? 1 : 0, gap: (gapOf.get(e.reaction) ?? []).length > 0 ? 1 : 0 },
+      });
     }
-    return [...mols.values(), ...els];
-  }, [reactions, showCofactors, deadEndKeys]);
+    return els;
+  }, [graph, reactions, deadEndKeys]);
+
+  // ELK runs in the browser and is large, so it loads only when a map is drawn.
+  const [positions, setPositions] = useState<{ graph: typeof graph; pos: Map<string, { x: number; y: number }> } | null>(null);
+  useEffect(() => {
+    if (tooBig) return;
+    let cancelled = false;
+    (async () => {
+      const { default: ELK } = await import("elkjs/lib/elk.bundled.js");
+      const pos = await elkPositions(graph, new ELK());
+      if (!cancelled) setPositions({ graph, pos });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [graph, tooBig]);
+  const autoPositions = positions?.graph === graph ? positions.pos : null;
 
   const usePreset = useMemo(() => {
     if (!layout || showCofactors) return false;
@@ -101,7 +107,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
   }, [layout, showCofactors, elements]);
 
   useEffect(() => {
-    if (tooBig || !box.current) return;
+    if (tooBig || !box.current || (!usePreset && !autoPositions)) return;
     const instance = cytoscape({
       container: box.current,
       elements,
@@ -124,12 +130,13 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             "text-halign": "center",
             "text-wrap": "ellipsis",
             "text-max-width": "120px",
-            width: "label",
+            width: "data(w)",
             height: 22,
-            padding: "6px",
           },
         },
         { selector: "node[minor=1]", style: { color: "#64748b", "border-style": "dotted", "font-size": 10 } },
+        // Drawn more than once on this map (a busy metabolite split per reaction, as Escher does).
+        { selector: "node[copies>0]", style: { "border-style": "double", "border-width": 3.5 } },
         {
           selector: "node[deadEnd=1]",
           style: { "border-color": "#b45309", "border-width": 2.5, "border-style": "dashed", "background-color": "#fffbeb" },
@@ -143,11 +150,14 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             "background-color": "#0f766e",
             label: "data(label)",
             "font-size": 9,
-            "font-style": "italic",
             color: "#115e59",
             "text-valign": "center",
             "text-halign": "right",
             "text-margin-x": 4,
+            "text-wrap": "wrap",
+            "text-max-width": "260px",
+            "text-justification": "left",
+            "line-height": 1.3,
           },
         },
         {
@@ -187,13 +197,9 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             return p ? { x: p[0], y: p[1] } : { x: 0, y: 0 };
           } } as unknown as cytoscape.LayoutOptions)
         : ({
-            name: "dagre",
-            rankDir: "TB",
-            nodeSep: 18,
-            rankSep: 34,
-            edgeSep: 6,
-            animate: false,
-          } as cytoscape.LayoutOptions),
+            name: "preset",
+            positions: (n: cytoscape.NodeSingular) => autoPositions!.get(n.id()) ?? { x: 0, y: 0 },
+          } as unknown as cytoscape.LayoutOptions),
     });
     if (usePreset) {
       // Nodes added since the layout was saved go next to their placed neighbours.
@@ -232,8 +238,8 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       const d = e.target.data();
       if (d.kind === "reaction") setSelected({ kind: "reaction", id: d.id.slice(2) });
       else {
-        const [mol, comp] = d.id.slice(2).split("@");
-        setSelected({ kind: "molecule", id: mol, compartment: comp, name: d.label });
+        const [mol, comp] = d.id.slice(2).split("#")[0].split("@");
+        setSelected({ kind: "molecule", id: mol, compartment: comp, name: d.label, copies: d.copies || 0 });
       }
     });
     instance.on("tap", (e) => {
@@ -248,7 +254,19 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       instance.destroy();
       cy.current = null;
     };
-  }, [elements, tooBig, usePreset, layout]);
+  }, [elements, tooBig, usePreset, layout, autoPositions]);
+
+  const downloadPng = () => {
+    const c = cy.current;
+    if (!c) return;
+    const blob = c.png({ full: true, scale: 3, bg: "#ffffff", output: "blob", maxWidth: 12000, maxHeight: 12000 });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${pathwayId}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
 
   const save = (reset = false) => {
     const c = cy.current;
@@ -300,7 +318,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
           const v = nums.length ? nums.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)) : null;
           n.data("ov", colorOf(v));
         } else {
-          const mol = id.split("@")[0];
+          const mol = id.split("#")[0].split("@")[0];
           if (mol in overlay.molecules) n.data("ov", colorOf(overlay.molecules[mol]));
         }
       });
@@ -375,6 +393,9 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
               )}
             </span>
           )}
+          <button onClick={downloadPng} className="mr-1 rounded-md px-2 py-1 hover:bg-white" title="Download the whole map as a high-resolution image">
+            Download PNG
+          </button>
           <button onClick={() => cy.current?.fit(undefined, 30)} className="rounded-md px-2 py-1 hover:bg-white" aria-label="Fit map to view">
             Fit
           </button>
@@ -389,6 +410,9 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       <div className="flex flex-col lg:flex-row">
         <div className="relative min-w-0 flex-1">
           <div ref={box} className="h-[620px] w-full bg-white" role="img" aria-label="Pathway map. The reaction table below lists the same information." />
+          {!usePreset && !autoPositions && (
+            <p className="absolute inset-0 flex items-center justify-center text-sm text-muted">Drawing the map…</p>
+          )}
           <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-white/90 px-3 py-2 text-xs text-muted shadow-sm ring-1 ring-line">
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full bg-accent" /> reaction (enzyme)
@@ -424,8 +448,9 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             <div className="text-sm text-muted">
               <p className="font-medium text-ink">Click anything on the map</p>
               <p className="mt-1">
-                Dots are reactions, labelled with their enzyme genes. Boxes are metabolites, outlined by where in the
-                cell they are. Scroll to zoom, drag to pan.
+                Dots are reactions, labelled with their enzyme genes and, below, the cofactors they use (such as
+                NAD+ → NADH). Boxes are metabolites, outlined by where in the cell they are. Scroll to zoom, drag to
+                pan.
               </p>
               <p className="mt-3 text-xs text-faint">
                 {usePreset
@@ -474,6 +499,12 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
               <div className="text-xs font-medium uppercase tracking-wide text-faint">Metabolite</div>
               <h3 className="font-semibold">{selected.name}</h3>
               <p className="text-sm text-muted">In the {(COMPARTMENT_NAMES[selected.compartment] ?? selected.compartment).toLowerCase()}</p>
+              {selected.copies > 0 && (
+                <p className="text-sm text-muted">
+                  Used by {selected.copies} reactions here, so it&apos;s drawn next to each of them (double outline) instead of
+                  as one hub.
+                </p>
+              )}
               {deadEndKeys.has(`${selected.id}@${selected.compartment}`) && (
                 <>
                   <GapBadge type="dead_end_metabolite" size="md" />
@@ -489,52 +520,4 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       </div>
     </div>
   );
-}
-
-/**
- * Decide which reversible reactions to draw backwards. Starting from metabolites that nothing in the
- * pathway produces, walk the network breadth-first; a reversible reaction whose products sit closer
- * to the start than its substrates is flipped.
- */
-function orientReactions(
-  reactions: ReactionRow[],
-  partsOf: (r: ReactionRow) => ReactionRow["participants"],
-  keyOf: (p: { molecule_id: string; compartment_id: string }) => string,
-): Set<string> {
-  const produced = new Map<string, number>();
-  const neighbors = new Map<string, Set<string>>();
-  for (const r of reactions) {
-    const parts = partsOf(r);
-    for (const p of parts) {
-      const k = keyOf(p);
-      if (p.stoichiometry > 0 || r.reversible) produced.set(k, (produced.get(k) ?? 0) + 1);
-      const set = neighbors.get(k) ?? new Set<string>();
-      for (const q of parts) if (q !== p) set.add(keyOf(q));
-      neighbors.set(k, set);
-    }
-  }
-  const all = [...neighbors.keys()];
-  let roots = all.filter((k) => !produced.has(k));
-  if (!roots.length) roots = all.sort((a, b) => (neighbors.get(b)?.size ?? 0) - (neighbors.get(a)?.size ?? 0)).slice(0, 1);
-  const dist = new Map<string, number>(roots.map((k) => [k, 0]));
-  const queue = [...roots];
-  while (queue.length) {
-    const k = queue.shift()!;
-    for (const n of neighbors.get(k) ?? []) {
-      if (!dist.has(n)) {
-        dist.set(n, dist.get(k)! + 1);
-        queue.push(n);
-      }
-    }
-  }
-  const avg = (ks: string[]) => (ks.length ? ks.reduce((a, k) => a + (dist.get(k) ?? 99), 0) / ks.length : 99);
-  const flip = new Set<string>();
-  for (const r of reactions) {
-    if (!r.reversible) continue;
-    const parts = partsOf(r);
-    const subs = avg(parts.filter((p) => p.stoichiometry < 0).map(keyOf));
-    const prods = avg(parts.filter((p) => p.stoichiometry > 0).map(keyOf));
-    if (prods < subs) flip.add(r.id);
-  }
-  return flip;
 }
