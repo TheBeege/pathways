@@ -14,9 +14,6 @@ importers:
       cytoscape:
         specifier: ^3.35.1
         version: 3.35.1
-      cytoscape-dagre:
-        specifier: ^4.1.0
-        version: 4.1.0(cytoscape@3.35.1)
       elkjs:
         specifier: 0.12.2
         version: 0.12.2
@@ -48,9 +45,6 @@ importers:
       '@types/cytoscape':
         specifier: ^3.31.0
         version: 3.31.0
-      '@types/cytoscape-dagre':
-        specifier: ^2.3.4
-        version: 2.3.4
       '@types/node':
         specifier: ^20
         version: 20.19.43
@@ -784,9 +778,6 @@ packages:
   '@tailwindcss/turbopack@4.3.3':
     resolution: {integrity: sha512-FgL4wRgItNdXcDjcgYUSd59gNsWqNVK4GotjZimZMmt7OOIkRNqH2QEUcRXLdBDXvwTsi5rkYxDxzfrFUkmObQ==}
 
-  '@types/cytoscape-dagre@2.3.4':
-    resolution: {integrity: sha512-uOGXuPfPLFoKZaegjHl9oj4tqONNJuhUl180FiJgRZ35rVijBs6J4UP1Ah6mA6S46h+7pv4ICqpgfdC3EADZlw==}
-
   '@types/cytoscape@3.31.0':
     resolution: {integrity: sha512-EXHOHxqQjGxLDEh5cP4te6J0bi7LbCzmZkzsR6f703igUac8UGMdEohMyU3GHAayCTZrLQOMnaE/lqB2Ekh8Ww==}
     deprecated: This is a stub types definition. cytoscape provides its own type definitions, so you do not need this installed.
@@ -1111,11 +1102,6 @@ packages:
 
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
-
-  cytoscape-dagre@4.1.0:
-    resolution: {integrity: sha512-wZYva0KmkIeCrUIy6u/SJgwEFHtWUuu4UqVOjJ6thtvmiNcjS9hY/4AXiIDx8k/zleVxrYCPb7TGlAyNjZ627Q==}
-    peerDependencies:
-      cytoscape: ^3.2.22
 
   cytoscape@3.35.1:
     resolution: {integrity: sha512-Eq7vF+RzjDVmUrfm/FpgVHHhnHKEjHLhbLlvbLfsUnDYgQHZ3WoQzMUWPz5F5OCDSBmoobMmL5xGqvrPOmzcAg==}
@@ -2784,10 +2770,6 @@ snapshots:
       '@tailwindcss/oxide': 4.3.3
       tailwindcss: 4.3.3
 
-  '@types/cytoscape-dagre@2.3.4':
-    dependencies:
-      cytoscape: 3.35.1
-
   '@types/cytoscape@3.31.0':
     dependencies:
       cytoscape: 3.35.1
@@ -3131,10 +3113,6 @@ snapshots:
       which: 2.0.2
 
   csstype@3.2.4: {}
-
-  cytoscape-dagre@4.1.0(cytoscape@3.35.1):
-    dependencies:
-      cytoscape: 3.35.1
 
   cytoscape@3.35.1: {}
 
