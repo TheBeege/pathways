@@ -82,6 +82,44 @@ async function targetLabel(q: Query, sub: Record<string, unknown>): Promise<stri
   return (m?.name as string) || (sub.molecule_id as string);
 }
 
+/** Several submissions from one paper. Each is filed on its own; returns how many were filed and why any weren't. */
+export async function createPaperSubmissions(
+  user: Viewer,
+  citation: string,
+  statements: { reactionId: string; geneId?: string | null }[],
+  note?: string | null,
+): Promise<{ filed: number; skipped: string[] }> {
+  if (!parseCitation(citation)) throw new CurationError("That citation isn't a PubMed ID, DOI or link we recognize.");
+  if (!statements.length) throw new CurationError("Tick at least one thing the paper shows.");
+  if (statements.length > 20) throw new CurationError("Please file at most 20 statements at a time.");
+  let filed = 0;
+  const skipped: string[] = [];
+  for (const st of statements) {
+    try {
+      await createSubmission(user, {
+        gapType: st.geneId ? "orphan_reaction" : "unsupported_reaction",
+        reactionId: st.reactionId,
+        geneId: st.geneId ?? null,
+        citation,
+        note: note ? `From the paper: ${note}` : "Filed from the paper.",
+      });
+      filed++;
+    } catch (err) {
+      if (!(err instanceof CurationError)) throw err;
+      const label = `${st.reactionId}${st.geneId ? ` (${st.geneId})` : ""}`;
+      // A duplicate or unknown gene affects one statement; anything else (bad citation, rate limit) affects them all.
+      if (/already proposed|Unknown gene/.test(err.message)) {
+        skipped.push(`${label}: ${err.message}`);
+        continue;
+      }
+      if (!filed) throw err;
+      skipped.push(`${label} and later ones: ${err.message}`);
+      break;
+    }
+  }
+  return { filed, skipped };
+}
+
 export async function createSubmission(user: Viewer, input: SubmissionInput): Promise<number> {
   assertActive(user);
   const kind = GAP_TYPES[input.gapType].contribution;
@@ -103,10 +141,11 @@ export async function createSubmission(user: Viewer, input: SubmissionInput): Pr
     }
     if (kind === "enzyme") {
       const [dupe] = await q(
-        `SELECT 1 FROM submission WHERE reaction_id = $1 AND gene_id = $2 AND status IN ('open', 'accepted')`,
-        [input.reactionId, input.geneId],
+        `SELECT 1 FROM submission WHERE reaction_id = $1 AND gene_id = $2 AND status IN ('open', 'accepted')
+           AND citation IS NOT DISTINCT FROM $3`,
+        [input.reactionId, input.geneId, citation?.ref ?? null],
       );
-      if (dupe) throw new CurationError("Someone has already proposed that enzyme for this reaction.");
+      if (dupe) throw new CurationError("Someone has already proposed that enzyme for this reaction with this citation.");
     }
     const [row] = await q(
       `INSERT INTO submission (kind, gap_type, reaction_id, molecule_id, compartment_id, gene_id, citation_kind, citation, note, user_id)
@@ -341,6 +380,15 @@ async function applySubmission(q: Query, sub: Record<string, unknown>): Promise<
   };
 
   if (sub.kind === "enzyme" && sub.reaction_id && sub.gene_id) {
+    // A new paper for an enzyme that's already linked adds evidence instead of a second claim.
+    const [existing] = await q(
+      `SELECT id FROM claim WHERE predicate = 'catalyzed_by' AND reaction_id = $1 AND gene_id = $2 AND status = 'accepted' LIMIT 1`,
+      [sub.reaction_id, sub.gene_id],
+    );
+    if (existing) {
+      await addEvidence(existing.id);
+      return applied;
+    }
     const [claim] = await q(
       `INSERT INTO claim (predicate, reaction_id, gene_id, status, source_id, submission_id)
        VALUES ('catalyzed_by', $1, $2, 'accepted', 'community', $3) RETURNING id`,
