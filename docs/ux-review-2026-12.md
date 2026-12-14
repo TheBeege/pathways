@@ -19,6 +19,10 @@ missing pieces. Missing = can't be done.
   page has "Report a problem". Reports go to a "Problem reports" tab in the review queue.
 - Recommendation 2 (completeness): done. Only a missing enzyme or unmapped chemistry
   counts against completeness. "No supporting literature" is now "Needs a citation".
+- Recommendation 4 (search): mostly done. Punctuation-insensitive gene symbols, "-ic acid"
+  names, case-insensitive and bare ChEBI/HMDB/Rhea/KEGG/MetaNetX/PubChem IDs, exact matches
+  ranked first, and compartments shown on same-name reactions. Still open: ChEBI acid and
+  anion IDs (16651 vs 422) need ChEBI's ontology imported, and gene aliases need HGNC's.
 
 ## Scorecard
 

@@ -13,6 +13,8 @@ const GROUPS: [SearchHit["type"], string][] = [
   ["reaction", "Reactions"],
 ];
 
+const hasExact = (hits: SearchHit[], type: SearchHit["type"]) => hits.some((h) => h.type === type && h.exact);
+
 export default async function SearchPage({ searchParams }: PageProps<"/search">) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
@@ -25,11 +27,13 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
       </div>
       {q && hits.length === 0 && (
         <p className="mt-8 text-muted">
-          Nothing matched. Try a common name (glucose), a gene symbol (HK1), an EC number (2.7.1.1) or a ChEBI ID.
+          Nothing matched. Try a common name (glucose), a gene symbol (HK1), an EC number (2.7.1.1), a UniProt accession or a ChEBI,
+          HMDB or KEGG ID.
         </p>
       )}
       <div className="mt-8 space-y-8">
-        {GROUPS.map(([type, label]) => {
+        {/* The kind of thing the query names exactly (e.g. the metabolite "L-lactate") comes first. */}
+        {[...GROUPS].sort(([a], [b]) => Number(hasExact(hits, b)) - Number(hasExact(hits, a))).map(([type, label]) => {
           const list = hits.filter((h) => h.type === type);
           if (!list.length) return null;
           return (
