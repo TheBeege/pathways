@@ -1,0 +1,349 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Flow, FlowDetail, FlowNode } from "@/lib/flow";
+import { flowLabel } from "@/lib/flow-label";
+import { completenessColor } from "./overview-map";
+
+interface View {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const PAD = 24;
+
+export function FlowMap({ flow, detail }: { flow: Flow; detail: FlowDetail }) {
+  const router = useRouter();
+  const svg = useRef<SVGSVGElement>(null);
+  const full: View = useMemo(
+    () => ({ x: -PAD, y: -PAD, w: flow.width + PAD * 2, h: flow.height + PAD * 2 }),
+    [flow.width, flow.height],
+  );
+  const [view, setView] = useState<View>(full);
+  const [focus, setFocus] = useState<string | null>(null);
+  const [find, setFind] = useState("");
+  const byId = useMemo(() => new Map(flow.nodes.map((n) => [n.id, n])), [flow.nodes]);
+
+  const neighbours = useMemo(() => {
+    if (!focus) return null;
+    const ins = flow.edges.filter((e) => e.target === focus);
+    const outs = flow.edges.filter((e) => e.source === focus);
+    return { ins, outs, ids: new Set([focus, ...ins.map((e) => e.source), ...outs.map((e) => e.target)]) };
+  }, [focus, flow.edges]);
+
+  const term = find.trim().toLowerCase();
+  const matches = useMemo(
+    () => (term.length >= 2 ? flow.nodes.filter((n) => n.name.toLowerCase().includes(term)) : []),
+    [term, flow.nodes],
+  );
+
+  // Zoom around a point given in SVG coordinates.
+  const zoomAt = useCallback(
+    (factor: number, cx?: number, cy?: number) => {
+      setView((v) => {
+        const w = Math.min(full.w * 1.5, Math.max(200, v.w / factor));
+        const h = (w / v.w) * v.h;
+        const px = cx ?? v.x + v.w / 2;
+        const py = cy ?? v.y + v.h / 2;
+        return { x: px - ((px - v.x) * w) / v.w, y: py - ((py - v.y) * h) / v.h, w, h };
+      });
+    },
+    [full.w],
+  );
+
+  const toSvg = useCallback(
+    (clientX: number, clientY: number) => {
+      const el = svg.current!;
+      const r = el.getBoundingClientRect();
+      // preserveAspectRatio="xMidYMid meet": work out the scale actually used.
+      const s = Math.min(r.width / view.w, r.height / view.h);
+      const ox = (r.width - view.w * s) / 2;
+      const oy = (r.height - view.h * s) / 2;
+      return { x: view.x + (clientX - r.left - ox) / s, y: view.y + (clientY - r.top - oy) / s, s };
+    },
+    [view],
+  );
+
+  // On phones the whole map would be too small to read: start zoomed in on central carbon
+  // metabolism instead, and let people drag around or tap Fit.
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width || r.width >= 700) return;
+    const scale = 0.85;
+    const w = r.width / scale;
+    const h = r.height / scale;
+    const c = flow.nodes.find((n) => n.id === "glycolysis-gluconeogenesis") ?? flow.nodes[0];
+    if (c) setView({ x: c.x + c.w / 2 - w / 2, y: c.y + c.h / 2 - h / 2, w, h });
+  }, [flow.nodes]);
+
+  // Wheel zoom (needs a non-passive listener).
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const p = toSvg(e.clientX, e.clientY);
+      zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, p.x, p.y);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [toSvg, zoomAt]);
+
+  // Drag to pan, pinch to zoom.
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const moved = useRef(false);
+  const pinch = useRef<number | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => {
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved.current = false;
+    pinch.current = null;
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const prev = pointers.current.get(e.pointerId);
+    if (!prev) return;
+    const ps = pointers.current;
+    if (ps.size === 2) {
+      const [a, b] = [...ps.entries()];
+      const other = a[0] === e.pointerId ? b[1] : a[1];
+      const d = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+      if (pinch.current) {
+        const mid = toSvg((e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
+        zoomAt(d / pinch.current, mid.x, mid.y);
+      }
+      pinch.current = d;
+      moved.current = true;
+    } else {
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      if (Math.abs(dx) + Math.abs(dy) > 2) moved.current = true;
+      const { s } = toSvg(e.clientX, e.clientY);
+      setView((v) => ({ ...v, x: v.x - dx / s, y: v.y - dy / s }));
+    }
+    ps.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    pinch.current = null;
+  };
+
+  const centerOn = (n: FlowNode) => {
+    const w = Math.min(full.w, 900);
+    const h = (w / view.w) * view.h;
+    setView({ x: n.x + n.w / 2 - w / 2, y: n.y + n.h / 2 - h / 2, w, h });
+    setFocus(n.id);
+  };
+
+  const focused = focus ? byId.get(focus) : null;
+  const dim = (id: string) => (neighbours ? !neighbours.ids.has(id) : false);
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-line">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2.5 text-sm">
+        <label className="relative flex items-center gap-2">
+          <span className="sr-only">Find a pathway</span>
+          <input
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && matches[0]) centerOn(matches[0]);
+            }}
+            placeholder="Find a pathway…"
+            className="w-52 rounded-md border border-line bg-white px-2.5 py-1.5"
+          />
+          {matches.length > 0 && (
+            <ul className="absolute left-0 top-full z-10 mt-1 max-h-64 w-72 overflow-auto rounded-md bg-white py-1 shadow ring-1 ring-line">
+              {matches.slice(0, 12).map((n) => (
+                <li key={n.id}>
+                  <button
+                    className="w-full px-3 py-1.5 text-left hover:bg-surface"
+                    onClick={() => {
+                      centerOn(n);
+                      setFind("");
+                    }}
+                  >
+                    {n.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </label>
+        <div className="flex items-center gap-1 rounded-md bg-white p-0.5 ring-1 ring-line" role="group" aria-label="How many links">
+          {(
+            [
+              ["backbone", "Main links"],
+              ["more", "More links"],
+            ] as const
+          ).map(([id, label]) => (
+            <Link
+              key={id}
+              href={id === "backbone" ? "/map/flow" : "/map/flow?links=more"}
+              replace
+              scroll={false}
+              aria-current={detail === id ? "true" : undefined}
+              className={`rounded px-2.5 py-1 ${detail === id ? "bg-accent text-white" : "hover:bg-surface"}`}
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+        <span className="text-muted">
+          {flow.nodes.length} pathways · {flow.edges.length} links
+        </span>
+        <div className="ml-auto flex items-center gap-1">
+          <button onClick={() => setView(full)} className="rounded-md px-2 py-1 hover:bg-white" aria-label="Fit map to view">
+            Fit
+          </button>
+          <button onClick={() => zoomAt(1.3)} className="rounded-md px-2 py-1 hover:bg-white" aria-label="Zoom in">
+            +
+          </button>
+          <button onClick={() => zoomAt(1 / 1.3)} className="rounded-md px-2 py-1 hover:bg-white" aria-label="Zoom out">
+            −
+          </button>
+        </div>
+      </div>
+      <div className="relative">
+        <svg
+          ref={svg}
+          data-testid="flow-map"
+          viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+          preserveAspectRatio="xMidYMid meet"
+          className="h-[min(80vh,860px)] min-h-[480px] w-full cursor-grab touch-none select-none bg-white active:cursor-grabbing"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onClick={(e) => {
+            if (!moved.current && e.target === e.currentTarget) setFocus(null);
+          }}
+          role="img"
+          aria-label="Flow map: arrows show which pathways feed which. The pathways page lists them all."
+        >
+          <defs>
+            <marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8" />
+            </marker>
+            <marker id="flow-arrow-hi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#0f766e" />
+            </marker>
+          </defs>
+          <g>
+            {flow.edges.map((e) => {
+              const hi = focus && (e.source === focus || e.target === focus);
+              const d = e.points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
+              return (
+                <path
+                  key={e.id}
+                  d={d}
+                  fill="none"
+                  stroke={hi ? "#0f766e" : "#94a3b8"}
+                  strokeOpacity={focus && !hi ? 0.15 : 0.9}
+                  strokeWidth={Math.min(4, 1 + Math.log2(1 + e.weight) * 0.5)}
+                  strokeLinejoin="round"
+                  markerEnd={`url(#${hi ? "flow-arrow-hi" : "flow-arrow"})`}
+                >
+                  <title>
+                    {byId.get(e.source)?.name} → {byId.get(e.target)?.name}: {e.examples.join(", ")}
+                  </title>
+                </path>
+              );
+            })}
+          </g>
+          <g>
+            {flow.nodes.map((n) => {
+              const done = n.reactions ? 1 - n.gapReactions / n.reactions : 1;
+              const lines = flowLabel(n.name);
+              const match = matches.some((m) => m.id === n.id);
+              return (
+                <g
+                  key={n.id}
+                  data-id={n.id}
+                  transform={`translate(${n.x},${n.y})`}
+                  opacity={dim(n.id) ? 0.25 : 1}
+                  className="cursor-pointer"
+                  onPointerEnter={(ev) => {
+                    if (ev.pointerType === "mouse") setFocus(n.id);
+                  }}
+                  onClick={() => {
+                    if (moved.current) return;
+                    if (focus === n.id) router.push(`/pathways/${n.id}`);
+                    else setFocus(n.id);
+                  }}
+                >
+                  <rect
+                    width={n.w}
+                    height={n.h}
+                    rx={7}
+                    fill="#ffffff"
+                    stroke={match || focus === n.id ? "#0f172a" : completenessColor(done)}
+                    strokeWidth={match || focus === n.id ? 3 : 2}
+                  />
+                  <rect x={0} y={n.h - 4} width={n.w * done} height={4} rx={2} fill={completenessColor(done)} />
+                  <text x={n.w / 2} y={14} textAnchor="middle" fontSize={11} fill="#0f172a" fontFamily="Inter, system-ui, sans-serif">
+                    {lines.map((l, i) => (
+                      <tspan key={i} x={n.w / 2} dy={i ? 14 : 0}>
+                        {l}
+                      </tspan>
+                    ))}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        </svg>
+        <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-white/90 px-3 py-2 text-xs text-muted shadow-sm ring-1 ring-line">
+          <span className="h-2.5 w-16 rounded-sm" style={{ background: `linear-gradient(90deg, ${completenessColor(0)}, ${completenessColor(1)})` }} />
+          many gaps → complete · arrows point from maker to user
+        </div>
+        {focused && neighbours && (
+          <div className="absolute right-3 top-3 max-h-[70%] w-72 overflow-auto rounded-lg bg-white/95 p-3 text-sm shadow ring-1 ring-line">
+            <p className="font-semibold leading-snug">{focused.name}</p>
+            <p className="mt-1 text-muted">
+              {focused.reactions} reactions ·{" "}
+              {Math.round(((focused.reactions - focused.gapReactions) / Math.max(1, focused.reactions)) * 100)}% complete ·{" "}
+              {focused.group}
+            </p>
+            {neighbours.ins.length > 0 && <FlowList title="Fed by" edges={neighbours.ins} pick="source" byId={byId} />}
+            {neighbours.outs.length > 0 && <FlowList title="Feeds" edges={neighbours.outs} pick="target" byId={byId} />}
+            <Link href={`/pathways/${focused.id}`} className="link mt-3 inline-block">
+              Open pathway
+            </Link>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FlowList({
+  title,
+  edges,
+  pick,
+  byId,
+}: {
+  title: string;
+  edges: Flow["edges"];
+  pick: "source" | "target";
+  byId: Map<string, FlowNode>;
+}) {
+  return (
+    <div className="mt-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-faint">{title}</p>
+      <ul className="mt-1 space-y-1">
+        {edges.map((e) => (
+          <li key={e.id}>
+            <span className="font-medium">{byId.get(e[pick])?.name}</span>
+            <span className="block text-xs text-muted">via {e.examples.slice(0, 3).join(", ")}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

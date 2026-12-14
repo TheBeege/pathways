@@ -3,6 +3,7 @@ import { getOverview } from "@/lib/data";
 import { isGrouping, PROGRESS_FILTERS, type ProgressFilter } from "@/lib/grouping";
 import { Container } from "@/components/ui";
 import { OverviewMap } from "@/components/overview-map";
+import { MapTabs } from "@/components/map-tabs";
 
 export const metadata: Metadata = {
   title: "Map of human metabolism",
@@ -22,7 +23,8 @@ export default async function MapPage(props: PageProps<"/map">) {
   return (
     <Container className="py-8">
       <h1 className="text-3xl font-semibold tracking-tight">Map of human metabolism</h1>
-      <p className="mt-2 max-w-3xl text-muted">
+      <MapTabs current="overview" />
+      <p className="mt-4 max-w-3xl text-muted">
         Each circle is a pathway, sized by its number of reactions and colored by how complete it is. Lines join
         pathways that share metabolites (cofactors such as ATP and water are left out). Choose how to group the
         pathways, or show only those at a given completeness. Click a pathway to open it.
