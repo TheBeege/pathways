@@ -1,0 +1,96 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { GAP_ORDER } from "@/lib/domain";
+import { EXPORTS } from "@/lib/export";
+
+const json = (description: string) => ({ description, content: { "application/json": { schema: { type: "object" } } } });
+const notFound = { description: "Not found" };
+const idParam = (name: string, example: string) => ({ name, in: "path", required: true, schema: { type: "string" }, example });
+
+export function GET(req: NextRequest) {
+  const spec = {
+    openapi: "3.1.0",
+    info: {
+      title: "Pathways API",
+      version: "1",
+      description:
+        "Free, read-only API for the open map of human metabolism. No key needed. Data is CC BY 4.0: please credit Human-GEM and Pathways.",
+      license: { name: "CC BY 4.0 (data)", url: "https://creativecommons.org/licenses/by/4.0/" },
+    },
+    servers: [{ url: req.nextUrl.origin }],
+    paths: {
+      "/api/search": {
+        get: {
+          summary: "Search pathways, genes, metabolites and reactions",
+          parameters: [
+            { name: "q", in: "query", required: true, schema: { type: "string" }, example: "glucose" },
+            { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 25, default: 6 } },
+          ],
+          responses: { 200: json("Matches grouped by kind") },
+        },
+      },
+      "/api/pathways": { get: { summary: "All pathways with reaction and gap counts", responses: { 200: json("Pathway list") } } },
+      "/api/pathways/{id}": {
+        get: {
+          summary: "One pathway with every reaction, participant, enzyme gene and gap",
+          parameters: [
+            idParam("id", "glycolysis-gluconeogenesis"),
+            { name: "format", in: "query", schema: { type: "string", enum: ["json", "tsv", "sbml"], default: "json" } },
+          ],
+          responses: { 200: json("Pathway (or a TSV / SBML file)"), 404: notFound },
+        },
+      },
+      "/api/reactions/{id}": {
+        get: { summary: "One reaction with enzymes, evidence, identifiers and gaps", parameters: [idParam("id", "MAR04394")], responses: { 200: json("Reaction"), 404: notFound } },
+      },
+      "/api/molecules/{id}": {
+        get: { summary: "One metabolite and the reactions it takes part in", parameters: [idParam("id", "MAM01965")], responses: { 200: json("Metabolite"), 404: notFound } },
+      },
+      "/api/genes": {
+        get: { summary: "Gene lookup by symbol prefix", parameters: [{ name: "q", in: "query", schema: { type: "string" }, example: "HK" }], responses: { 200: json("Genes") } },
+      },
+      "/api/genes/{id}": {
+        get: { summary: "One gene (Ensembl id or symbol) and the reactions it catalyzes", parameters: [idParam("id", "ENSG00000156515")], responses: { 200: json("Gene"), 404: notFound } },
+      },
+      "/api/gaps": {
+        get: {
+          summary: "Open gaps",
+          parameters: [
+            { name: "type", in: "query", schema: { type: "string", enum: GAP_ORDER } },
+            { name: "pathway", in: "query", schema: { type: "string" } },
+            { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+            { name: "pageSize", in: "query", schema: { type: "integer", maximum: 200, default: 50 } },
+          ],
+          responses: { 200: json("{rows, total, page, pageSize}") },
+        },
+      },
+      "/api/overlay": {
+        post: {
+          summary: "Map a gene/metabolite list to the network and rank pathways by enrichment",
+          requestBody: {
+            content: {
+              "text/plain": { schema: { type: "string" }, example: "HK2\t2.1\nPKM\t2.4\nL-lactate\t3.1" },
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { items: { type: "array", items: { type: "object", properties: { id: { type: "string" }, value: { type: "number" } } } } },
+                },
+              },
+            },
+          },
+          responses: { 200: json("{hits, unmatched, enrichment, hasValues}") },
+        },
+      },
+      "/api/export/{file}": {
+        get: {
+          summary: "Bulk downloads",
+          description: Object.entries(EXPORTS)
+            .map(([f, d]) => `- ${f}: ${d}`)
+            .join("\n"),
+          parameters: [{ name: "file", in: "path", required: true, schema: { type: "string", enum: Object.keys(EXPORTS) } }],
+          responses: { 200: { description: "File" }, 404: notFound },
+        },
+      },
+    },
+  };
+  return NextResponse.json(spec, { headers: { "Access-Control-Allow-Origin": "*" } });
+}

@@ -53,6 +53,19 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
                 Human-GEM
               </a>
             </span>
+            <span>·</span>
+            <span>
+              Download{" "}
+              <a className="link" href={`/api/pathways/${id}?format=tsv`} download>
+                TSV
+              </a>{" "}
+              <a className="link" href={`/api/pathways/${id}?format=sbml`} download>
+                SBML
+              </a>{" "}
+              <a className="link" href={`/api/pathways/${id}`}>
+                JSON
+              </a>
+            </span>
           </div>
         </div>
         <div className="grid grid-cols-4 gap-6">
