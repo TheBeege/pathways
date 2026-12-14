@@ -11,7 +11,13 @@ export function SiteFooter() {
           </a>{" "}
           (Chalmers, CC BY 4.0) and community contributors. Free and open.
         </p>
-        <p className="flex gap-4">
+        <p className="flex flex-wrap gap-4">
+          <Link className="link" href="/guide">
+            Contributor guide
+          </Link>
+          <Link className="link" href="/downloads">
+            Downloads
+          </Link>
           <Link className="link" href="/about">
             Sources &amp; licenses
           </Link>

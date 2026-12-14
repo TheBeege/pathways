@@ -266,9 +266,23 @@ export interface GapItem {
   pathway_id: string | null;
   pathway_name: string | null;
   submissions: number;
+  good: boolean;
+  hint_genes: string[] | null;
+  hint_ec: string[] | null;
 }
 
-export async function listGaps(opts: { type?: GapType; pathway?: string; page?: number; pageSize?: number }) {
+/** Gaps a newcomer can close with a quick lookup: the enzyme or EC number is already known. */
+const GOOD_GAP_SQL = `(
+  (g.gap_type = 'unsupported_reaction' AND EXISTS (
+     SELECT 1 FROM claim c WHERE c.reaction_id = g.reaction_id AND c.predicate = 'catalyzed_by' AND c.status = 'accepted'))
+  OR (g.gap_type IN ('orphan_reaction', 'unmapped_reaction') AND cardinality(r.ec_codes) > 0))`;
+
+export async function countGoodGaps(): Promise<number> {
+  const row = await queryOne(`SELECT count(*)::int AS n FROM gap g LEFT JOIN reaction r ON r.id = g.reaction_id WHERE ${GOOD_GAP_SQL}`);
+  return (row?.n as number) ?? 0;
+}
+
+export async function listGaps(opts: { type?: GapType; pathway?: string; good?: boolean; page?: number; pageSize?: number }) {
   const pageSize = opts.pageSize ?? 25;
   const page = Math.max(1, opts.page ?? 1);
   const params: unknown[] = [];
@@ -281,6 +295,7 @@ export async function listGaps(opts: { type?: GapType; pathway?: string; page?: 
     params.push(opts.pathway);
     where.push(`p.id = $${params.length}`);
   }
+  if (opts.good) where.push(GOOD_GAP_SQL);
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
   const base = `
     FROM gap g
@@ -300,7 +315,12 @@ export async function listGaps(opts: { type?: GapType; pathway?: string; page?: 
             (SELECT count(*)::int FROM submission s
               WHERE s.status = 'open' AND s.gap_type = g.gap_type
                 AND s.reaction_id IS NOT DISTINCT FROM g.reaction_id
-                AND s.molecule_id IS NOT DISTINCT FROM g.molecule_id) AS submissions
+                AND s.molecule_id IS NOT DISTINCT FROM g.molecule_id) AS submissions,
+            ${GOOD_GAP_SQL} AS good,
+            CASE WHEN g.gap_type = 'unsupported_reaction' THEN (
+              SELECT array_agg(DISTINCT ge.symbol) FROM claim c JOIN gene ge ON ge.id = c.gene_id
+              WHERE c.reaction_id = g.reaction_id AND c.predicate = 'catalyzed_by' AND c.status = 'accepted') END AS hint_genes,
+            CASE WHEN cardinality(r.ec_codes) > 0 THEN r.ec_codes END AS hint_ec
      ${base}
      ORDER BY CASE g.gap_type WHEN 'orphan_reaction' THEN 0 WHEN 'dead_end_metabolite' THEN 1
                               WHEN 'unmapped_reaction' THEN 2 ELSE 3 END,

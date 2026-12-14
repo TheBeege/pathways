@@ -5,7 +5,7 @@ import { Follow } from "@/components/follow";
 import { getUser } from "@/lib/auth";
 import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getReaction } from "@/lib/data";
-import { GAP_TYPES, citationUrl, reactionTitle } from "@/lib/domain";
+import { GAP_TYPES, citationUrl, isCurrency, reactionTitle } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
 import { SubmissionList } from "@/components/submission-list";
 import { Breadcrumbs, Card, CheckBadge, Container, Equation, ExternalId, GapBadge, Section } from "@/components/ui";
@@ -67,6 +67,12 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
                   </p>
                 ))}
               </div>
+              <LookupLinks
+                ec={r.ec_codes}
+                genes={r.geneClaims.map((g) => g.symbol as string).filter(Boolean)}
+                substrates={r.participants.filter((p) => p.stoichiometry < 0).map((p) => p.name)}
+                products={r.participants.filter((p) => p.stoichiometry > 0).map((p) => p.name)}
+              />
               <ContributeForm gaps={r.gaps} reactionId={r.id} signedIn={!!user} next={`/reactions/${r.id}#contribute`} />
             </Section>
           )}
@@ -155,5 +161,48 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
         </aside>
       </div>
     </Container>
+  );
+}
+
+/** One-click searches in the databases where the answer usually is. */
+function LookupLinks({ ec, genes, substrates, products }: { ec: string[]; genes: string[]; substrates: string[]; products: string[] }) {
+  const main = (names: string[]) => names.filter((n) => !isCurrency(n)).slice(0, 2);
+  const chem = [...main(substrates), ...main(products)];
+  const links: [string, string][] = [];
+  for (const e of ec.slice(0, 2)) {
+    links.push([`UniProt: human enzymes with EC ${e}`, `https://www.uniprot.org/uniprotkb?query=${encodeURIComponent(`ec:${e} AND organism_id:9606`)}`]);
+    links.push([`Rhea: reactions with EC ${e}`, `https://www.rhea-db.org/rhea?query=${encodeURIComponent(`ec:${e}`)}`]);
+  }
+  if (chem.length) {
+    links.push([`Rhea: ${chem.join(" + ")}`, `https://www.rhea-db.org/rhea?query=${encodeURIComponent(chem.map((c) => `"${c}"`).join(" "))}`]);
+  }
+  const lit = [...genes.slice(0, 2), ...chem.slice(0, 2)];
+  if (lit.length) {
+    links.push([
+      `Europe PMC: ${lit.join(", ")}`,
+      `https://europepmc.org/search?query=${encodeURIComponent(lit.map((t) => `"${t}"`).join(" AND ") + " AND (human OR \"homo sapiens\")")}`,
+    ]);
+  }
+  if (!links.length) return null;
+  return (
+    <div className="mb-4 rounded-lg bg-surface px-4 py-3 text-sm">
+      <p className="font-medium">Where to look</p>
+      <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+        {links.map(([label, href]) => (
+          <li key={href}>
+            <a className="link" href={href} target="_blank" rel="noreferrer">
+              {label} ↗
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-faint">
+        Not sure what counts as evidence? See the{" "}
+        <Link className="underline" href="/guide">
+          contributor guide
+        </Link>
+        .
+      </p>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getGapCounts, getPathway, listGaps, listPathways } from "@/lib/data";
+import { countGoodGaps, getGapCounts, getPathway, listGaps, listPathways } from "@/lib/data";
 import { COMPARTMENT_NAMES, GAP_ORDER, GAP_TYPES, isGapType } from "@/lib/domain";
 import { Container, GapIcon, Pagination } from "@/components/ui";
 
@@ -11,14 +11,17 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
   const type = typeof sp.type === "string" && isGapType(sp.type) ? sp.type : undefined;
   const pathwayId = typeof sp.pathway === "string" ? sp.pathway : undefined;
   const page = Number(sp.page) || 1;
-  const [counts, gaps, pathway, pathways] = await Promise.all([
+  const good = sp.good === "1";
+  const [counts, gaps, pathway, pathways, goodCount] = await Promise.all([
     getGapCounts(),
-    listGaps({ type, pathway: pathwayId, page }),
+    listGaps({ type, pathway: pathwayId, good, page }),
     pathwayId ? getPathway(pathwayId) : null,
     listPathways(),
+    countGoodGaps(),
   ]);
-  const href = (o: { type?: string; page?: number; pathway?: string | null }) => {
+  const href = (o: { type?: string; page?: number; pathway?: string | null; good?: boolean }) => {
     const p = new URLSearchParams();
+    if ("good" in o ? o.good : good) p.set("good", "1");
     const t = "type" in o ? o.type : type;
     const pw = "pathway" in o ? o.pathway : pathwayId;
     if (t) p.set("type", t);
@@ -39,17 +42,27 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
 
       <div className="mt-8 flex flex-wrap gap-2" role="tablist" aria-label="Gap type">
         <Link
-          href={href({ type: undefined })}
+          href={href({ type: undefined, good: false })}
           role="tab"
-          aria-selected={!type}
-          className={`rounded-full border px-3.5 py-1.5 text-sm ${!type ? "border-ink bg-ink text-white" : "border-line hover:bg-surface"}`}
+          aria-selected={!type && !good}
+          className={`rounded-full border px-3.5 py-1.5 text-sm ${!type && !good ? "border-ink bg-ink text-white" : "border-line hover:bg-surface"}`}
         >
           All <span className="opacity-70">{total.toLocaleString("en-US")}</span>
+        </Link>
+        <Link
+          href={href({ type: undefined, good: true })}
+          role="tab"
+          aria-selected={good && !type}
+          className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm ${
+            good && !type ? "border-accent bg-accent text-white" : "border-accent/40 text-accent-strong hover:bg-accent/5"
+          }`}
+        >
+          ★ Good first gaps <span className="opacity-70">{goodCount.toLocaleString("en-US")}</span>
         </Link>
         {GAP_ORDER.map((t) => (
           <Link
             key={t}
-            href={href({ type: t })}
+            href={href({ type: t, good: false })}
             role="tab"
             aria-selected={type === t}
             className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm ${
@@ -61,8 +74,19 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
         ))}
       </div>
       {type && <p className="mt-4 max-w-3xl text-sm text-muted">{GAP_TYPES[type].description} {GAP_TYPES[type].help}</p>}
+      {good && (
+        <p className="mt-4 max-w-3xl text-sm text-muted">
+          Gaps you can close with one lookup: the enzyme or its EC number is already known, so the answer is usually one
+          UniProt, Rhea or PubMed search away. New here? Read the{" "}
+          <Link className="link" href="/guide">
+            contributor guide
+          </Link>
+          .
+        </p>
+      )}
       <form action="/gaps" className="mt-6 flex flex-wrap items-end gap-3">
         {type && <input type="hidden" name="type" value={type} />}
+        {good && <input type="hidden" name="good" value="1" />}
         <div>
           <label htmlFor="gap-pathway" className="mb-1 block text-sm font-medium">
             Pathway
@@ -117,7 +141,19 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
                     </Link>
                     <div className="text-xs text-faint">
                       {g.reaction_id ? `Reaction · ${g.reaction_id}` : "Metabolite"}
+                      {g.good && <span className="ml-2 font-medium text-accent-strong">★ good first gap</span>}
                     </div>
+                    {g.good && (
+                      <div className="mt-0.5 text-xs text-muted">
+                        {g.gap_type === "unsupported_reaction" && g.hint_genes?.length
+                          ? `Enzyme known (${g.hint_genes.slice(0, 3).join(", ")}): find a paper showing it does this.`
+                          : g.gap_type === "orphan_reaction" && g.hint_ec?.length
+                            ? `EC ${g.hint_ec[0]}: look it up in UniProt for the human gene.`
+                            : g.hint_ec?.length
+                              ? `EC ${g.hint_ec[0]}: search Rhea by EC number for the matching reaction.`
+                              : null}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-gap-strong">{GAP_TYPES[g.gap_type].label}</td>
                   <td className="px-4 py-3">

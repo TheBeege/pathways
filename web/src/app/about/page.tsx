@@ -55,8 +55,9 @@ export default async function AboutPage() {
           <li>Sign in (ORCID for researchers) and open any gap.</li>
           <li>Submit your evidence: an enzyme, a citation, or a description of what&apos;s missing.</li>
           <li>
-            Other contributors review it in the <Link className="link" href="/review">review queue</Link>. At a score of{" "}
-            {ACCEPT_SCORE} it&apos;s accepted and applied to the map.
+            Other contributors review it in the <Link className="link" href="/review">review queue</Link>. At a weighted
+            score of {ACCEPT_SCORE} it&apos;s accepted and applied to the map; curators can decide directly and handle
+            flags. The <Link className="link" href="/guide">contributor guide</Link> has the details.
           </li>
           <li>
             You earn {POINTS.accepted} points per accepted contribution and {POINTS.vote} per review, shown on the{" "}

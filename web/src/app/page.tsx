@@ -31,6 +31,14 @@ export default async function Home() {
             <div className="mt-8">
               <SearchBox large />
             </div>
+            <p className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+              <Link className="link" href="/map">
+                Explore the whole map
+              </Link>
+              <Link className="link" href="/overlay">
+                Overlay your own gene or metabolite list
+              </Link>
+            </p>
           </div>
           <div className="relative mt-12 grid max-w-3xl grid-cols-2 gap-6 sm:grid-cols-4">
             <Stat value={stats.reactions} label="reactions" />
@@ -79,12 +87,17 @@ export default async function Home() {
                 concrete research question. Answer one with a citation, get it reviewed, and it&apos;s credited to your
                 ORCID.
               </p>
-              <Link
-                href="/gaps"
-                className="mt-6 inline-flex rounded-lg bg-accent px-4 py-2.5 font-medium text-white hover:bg-accent-strong"
-              >
-                Browse open gaps
-              </Link>
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <Link
+                  href="/gaps?good=1"
+                  className="inline-flex rounded-lg bg-accent px-4 py-2.5 font-medium text-white hover:bg-accent-strong"
+                >
+                  Start with a good first gap
+                </Link>
+                <Link className="link text-sm" href="/guide">
+                  Read the 5-minute guide
+                </Link>
+              </div>
             </div>
             <ul className="grid gap-4 sm:grid-cols-2">
               {GAP_ORDER.map((t) => (
