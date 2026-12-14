@@ -17,11 +17,13 @@ from __future__ import annotations
 
 import csv
 import gzip
+import http.client
 import io
 import json
 import logging
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -56,16 +58,30 @@ SOURCES = {
 }
 
 
-def download(url: str, dest: Path, refresh: bool = False) -> Path:
+def download(url: str, dest: Path, refresh: bool = False, attempts: int = 4) -> Path:
+    """Download to dest, retrying dropped connections (UniProt's stream sometimes cuts off mid-file)."""
     if dest.exists() and not refresh:
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    log.info("Downloading %s", url)
-    req = urllib.request.Request(url, headers={"User-Agent": "pathways-importer"})
-    with urllib.request.urlopen(req, timeout=600) as res, dest.open("wb") as fh:
-        while chunk := res.read(1 << 20):
-            fh.write(chunk)
-    return dest
+    partial = dest.with_suffix(dest.suffix + ".part")
+    for attempt in range(1, attempts + 1):
+        log.info("Downloading %s%s", url, f" (attempt {attempt})" if attempt > 1 else "")
+        req = urllib.request.Request(url, headers={"User-Agent": "pathways-importer"})
+        try:
+            with urllib.request.urlopen(req, timeout=600) as res, partial.open("wb") as fh:
+                while chunk := res.read(1 << 20):
+                    fh.write(chunk)
+        except (http.client.IncompleteRead, ConnectionError, TimeoutError, urllib.error.URLError) as err:
+            partial.unlink(missing_ok=True)
+            if attempt == attempts:
+                raise
+            wait = 30 * attempt
+            log.warning("Download of %s failed (%s); retrying in %ds", url, err, wait)
+            time.sleep(wait)
+            continue
+        partial.replace(dest)
+        return dest
+    raise AssertionError("unreachable")
 
 
 def _source(cur: psycopg.Cursor, key: str) -> None:
@@ -363,6 +379,44 @@ class Paper:
     year: int | None
     journal: str | None
     authors: list[dict]
+    pub_types: list[str] = field(default_factory=list)
+    species: list[str] = field(default_factory=list)
+
+    @property
+    def is_review(self) -> bool:
+        return any(t.lower() in ("review", "systematic review") for t in self.pub_types)
+
+
+# MeSH descriptor -> species label. PubMed indexers assign these by hand, so they say what a paper
+# studied (not how strong its evidence is).
+MESH_SPECIES = {
+    "Humans": "human",
+    "Mice": "mouse",
+    "Rats": "rat",
+    "Cattle": "cow",
+    "Swine": "pig",
+    "Rabbits": "rabbit",
+    "Dogs": "dog",
+    "Chickens": "chicken",
+    "Guinea Pigs": "guinea pig",
+    "Cricetinae": "hamster",
+    "Saccharomyces cerevisiae": "yeast",
+    "Escherichia coli": "bacteria",
+    "Bacteria": "bacteria",
+    "Drosophila melanogaster": "fly",
+    "Caenorhabditis elegans": "worm",
+    "Zebrafish": "zebrafish",
+    "Plants": "plant",
+}
+
+
+def mesh_species(record: dict) -> list[str]:
+    mesh = {h.get("descriptorName") for h in (record.get("meshHeadingList") or {}).get("meshHeading", [])}
+    out: list[str] = []
+    for descriptor, label in MESH_SPECIES.items():
+        if descriptor in mesh and label not in out:
+            out.append(label)
+    return out
 
 
 def parse_europepmc(payload: dict) -> list[Paper]:
@@ -394,6 +448,8 @@ def parse_europepmc(payload: dict) -> list[Paper]:
                 year=int(year) if year and str(year).isdigit() else None,
                 journal=(r.get("journalInfo") or {}).get("journal", {}).get("title") or r.get("journalTitle"),
                 authors=authors,
+                pub_types=list((r.get("pubTypeList") or {}).get("pubType", [])),
+                species=mesh_species(r),
             )
         )
     return out
@@ -422,7 +478,11 @@ def cited_pmids(conn: psycopg.Connection, only_missing: bool = True) -> list[str
     with conn.cursor() as cur:
         cur.execute(
             "SELECT DISTINCT e.ref FROM evidence e WHERE e.kind = 'pmid'"
-            + (" AND NOT EXISTS (SELECT 1 FROM paper p WHERE p.pmid = e.ref)" if only_missing else "")
+            + (
+                " AND NOT EXISTS (SELECT 1 FROM paper p WHERE p.pmid = e.ref AND p.details_at IS NOT NULL)"
+                if only_missing
+                else ""
+            )
             + " ORDER BY 1"
         )
         return [r[0] for r in cur.fetchall()]
@@ -433,10 +493,14 @@ def load_papers(conn: psycopg.Connection, papers: list[Paper]) -> int:
         _source(cur, "europepmc")
         for p in papers:
             cur.execute(
-                """INSERT INTO paper (pmid, doi, title, year, journal, authors) VALUES (%s, %s, %s, %s, %s, %s)
+                """INSERT INTO paper
+                     (pmid, doi, title, year, journal, authors, pub_types, species, is_review, details_at)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, now())
                    ON CONFLICT (pmid) DO UPDATE SET doi = EXCLUDED.doi, title = EXCLUDED.title,
-                     year = EXCLUDED.year, journal = EXCLUDED.journal, authors = EXCLUDED.authors""",
-                (p.pmid, p.doi, p.title, p.year, p.journal, Jsonb(p.authors)),
+                     year = EXCLUDED.year, journal = EXCLUDED.journal, authors = EXCLUDED.authors,
+                     pub_types = EXCLUDED.pub_types, species = EXCLUDED.species,
+                     is_review = EXCLUDED.is_review, details_at = now()""",
+                (p.pmid, p.doi, p.title, p.year, p.journal, Jsonb(p.authors), p.pub_types, p.species, p.is_review),
             )
     log.info("Europe PMC: %d paper records", len(papers))
     return len(papers)

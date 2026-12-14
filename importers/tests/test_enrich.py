@@ -94,3 +94,42 @@ def test_load_all(conn):  # noqa: F811
         "WHERE taken_on = current_date AND pathway_id = (SELECT id FROM pathway WHERE kind = 'metabolic' LIMIT 1)"
     ).fetchone()
     assert row[0] == row[1] > 0
+
+
+def test_parse_europepmc_species_and_reviews():
+    payload = {
+        "resultList": {
+            "result": [
+                {
+                    "pmid": "1",
+                    "pubTypeList": {"pubType": ["Journal Article"]},
+                    "meshHeadingList": {"meshHeading": [{"descriptorName": "Humans"}, {"descriptorName": "Rats"}]},
+                },
+                {"pmid": "2", "pubTypeList": {"pubType": ["Review", "Journal Article"]}},
+            ]
+        }
+    }
+    study, review = enrich.parse_europepmc(payload)
+    assert study.species == ["human", "rat"] and not study.is_review
+    assert review.species == [] and review.is_review
+
+
+def test_download_retries_dropped_connections(tmp_path, monkeypatch):
+    import http.client
+    import io
+
+    calls = []
+
+    class Dropped(io.BytesIO):
+        def read(self, n=-1):
+            raise http.client.IncompleteRead(b"partial")
+
+    def fake_urlopen(req, timeout):
+        calls.append(req.full_url)
+        return Dropped() if len(calls) == 1 else io.BytesIO(b"ok\n")
+
+    monkeypatch.setattr(enrich.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(enrich.time, "sleep", lambda s: None)
+    dest = enrich.download("https://example.org/x.tsv", tmp_path / "x.tsv")
+    assert dest.read_text() == "ok\n" and len(calls) == 2
+    assert not (tmp_path / "x.tsv.part").exists()
