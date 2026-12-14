@@ -11,6 +11,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
+llm = ["anthropic>=2.20"]
 
 [project.scripts]
 pathways-import = "pathways_import.cli:main"

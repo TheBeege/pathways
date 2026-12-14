@@ -408,6 +408,9 @@ export interface SubmissionView {
   resolved_by_name: string | null;
   open_flags: number;
   my_flag: boolean;
+  origin: "human" | "literature";
+  confidence: number | null;
+  evidence_quote: string | null;
 }
 
 export async function listSubmissions(opts: {
@@ -417,6 +420,7 @@ export async function listSubmissions(opts: {
   userId?: string;
   flagged?: boolean;
   id?: number;
+  origin?: "human" | "literature";
   viewerId?: string | null;
   limit?: number;
 }): Promise<SubmissionView[]> {
@@ -442,6 +446,10 @@ export async function listSubmissions(opts: {
     params.push(opts.id);
     where.push(`s.id = $${params.length}`);
   }
+  if (opts.origin) {
+    params.push(opts.origin);
+    where.push(`s.origin = $${params.length}`);
+  }
   if (opts.flagged) where.push(`EXISTS (SELECT 1 FROM flag f WHERE f.submission_id = s.id AND f.status = 'open')`);
   const rows = await query(
     `SELECT s.id::int AS id, s.kind, s.gap_type, s.reaction_id, r.name AS reaction_name, s.molecule_id, m.name AS molecule_name,
@@ -450,7 +458,7 @@ export async function listSubmissions(opts: {
             COALESCE((SELECT sum(value * weight) FROM vote v WHERE v.submission_id = s.id), 0)::int AS score,
             (SELECT count(*) FROM vote v WHERE v.submission_id = s.id)::int AS votes,
             (SELECT value FROM vote v WHERE v.submission_id = s.id AND v.user_id = $1)::int AS my_vote,
-            s.resolution_note, rb.name AS resolved_by_name,
+            s.resolution_note, rb.name AS resolved_by_name, s.origin, s.confidence, s.evidence_quote,
             (SELECT count(*) FROM flag f WHERE f.submission_id = s.id AND f.status = 'open')::int AS open_flags,
             EXISTS (SELECT 1 FROM flag f WHERE f.submission_id = s.id AND f.user_id = $1) AS my_flag
      FROM submission s
@@ -482,7 +490,7 @@ export async function leaderboard(limit = 50): Promise<LeaderRow[]> {
             (SELECT count(*) FROM submission s WHERE s.user_id = u.id AND s.status = 'accepted')::int AS accepted,
             (SELECT count(*) FROM submission s WHERE s.user_id = u.id)::int AS submitted,
             (SELECT count(*) FROM vote v WHERE v.user_id = u.id)::int AS reviews
-     FROM app_user u`,
+     FROM app_user u WHERE u.role NOT IN ('bot', 'banned')`,
   );
   return (rows as unknown as LeaderRow[])
     .map((r) => ({ ...r, points: r.accepted * POINTS.accepted + r.reviews * POINTS.vote }))

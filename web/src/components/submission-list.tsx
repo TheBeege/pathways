@@ -63,6 +63,21 @@ export function SubmissionList({
                   </Link>
                 </p>
               )}
+              {s.origin === "literature" && (
+                <p className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="rounded-full bg-violet-50 px-2 py-0.5 font-medium text-violet-800">Machine-suggested</span>
+                  <span className="text-muted">
+                    Found by the literature crawler
+                    {s.confidence !== null && ` (confidence ${Math.round(s.confidence * 100)}%)`}. Check the paper before
+                    approving.
+                  </span>
+                </p>
+              )}
+              {s.evidence_quote && (
+                <blockquote className="border-l-2 border-violet-300 pl-3 text-sm italic text-muted">
+                  &ldquo;{s.evidence_quote}&rdquo;
+                </blockquote>
+              )}
               {s.note && <p className="whitespace-pre-line text-sm text-ink">{s.note}</p>}
               {s.citation && (
                 <p className="text-sm">

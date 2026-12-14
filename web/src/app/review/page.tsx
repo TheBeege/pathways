@@ -33,6 +33,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
         : "open";
   const viewer = await viewerInfo(user);
   const single = Number(sp.id) > 0 ? Number(sp.id) : null;
+  const origin = sp.origin === "literature" ? "literature" : undefined;
   const tabs: [string, string, string][] = [
     ["open", "Needs review", "/review"],
     ["accepted", "Accepted", "/review?status=accepted"],
@@ -93,15 +94,38 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
         ) : tab === "log" ? (
           <ModerationLog />
         ) : (
-          <StatusList status={tab} viewer={viewer} />
+          <>
+            {tab === "open" && (
+              <p className="mb-4 text-sm">
+                {origin ? (
+                  <Link className="link" href="/review">
+                    Show all contributions
+                  </Link>
+                ) : (
+                  <Link className="link" href="/review?origin=literature">
+                    Show only machine-suggested ones (from the literature crawler)
+                  </Link>
+                )}
+              </p>
+            )}
+            <StatusList status={tab} viewer={viewer} origin={origin} />
+          </>
         )}
       </div>
     </Container>
   );
 }
 
-async function StatusList({ status, viewer }: { status: string; viewer: Awaited<ReturnType<typeof viewerInfo>> }) {
-  const submissions = await listSubmissions({ status, viewerId: viewer?.id, limit: 100 });
+async function StatusList({
+  status,
+  viewer,
+  origin,
+}: {
+  status: string;
+  viewer: Awaited<ReturnType<typeof viewerInfo>>;
+  origin?: "literature";
+}) {
+  const submissions = await listSubmissions({ status, viewerId: viewer?.id, origin, limit: 100 });
   if (submissions.length === 0 && status === "open") {
     return (
       <div className="rounded-xl border border-dashed border-line p-8 text-center">

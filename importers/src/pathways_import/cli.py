@@ -2,7 +2,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from pathways_import import db, human_gem
+from pathways_import import db, human_gem, literature
 
 DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".cache"
 
@@ -18,6 +18,17 @@ def main() -> None:
     hg.add_argument("--model-dir", type=Path, help="Use already-downloaded model files instead of downloading")
     hg.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
 
+    lit = sub.add_parser(
+        "literature", help="Search Europe PMC for evidence that closes gaps (needs an Anthropic API key)"
+    )
+    lit.add_argument("--gaps", type=int, default=25, help="How many gaps to search this run")
+    lit.add_argument("--papers-per-gap", type=int, default=6)
+    lit.add_argument("--max-suggestions", type=int, default=20, help="Stop after filing this many suggestions")
+    lit.add_argument("--min-confidence", type=float, default=0.75)
+    lit.add_argument("--types", default=",".join(literature.SEARCHABLE), help="Comma-separated gap types")
+    lit.add_argument("--model", help=f"Claude model (default: $PATHWAYS_LLM_MODEL or {literature.DEFAULT_MODEL})")
+    lit.add_argument("--dry-run", action="store_true", help="Log what would be suggested without writing anything")
+
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -28,6 +39,18 @@ def main() -> None:
         if args.command == "human-gem":
             model_dir = args.model_dir or human_gem.download(args.cache / f"human-gem-{args.ref}", args.ref)
             human_gem.load(conn, human_gem.parse(model_dir))
+        elif args.command == "literature":
+            types = tuple(t.strip() for t in args.types.split(",") if t.strip() in literature.SEARCHABLE)
+            literature.run(
+                conn,
+                literature.default_extractor(args.model),
+                gaps=args.gaps,
+                papers_per_gap=args.papers_per_gap,
+                max_suggestions=args.max_suggestions,
+                min_confidence=args.min_confidence,
+                types=types or literature.SEARCHABLE,
+                dry_run=args.dry_run,
+            )
 
 
 if __name__ == "__main__":
