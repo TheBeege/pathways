@@ -26,6 +26,7 @@ import time
 import urllib.parse
 import urllib.request
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -39,6 +40,8 @@ UNIPROT_URL = "https://rest.uniprot.org/uniprotkb/stream?" + urllib.parse.urlenc
         "query": "organism_id:9606 AND reviewed:true",
         "format": "tsv",
         "fields": "accession,gene_primary,protein_name,ec,cc_function,cc_catalytic_activity,cc_disease",
+        # Gzipped is about a fifth of the size, so the long stream drops less often.
+        "compressed": "true",
     }
 )
 HPA_URL = "https://www.proteinatlas.org/download/tsv/rna_tissue_consensus.tsv.zip"
@@ -169,7 +172,8 @@ def parse_diseases(text: str) -> list[tuple[str, str | None]]:
 
 def parse_uniprot(path: Path) -> list[Protein]:
     proteins = []
-    with path.open(newline="", encoding="utf-8") as fh:
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh, delimiter="\t"):
             proteins.append(
                 Protein(
@@ -512,44 +516,83 @@ def record_snapshot(conn: psycopg.Connection) -> None:
         cur.execute("SELECT record_landscape_snapshot()")
 
 
-def run_all(conn: psycopg.Connection, cache: Path, only: set[str] | None = None, refresh: bool = False) -> None:
-    """Run each source on its own, so one failing download doesn't stop the others. Raises at the end if any failed."""
+def run_all(
+    conn: psycopg.Connection,
+    cache: Path,
+    only: set[str] | None = None,
+    refresh: bool = False,
+    reconnect: Callable[[], psycopg.Connection] | None = None,
+) -> None:
+    """Run each source on its own, so one failing download doesn't stop the others. Raises at the end if any failed.
+
+    Downloads can take many minutes, and Neon closes connections that sit idle that long. So each
+    source downloads first and only then touches the database, reconnecting (with `reconnect`) if
+    the connection was dropped in the meantime.
+    """
     want = only or {"uniprot", "hpa", "reactome", "publications", "papers"}
+    current = [conn]
+    opened: list[psycopg.Connection] = []
+
+    def live() -> psycopg.Connection:
+        c = current[0]
+        if not c.closed and not c.broken:
+            try:
+                c.execute("SELECT 1")
+                c.commit()
+                return c
+            except psycopg.OperationalError:
+                pass
+        if reconnect is None:
+            return c
+        log.info("Database connection was dropped; reconnecting")
+        current[0] = reconnect()
+        opened.append(current[0])
+        return current[0]
 
     def uniprot() -> None:
-        load_uniprot(conn, parse_uniprot(download(UNIPROT_URL, cache / "uniprot-human.tsv", refresh)))
+        proteins = parse_uniprot(download(UNIPROT_URL, cache / "uniprot-human.tsv.gz", refresh))
+        load_uniprot(live(), proteins)
 
     def hpa() -> None:
-        load_hpa(conn, parse_hpa(download(HPA_URL, cache / "hpa-rna-tissue.tsv.zip", refresh)))
+        rows = parse_hpa(download(HPA_URL, cache / "hpa-rna-tissue.tsv.zip", refresh))
+        load_hpa(live(), rows)
 
     def reactome() -> None:
         genes = parse_reactome(download(REACTOME_GENES_URL, cache / "Ensembl2Reactome.txt", refresh), r"ENSG\d+")
         chebi = parse_reactome(download(REACTOME_CHEBI_URL, cache / "ChEBI2Reactome.txt", refresh), r"\d+")
-        load_reactome(conn, genes, chebi)
+        load_reactome(live(), genes, chebi)
 
     def publications() -> None:
-        load_publications(conn, parse_gene2pubmed(download(GENE2PUBMED_URL, cache / "gene2pubmed.gz", refresh)))
+        counts = parse_gene2pubmed(download(GENE2PUBMED_URL, cache / "gene2pubmed.gz", refresh))
+        load_publications(live(), counts)
 
     def papers() -> None:
-        pmids = cited_pmids(conn, only_missing=not refresh)
+        c = live()
+        pmids = cited_pmids(c, only_missing=not refresh)
         # End the read transaction before minutes of Europe PMC calls: Neon drops connections left
         # idle in a transaction. Store in chunks so a late failure keeps what was already fetched.
-        conn.commit()
+        c.commit()
         for i in range(0, len(pmids), PAPER_CHUNK):
-            load_papers(conn, fetch_europepmc(pmids[i : i + PAPER_CHUNK]))
+            batch = fetch_europepmc(pmids[i : i + PAPER_CHUNK])
+            load_papers(live(), batch)
 
     steps = {"uniprot": uniprot, "hpa": hpa, "reactome": reactome, "publications": publications, "papers": papers}
     failed = []
-    for name, step in steps.items():
-        if name not in want:
-            continue
-        try:
-            step()
-        except Exception:
-            log.exception("%s failed; continuing with the other sources", name)
-            if not conn.closed:
-                conn.rollback()
-            failed.append(name)
-    record_snapshot(conn)
+    try:
+        for name, step in steps.items():
+            if name not in want:
+                continue
+            try:
+                step()
+            except Exception:
+                log.exception("%s failed; continuing with the other sources", name)
+                c = current[0]
+                if not c.closed and not c.broken:
+                    c.rollback()
+                failed.append(name)
+        record_snapshot(live())
+    finally:
+        for c in opened:
+            c.close()
     if failed:
         raise SystemExit(f"Enrichment failed for: {', '.join(failed)}")

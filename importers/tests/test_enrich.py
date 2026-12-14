@@ -157,3 +157,30 @@ def test_papers_fetch_outside_a_transaction_in_chunks(conn, monkeypatch, tmp_pat
     enrich.run_all(conn, tmp_path, {"papers"})
     assert len(batches) >= 2 and all(len(b) <= 2 for b in batches)
     assert conn.execute("SELECT count(*) FROM paper WHERE pmid IN ('111', '222', '333')").fetchone() == (3,)
+
+
+def test_run_all_reconnects_when_the_connection_drops_during_a_download(conn, monkeypatch, tmp_path):  # noqa: F811
+    import os
+
+    import psycopg
+
+    url = os.environ["TEST_DATABASE_URL"]
+    doomed = psycopg.connect(url)
+
+    def fake_download(url_, dest, refresh=False):
+        doomed.close()  # Neon closed it while we were downloading
+        return FIX / "rna_tissue_consensus.tsv"
+
+    monkeypatch.setattr(enrich, "download", fake_download)
+    conn.execute("DELETE FROM gene_expression")
+    conn.commit()
+    enrich.run_all(doomed, tmp_path, {"hpa"}, reconnect=lambda: psycopg.connect(url))
+    assert conn.execute("SELECT count(*) FROM gene_expression").fetchone()[0] == 3
+
+
+def test_parse_uniprot_reads_gzip(tmp_path):
+    import gzip
+
+    gz = tmp_path / "uniprot.tsv.gz"
+    gz.write_bytes(gzip.compress((FIX / "uniprot.tsv").read_bytes()))
+    assert [p.symbol for p in enrich.parse_uniprot(gz)] == [p.symbol for p in enrich.parse_uniprot(FIX / "uniprot.tsv")]
