@@ -26,7 +26,10 @@ missing pieces. Missing = can't be done.
 - Recommendation 3 (evidence detail): partly done. Cited papers show title, authors, year,
   journal, "review", and the species PubMed indexed them under (MeSH), with a one-line summary
   ("3 of 4 papers studied humans"). Evidence type (direct assay vs inferred) is still open.
-
+- Recommendation 6 (overlay): done. You can give a background set (everything the assay could
+  detect), hub metabolites such as ATP and water are left out by default, merged inputs are
+  named ("HMDB0000190 and L-lactate are the same"), unmatched names get "did you mean" picks,
+  and results state the tested set size, the hubs left out and the Human-GEM version.
 - Recommendation 7 (gap quality): done. Curators can mark "not a gap, because…" with a reason.
   Good first gaps now need a few specific human candidate enzymes (or a complete EC number), and
   leave out gaps already fixed in Human-GEM's development version and enzymes humans lost

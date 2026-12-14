@@ -34,6 +34,8 @@ export function OverlayTool() {
   const current = useOverlay();
   const [text, setText] = useState("");
   const [name, setName] = useState("");
+  const [background, setBackground] = useState("");
+  const [excludeHubs, setExcludeHubs] = useState(true);
   const [result, setResult] = useState<OverlayResult | null>(null);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -42,18 +44,45 @@ export function OverlayTool() {
     setError(null);
     start(async () => {
       try {
-        const r = await overlayAction(text);
+        const r = await overlayAction(text, { background, excludeHubs });
         setResult(r);
         if (r.hits.length) {
           const genes: Record<string, number | null> = {};
           const molecules: Record<string, number | null> = {};
           for (const h of r.hits) (h.kind === "gene" ? genes : molecules)[h.id] = h.value;
-          saveOverlay({ name: name.trim() || "My data", createdAt: Date.now(), hasValues: r.hasValues, genes, molecules });
+          saveOverlay({
+            name: name.trim() || "My data",
+            createdAt: Date.now(),
+            hasValues: r.hasValues,
+            genes,
+            molecules,
+            background: r.test.background ? { genes: r.test.background.genes, molecules: r.test.background.molecules } : null,
+            excludeHubs,
+          });
         }
       } catch {
         setError("Something went wrong mapping your list. Please try again.");
       }
     });
+  };
+
+  /** Swap an unmatched name for a suggested one in the pasted list. */
+  const applySuggestion = (input: string, label: string) => {
+    setText((t) =>
+      t
+        .split(/\r?\n/)
+        .map((line) => (line.trim().startsWith(input) ? line.replace(input, label) : line))
+        .join("\n"),
+    );
+    setResult((r) =>
+      r
+        ? {
+            ...r,
+            unmatched: r.unmatched.filter((u) => u !== input),
+            suggestions: Object.fromEntries(Object.entries(r.suggestions).filter(([k]) => k !== input)),
+          }
+        : r,
+    );
   };
 
   const genes = result?.hits.filter((h) => h.kind === "gene") ?? [];
@@ -101,6 +130,37 @@ export function OverlayTool() {
               placeholder="e.g. Hypoxia vs normoxia"
             />
           </div>
+          <fieldset className="space-y-2">
+            <legend className="font-medium">Enrichment test</legend>
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                checked={excludeHubs}
+                onChange={(e) => setExcludeHubs(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>Leave out hub metabolites (water, ATP, NAD+ and similar)</span>
+            </label>
+            <details className="rounded-lg border border-line px-3 py-2" open={!!background}>
+              <summary className="cursor-pointer">Background set{background.trim() ? " (in use)" : " (recommended)"}</summary>
+              <p className="mt-2 text-muted">
+                Everything your assay could have detected, one per line. Pathways are then tested against this list
+                instead of the whole network, which keeps p-values honest.
+              </p>
+              <label htmlFor="overlay-background" className="sr-only">
+                Background set
+              </label>
+              <textarea
+                id="overlay-background"
+                value={background}
+                onChange={(e) => setBackground(e.target.value)}
+                rows={5}
+                spellCheck={false}
+                className="mt-2 w-full rounded-lg border border-line px-2 py-1.5 font-mono text-xs"
+                placeholder={"All measured metabolites\nor genes, one per line"}
+              />
+            </details>
+          </fieldset>
           <div className="text-muted">
             <p className="font-medium text-ink">Accepted identifiers</p>
             <p className="mt-1">
@@ -140,15 +200,27 @@ export function OverlayTool() {
             Matched <strong>{genes.length}</strong> genes and <strong>{mols.length}</strong> metabolites
             {result.unmatched.length > 0 && <>; {result.unmatched.length} not found</>}.{" "}
             {result.hits.length > 0 && "The overlay is on: open any pathway to see it on the map."}
+            {result.merged.length > 0 && (
+              <ul className="mt-2 space-y-0.5 text-muted">
+                {result.merged.slice(0, 20).map((m) => (
+                  <li key={m.input}>
+                    “{m.input}” and “{m.sameAs}” are the same {m.label === m.sameAs ? "item" : <>item ({m.label})</>}, so
+                    it&apos;s counted once with the first value.
+                  </li>
+                ))}
+                {result.merged.length > 20 && <li>…and {result.merged.length - 20} more merged.</li>}
+              </ul>
+            )}
           </div>
 
           {result.enrichment.length > 0 && (
             <section>
               <h2 className="text-xl font-semibold tracking-tight">Pathways with your hits</h2>
               <p className="mt-1 text-sm text-muted">
-                Ranked by over-representation (hypergeometric test, Benjamini–Hochberg adjusted). Size counts genes and
-                metabolites in the pathway.
+                Ranked by over-representation (hypergeometric test, Benjamini–Hochberg adjusted). Size counts the
+                pathway&apos;s genes and metabolites that are in the tested set.
               </p>
+              <TestInfo info={result.test} matched={result.hits.length} />
               <div className="mt-4 overflow-x-auto rounded-xl border border-line">
                 <table className="w-full text-sm">
                   <thead className="bg-surface text-left text-xs uppercase tracking-wide text-faint">
@@ -212,10 +284,67 @@ export function OverlayTool() {
           {result.unmatched.length > 0 && (
             <section>
               <h2 className="text-base font-semibold">Not found ({result.unmatched.length})</h2>
-              <p className="mt-1 text-sm text-muted">{result.unmatched.slice(0, 200).join(", ")}</p>
+              {Object.keys(result.suggestions).length > 0 && (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {Object.entries(result.suggestions).map(([input, options]) => (
+                    <li key={input}>
+                      <span className="text-muted">“{input}”: did you mean </span>
+                      {options.map((o, i) => (
+                        <span key={o.id}>
+                          {i > 0 && <span className="text-muted"> or </span>}
+                          <button onClick={() => applySuggestion(input, o.label)} className="link font-medium">
+                            {o.label}
+                          </button>
+                        </span>
+                      ))}
+                      <span className="text-muted">?</span>
+                    </li>
+                  ))}
+                  <li className="text-xs text-faint">Picking one updates your list; map it again to include it.</li>
+                </ul>
+              )}
+              <p className="mt-2 text-sm text-muted">
+                {result.unmatched
+                  .filter((u) => !result.suggestions[u])
+                  .slice(0, 200)
+                  .join(", ")}
+              </p>
             </section>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+function TestInfo({ info, matched }: { info: OverlayResult["test"]; matched: number }) {
+  return (
+    <div className="mt-3 space-y-1 rounded-lg border border-line px-3 py-2 text-sm text-muted">
+      <p>
+        Tested <strong className="text-ink">{info.tested}</strong> of your {matched} matched items (the rest are in no
+        metabolic pathway{info.excludeHubs ? " or are hubs" : ""}) against{" "}
+        <strong className="text-ink">{info.universe.toLocaleString()}</strong>{" "}
+        {info.background ? (
+          <>
+            genes and metabolites from your background set ({info.background.matched} of {info.background.given} lines
+            matched, plus your hits).
+          </>
+        ) : (
+          <>genes and metabolites in metabolic pathways.</>
+        )}
+        {info.excludeHubs &&
+          (info.hubsLeftOut.length ? (
+            <> Hub metabolites left out: {info.hubsLeftOut.join(", ")}.</>
+          ) : (
+            <> Hub metabolites such as ATP are left out.</>
+          ))}
+        {info.dataVersion && <> Data: Human-GEM {info.dataVersion}.</>}
+      </p>
+      {!info.background && (
+        <p className="text-amber-800">
+          No background set: this assumes your assay could have detected anything in the network, which usually makes
+          p-values too small. Add the list of everything you measured for a fairer test.
+        </p>
       )}
     </div>
   );

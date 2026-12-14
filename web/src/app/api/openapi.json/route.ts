@@ -66,18 +66,25 @@ export function GET(req: NextRequest) {
       "/api/overlay": {
         post: {
           summary: "Map a gene/metabolite list to the network and rank pathways by enrichment",
+          description:
+            "Hub metabolites (water, ATP, NAD+…) are left out of the test unless excludeHubs is false. Give a background set (everything your assay could detect) to test against it instead of every pathway member.",
+          parameters: [{ name: "excludeHubs", in: "query", schema: { type: "boolean", default: true } }],
           requestBody: {
             content: {
               "text/plain": { schema: { type: "string" }, example: "HK2\t2.1\nPKM\t2.4\nL-lactate\t3.1" },
               "application/json": {
                 schema: {
                   type: "object",
-                  properties: { items: { type: "array", items: { type: "object", properties: { id: { type: "string" }, value: { type: "number" } } } } },
+                  properties: {
+                    items: { type: "array", items: { type: "object", properties: { id: { type: "string" }, value: { type: "number" } } } },
+                    background: { type: "array", items: { type: "string" } },
+                    excludeHubs: { type: "boolean", default: true },
+                  },
                 },
               },
             },
           },
-          responses: { 200: json("{hits, unmatched, enrichment, hasValues}") },
+          responses: { 200: json("{hits, unmatched, merged, suggestions, enrichment, hasValues, test: {universe, tested, background, excludeHubs, hubsLeftOut, dataVersion}}") },
         },
       },
       "/api/export/{file}": {

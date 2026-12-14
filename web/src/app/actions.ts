@@ -152,9 +152,12 @@ export async function markReadAction() {
   revalidatePath("/", "layout");
 }
 
-export async function overlayAction(text: string) {
+export async function overlayAction(text: string, opts: { background?: string; excludeHubs?: boolean } = {}) {
   const { parseOverlay, resolveOverlay } = await import("@/lib/overlay");
-  return resolveOverlay(parseOverlay(String(text ?? "").slice(0, 400_000)));
+  return resolveOverlay(parseOverlay(String(text ?? "").slice(0, 400_000)), {
+    background: typeof opts.background === "string" ? opts.background.slice(0, 400_000) : undefined,
+    excludeHubs: opts.excludeHubs !== false,
+  });
 }
 
 export async function saveLayoutAction(pathwayId: string, positions: Record<string, [number, number]> | null): Promise<ActionState> {
@@ -165,9 +168,18 @@ export async function saveLayoutAction(pathwayId: string, positions: Record<stri
 }
 
 /** Pathway enrichment for an overlay already stored in the browser. */
-export async function overlayEnrichmentAction(geneIds: string[], moleculeIds: string[]) {
+export async function overlayEnrichmentAction(
+  geneIds: string[],
+  moleculeIds: string[],
+  opts: { backgroundGenes?: string[] | null; backgroundMolecules?: string[] | null; excludeHubs?: boolean } = {},
+) {
   const { enrich } = await import("@/lib/overlay");
-  return enrich(geneIds.slice(0, 20000).map(String), moleculeIds.slice(0, 20000).map(String));
+  const ids = (a: unknown) => (Array.isArray(a) ? a.slice(0, 20000).map(String) : null);
+  return enrich(ids(geneIds) ?? [], ids(moleculeIds) ?? [], {
+    backgroundGenes: ids(opts.backgroundGenes),
+    backgroundMolecules: ids(opts.backgroundMolecules),
+    excludeHubs: opts.excludeHubs !== false,
+  });
 }
 
 export async function reportProblemAction(_: ActionState, form: FormData): Promise<ActionState> {

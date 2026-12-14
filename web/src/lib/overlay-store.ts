@@ -8,6 +8,9 @@ export interface StoredOverlay {
   hasValues: boolean;
   genes: Record<string, number | null>;
   molecules: Record<string, number | null>;
+  /** The enrichment settings used, so other views rank pathways the same way. */
+  background?: { genes: string[]; molecules: string[] } | null;
+  excludeHubs?: boolean;
 }
 
 const KEY = "pathways-overlay";
