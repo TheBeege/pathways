@@ -63,12 +63,12 @@ export function SubmissionList({
                   </Link>
                 </p>
               )}
-              {s.origin === "literature" && (
+              {s.origin !== "human" && (
                 <p className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="rounded-full bg-violet-50 px-2 py-0.5 font-medium text-violet-800">Machine-suggested</span>
                   <span className="text-muted">
-                    Found by the literature crawler
-                    {s.confidence !== null && ` (confidence ${Math.round(s.confidence * 100)}%)`}. Check the paper before
+                    {s.origin === "literature" ? "Found by the literature crawler" : "Found in a curated database"}
+                    {s.confidence !== null && ` (confidence ${Math.round(s.confidence * 100)}%)`}. Check the source before
                     approving.
                   </span>
                 </p>

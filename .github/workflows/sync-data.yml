@@ -1,6 +1,6 @@
-name: Sync Human-GEM
+name: Sync data
 
-# Re-imports Human-GEM into the production database every week.
+# Re-imports Human-GEM, then UniProt, Human Protein Atlas and Reactome, every week.
 # Needs a DATABASE_URL repository secret (e.g. the Neon connection string).
 on:
   schedule:
@@ -24,3 +24,4 @@ jobs:
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "No DATABASE_URL secret set; skipping."; exit 0; fi
           uv run pathways-import human-gem
+          uv run pathways-import enrich

@@ -2,7 +2,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from pathways_import import db, human_gem, literature
+from pathways_import import db, enrich, human_gem, literature
 
 DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".cache"
 
@@ -17,6 +17,11 @@ def main() -> None:
     hg.add_argument("--ref", default="main", help="Git ref of Human-GEM to download (default: main)")
     hg.add_argument("--model-dir", type=Path, help="Use already-downloaded model files instead of downloading")
     hg.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
+
+    en = sub.add_parser("enrich", help="Add UniProt, Human Protein Atlas and Reactome data (after human-gem)")
+    en.add_argument("--only", help="Comma-separated subset: uniprot,hpa,reactome")
+    en.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
+    en.add_argument("--refresh", action="store_true", help="Download again even if cached")
 
     lit = sub.add_parser(
         "literature", help="Search Europe PMC for evidence that closes gaps (needs an Anthropic API key)"
@@ -39,6 +44,9 @@ def main() -> None:
         if args.command == "human-gem":
             model_dir = args.model_dir or human_gem.download(args.cache / f"human-gem-{args.ref}", args.ref)
             human_gem.load(conn, human_gem.parse(model_dir))
+        elif args.command == "enrich":
+            only = {x.strip() for x in args.only.split(",")} if args.only else None
+            enrich.run_all(conn, args.cache / "enrich", only, args.refresh)
         elif args.command == "literature":
             types = tuple(t.strip() for t in args.types.split(",") if t.strip() in literature.SEARCHABLE)
             literature.run(

@@ -1,0 +1,1 @@
+4167	R-HSA-70171	https://reactome.org/PathwayBrowser/#/R-HSA-70171	Glycolysis	TAS	Homo sapiens

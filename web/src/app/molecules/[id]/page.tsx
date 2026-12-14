@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { Follow } from "@/components/follow";
 import { getUser } from "@/lib/auth";
 import { listSubmissions, viewerInfo } from "@/lib/curation";
-import { getMolecule } from "@/lib/data";
+import { getMolecule, getXrefPathways } from "@/lib/data";
+import { Structure } from "@/components/structure";
 import { COMPARTMENT_NAMES, GAP_TYPES } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
 import { SubmissionList } from "@/components/submission-list";
@@ -19,7 +20,10 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
   const { id } = await params;
   const [m, user] = await Promise.all([getMolecule(id), getUser()]);
   if (!m) notFound();
-  const submissions = await listSubmissions({ moleculeId: id, viewerId: user?.id });
+  const [submissions, reactome] = await Promise.all([
+    listSubmissions({ moleculeId: id, viewerId: user?.id }),
+    getXrefPathways("molecule", id),
+  ]);
   const compartments = [...new Set(m.reactions.map((r) => r.compartment_id as string))];
   const produced = m.reactions.filter((r) => r.stoichiometry > 0 || r.reversible);
   const consumed = m.reactions.filter((r) => r.stoichiometry < 0 || r.reversible);
@@ -114,7 +118,25 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
           </Section>
           {m.smiles && (
             <Section title="Structure">
-              <p className="break-all rounded-lg bg-surface p-3 font-mono text-xs text-muted">{m.smiles}</p>
+              <Structure smiles={m.smiles} name={m.name} />
+              <details className="mt-2 text-xs">
+                <summary className="cursor-pointer text-muted">SMILES and InChI</summary>
+                <p className="mt-2 break-all rounded-lg bg-surface p-3 font-mono text-muted">{m.smiles}</p>
+                {m.inchi && <p className="mt-2 break-all rounded-lg bg-surface p-3 font-mono text-muted">{m.inchi}</p>}
+              </details>
+            </Section>
+          )}
+          {reactome.length > 0 && (
+            <Section title="Also in Reactome" count={reactome.length}>
+              <ul className="flex flex-wrap gap-2">
+                {reactome.map((p) => (
+                  <li key={p.pathway_id}>
+                    <a className="inline-block rounded-md border border-line px-2.5 py-1 text-sm hover:border-accent" href={p.url ?? "#"}>
+                      {p.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </Section>
           )}
         </aside>

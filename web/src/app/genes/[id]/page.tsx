@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Follow } from "@/components/follow";
-import { getGene } from "@/lib/data";
+import { getExpression, getGene, getXrefPathways } from "@/lib/data";
 import { ReactionTable } from "@/components/reaction-table";
 import { Breadcrumbs, Container, ExternalId, Section } from "@/components/ui";
 
@@ -13,6 +13,9 @@ export async function generateMetadata({ params }: PageProps<"/genes/[id]">): Pr
 export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
   const g = await getGene((await params).id);
   if (!g) notFound();
+  const [expression, reactome] = await Promise.all([getExpression(g.id), getXrefPathways("gene", g.id)]);
+  const top = expression.slice(0, 12);
+  const max = Math.max(1, ...top.map((e) => e.ntpm));
   return (
     <Container className="py-8">
       <Breadcrumbs items={[{ label: "Genes" }, { label: g.symbol ?? g.id }]} />
@@ -23,7 +26,19 @@ export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
             <h1 className="text-3xl font-semibold tracking-tight">{g.symbol ?? g.id}</h1>
             <Follow kind="gene" id={g.id} path={`/genes/${g.id}`} />
           </div>
-          {g.name && <p className="mt-1 text-lg text-muted">{g.name}</p>}
+          {(g.protein_name || g.name) && <p className="mt-1 text-lg text-muted">{g.protein_name ?? g.name}</p>}
+          {g.function && (
+            <div className="mt-4 max-w-3xl text-[15px] leading-7">
+              <p>{g.function}</p>
+              <p className="mt-1 text-xs text-faint">
+                Function from{" "}
+                <a className="underline" href={`https://www.uniprot.org/uniprotkb/${g.uniprot_id}`}>
+                  UniProt
+                </a>{" "}
+                (CC BY 4.0)
+              </p>
+            </div>
+          )}
         </div>
         <dl>
           <ExternalId label="Ensembl" id={g.id} href={`https://www.ensembl.org/Homo_sapiens/Gene/Summary?g=${g.id}`} />
@@ -31,6 +46,45 @@ export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
           <ExternalId label="NCBI Gene" id={g.entrez_id} href={g.entrez_id ? `https://www.ncbi.nlm.nih.gov/gene/${g.entrez_id}` : undefined} />
         </dl>
       </div>
+      {(top.length > 0 || reactome.length > 0) && (
+        <div className="mt-10 grid gap-10 lg:grid-cols-2">
+          {top.length > 0 && (
+            <Section title="Where it's expressed">
+              <ul className="space-y-1.5" aria-label="RNA expression by tissue, highest first">
+                {top.map((e) => (
+                  <li key={e.tissue} className="grid grid-cols-[9rem_1fr_4rem] items-center gap-3 text-sm">
+                    <span className="truncate capitalize">{e.tissue}</span>
+                    <span className="h-2.5 rounded-full bg-surface">
+                      <span className="block h-2.5 rounded-full bg-accent" style={{ width: `${(e.ntpm / max) * 100}%` }} />
+                    </span>
+                    <span className="text-right tabular-nums text-muted">{e.ntpm.toFixed(1)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-faint">
+                RNA, nTPM, top {top.length} of {expression.length} tissues. From the{" "}
+                <a className="underline" href={`https://www.proteinatlas.org/${g.id}/tissue`}>
+                  Human Protein Atlas
+                </a>{" "}
+                (CC BY-SA 3.0).
+              </p>
+            </Section>
+          )}
+          {reactome.length > 0 && (
+            <Section title="Also in Reactome" count={reactome.length}>
+              <ul className="flex flex-wrap gap-2">
+                {reactome.map((p) => (
+                  <li key={p.pathway_id}>
+                    <a className="inline-block rounded-md border border-line px-2.5 py-1 text-sm hover:border-accent" href={p.url ?? "#"}>
+                      {p.name}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+        </div>
+      )}
       <div className="mt-10">
         <Section title="Reactions it catalyzes" count={g.reactions.length}>
           {g.reactions.length ? <ReactionTable reactions={g.reactions} /> : <p className="text-sm text-muted">None recorded.</p>}

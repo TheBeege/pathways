@@ -182,7 +182,10 @@ export async function getMolecule(id: string) {
 }
 
 export async function getGene(id: string) {
-  const g = await queryOne(`SELECT id, symbol, name, uniprot_id, entrez_id FROM gene WHERE id = $1 OR symbol = $1`, [id]);
+  const g = await queryOne(
+    `SELECT id, symbol, name, uniprot_id, entrez_id, protein_name, function FROM gene WHERE id = $1 OR symbol = $1`,
+    [id],
+  );
   if (!g) return null;
   const reactions = await query(
     `${REACTION_ROW_SQL}
@@ -418,4 +421,25 @@ export async function getOverview(): Promise<{ nodes: OverviewNode[]; edges: Ove
     })),
     edges: all.filter((e) => keep.has(`${e.source}|${e.target}`)),
   };
+}
+
+export interface XrefPathway {
+  source_id: string;
+  pathway_id: string;
+  name: string;
+  url: string | null;
+}
+
+export async function getXrefPathways(kind: "gene" | "molecule", id: string): Promise<XrefPathway[]> {
+  return (await query(
+    `SELECT source_id, pathway_id, name, url FROM xref_pathway WHERE entity_kind = $1 AND entity_id = $2 ORDER BY name LIMIT 60`,
+    [kind, id],
+  )) as unknown as XrefPathway[];
+}
+
+export async function getExpression(geneId: string): Promise<{ tissue: string; ntpm: number }[]> {
+  return (await query(
+    `SELECT tissue, ntpm::float8 AS ntpm FROM gene_expression WHERE gene_id = $1 ORDER BY ntpm DESC`,
+    [geneId],
+  )) as unknown as { tissue: string; ntpm: number }[];
 }

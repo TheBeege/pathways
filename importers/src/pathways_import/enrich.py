@@ -1,0 +1,304 @@
+"""Enrich the network from other open databases.
+
+- UniProt (CC BY 4.0): protein names and function text for every enzyme gene, and catalytic
+  activities. When UniProt says a human protein catalyzes a Rhea reaction that our map has but
+  with no known enzyme, that is filed as a suggestion for review.
+- Human Protein Atlas (CC BY-SA 3.0): RNA expression per tissue.
+- Reactome (CC0): which Reactome pathways each gene and metabolite belongs to.
+
+Each source is downloaded to a cache directory, parsed by a pure function (tested against
+fixtures), and loaded in one transaction.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import logging
+import re
+import urllib.parse
+import urllib.request
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import psycopg
+
+log = logging.getLogger(__name__)
+
+UNIPROT_URL = "https://rest.uniprot.org/uniprotkb/stream?" + urllib.parse.urlencode(
+    {
+        "query": "organism_id:9606 AND reviewed:true",
+        "format": "tsv",
+        "fields": "accession,gene_primary,protein_name,ec,cc_function,cc_catalytic_activity",
+    }
+)
+HPA_URL = "https://www.proteinatlas.org/download/tsv/rna_tissue_consensus.tsv.zip"
+REACTOME_GENES_URL = "https://reactome.org/download/current/Ensembl2Reactome.txt"
+REACTOME_CHEBI_URL = "https://reactome.org/download/current/ChEBI2Reactome.txt"
+DB_BOT = "bot:databases"
+
+SOURCES = {
+    "uniprot": ("UniProt", "https://www.uniprot.org", "CC BY 4.0"),
+    "hpa": ("Human Protein Atlas", "https://www.proteinatlas.org", "CC BY-SA 3.0"),
+    "reactome": ("Reactome", "https://reactome.org", "CC0"),
+}
+
+
+def download(url: str, dest: Path, refresh: bool = False) -> Path:
+    if dest.exists() and not refresh:
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    log.info("Downloading %s", url)
+    req = urllib.request.Request(url, headers={"User-Agent": "pathways-importer"})
+    with urllib.request.urlopen(req, timeout=600) as res, dest.open("wb") as fh:
+        while chunk := res.read(1 << 20):
+            fh.write(chunk)
+    return dest
+
+
+def _source(cur: psycopg.Cursor, key: str) -> None:
+    name, url, license_ = SOURCES[key]
+    cur.execute(
+        "INSERT INTO source (id, name, url, license, imported_at) VALUES (%s, %s, %s, %s, now()) "
+        "ON CONFLICT (id) DO UPDATE SET imported_at = now()",
+        (key, name, url, license_),
+    )
+
+
+# ------------------------------------------------------------------ UniProt
+
+
+@dataclass
+class Activity:
+    rhea: str  # master id, e.g. "RHEA:17824"
+    ec: str | None
+    pmids: list[str]
+    experimental: bool  # backed by ECO:0000269 (experimental evidence)
+
+
+@dataclass
+class Protein:
+    accession: str
+    symbol: str | None
+    name: str | None
+    function: str | None
+    activities: list[Activity] = field(default_factory=list)
+
+
+def rhea_master(rhea_id: str) -> str | None:
+    """Rhea gives each reaction a master id (divisible by 4) and three directional ids after it."""
+    m = re.search(r"(\d+)", rhea_id or "")
+    if not m:
+        return None
+    n = int(m.group(1))
+    return f"RHEA:{n - n % 4}"
+
+
+def _clean_function(text: str) -> str | None:
+    text = re.sub(r"^FUNCTION:\s*", "", (text or "").strip())
+    text = re.sub(r"\s*\{ECO:[^}]*\}", "", text)
+    text = re.sub(r"\s*\(PubMed:[\d, PubMed:]+\)", "", text)
+    return text.strip() or None
+
+
+def _clean_name(text: str) -> str | None:
+    # "Hexokinase-1 (EC 2.7.1.1) (Brain form hexokinase)" -> "Hexokinase-1"
+    return re.split(r"\s+\(", (text or "").strip(), maxsplit=1)[0] or None
+
+
+def parse_catalytic_activities(text: str) -> list[Activity]:
+    """Parse UniProt's 'Catalytic activity' column (one or more CATALYTIC ACTIVITY: blocks)."""
+    out = []
+    for block in re.split(r"CATALYTIC ACTIVITY:\s*", text or ""):
+        rhea = re.search(r"Xref=[^;]*?Rhea:(RHEA:\d+)", block)
+        if not rhea:
+            continue
+        ec = re.search(r"EC=([\d.\-n]+)", block)
+        evidence = " ".join(re.findall(r"Evidence=\{([^}]*)\}", block))
+        pmids = re.findall(r"PubMed:(\d+)", evidence)
+        out.append(
+            Activity(
+                rhea=rhea_master(rhea.group(1)) or rhea.group(1),
+                ec=ec.group(1) if ec else None,
+                pmids=list(dict.fromkeys(pmids)),
+                experimental="ECO:0000269" in evidence,
+            )
+        )
+    return out
+
+
+def parse_uniprot(path: Path) -> list[Protein]:
+    proteins = []
+    with path.open(newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh, delimiter="\t"):
+            proteins.append(
+                Protein(
+                    accession=row["Entry"],
+                    symbol=(row.get("Gene Names (primary)") or "").strip() or None,
+                    name=_clean_name(row.get("Protein names", "")),
+                    function=_clean_function(row.get("Function [CC]", "")),
+                    activities=parse_catalytic_activities(row.get("Catalytic activity", "")),
+                )
+            )
+    return proteins
+
+
+def load_uniprot(conn: psycopg.Connection, proteins: list[Protein], max_suggestions: int = 500) -> int:
+    """Update gene descriptions and file enzyme suggestions for orphan reactions. Returns suggestions filed."""
+    filed = 0
+    with conn.transaction(), conn.cursor() as cur:
+        _source(cur, "uniprot")
+        # Human-GEM already links genes to UniProt accessions; fall back to the gene symbol.
+        cur.execute("SELECT id, uniprot_id, symbol FROM gene")
+        by_acc: dict[str, list[str]] = {}
+        by_symbol: dict[str, list[str]] = {}
+        for gid, acc, symbol in cur.fetchall():
+            if acc:
+                by_acc.setdefault(acc, []).append(gid)
+            if symbol:
+                by_symbol.setdefault(symbol.upper(), []).append(gid)
+
+        def genes_of(p: Protein) -> list[str]:
+            return by_acc.get(p.accession) or by_symbol.get((p.symbol or "").upper(), [])
+
+        updated = 0
+        for p in proteins:
+            for gene in genes_of(p):
+                cur.execute(
+                    "UPDATE gene SET protein_name = %s, function = %s WHERE id = %s", (p.name, p.function, gene)
+                )
+                updated += 1
+
+        # Orphan reactions that carry a Rhea id: which human proteins does UniProt say catalyze it?
+        cur.execute(
+            """SELECT r.id, r.rhea_id FROM gap g JOIN reaction r ON r.id = g.reaction_id
+               WHERE g.gap_type = 'orphan_reaction' AND r.rhea_id IS NOT NULL"""
+        )
+        orphans: dict[str, list[str]] = {}
+        for rid, rhea in cur.fetchall():
+            master = rhea_master(rhea)
+            if master:
+                orphans.setdefault(master, []).append(rid)
+        for p in proteins:
+            for act in p.activities:
+                for reaction_id in orphans.get(act.rhea, []):
+                    genes = genes_of(p)
+                    if not genes or filed >= max_suggestions:
+                        continue
+                    gene = genes[0]
+                    cur.execute(
+                        """SELECT 1 FROM submission WHERE reaction_id = %s AND gene_id = %s
+                           AND status IN ('open', 'accepted')""",
+                        (reaction_id, gene),
+                    )
+                    if cur.fetchone():
+                        continue
+                    pmid = act.pmids[0] if act.pmids else None
+                    note = (
+                        f"UniProt {p.accession} ({p.symbol or p.name}) lists {act.rhea} as a catalytic activity"
+                        f"{' with experimental evidence' if act.experimental else ''}. "
+                        f"Check https://www.uniprot.org/uniprotkb/{p.accession}#function"
+                    )
+                    cur.execute(
+                        """INSERT INTO submission (kind, gap_type, reaction_id, gene_id, citation_kind, citation,
+                                                   note, user_id, origin, confidence)
+                           VALUES ('enzyme', 'orphan_reaction', %s, %s, %s, %s, %s, %s, 'database', %s)""",
+                        (
+                            reaction_id,
+                            gene,
+                            "pmid" if pmid else "url",
+                            pmid or f"https://www.uniprot.org/uniprotkb/{p.accession}",
+                            note,
+                            DB_BOT,
+                            0.95 if act.experimental else 0.8,
+                        ),
+                    )
+                    filed += 1
+    log.info("UniProt: described %d genes, filed %d enzyme suggestions", updated, filed)
+    return filed
+
+
+# ------------------------------------------------------------------ Human Protein Atlas
+
+
+def parse_hpa(path: Path) -> list[tuple[str, str, float]]:
+    """(ensembl gene, tissue, nTPM) from rna_tissue_consensus.tsv, zipped or not."""
+    if path.suffix == ".zip":
+        with zipfile.ZipFile(path) as zf:
+            name = next(n for n in zf.namelist() if n.endswith(".tsv"))
+            text = zf.read(name).decode("utf-8")
+    else:
+        text = path.read_text(encoding="utf-8")
+    rows = []
+    for row in csv.DictReader(io.StringIO(text), delimiter="\t"):
+        try:
+            value = float(row.get("nTPM") or row.get("NX") or "")
+        except ValueError:
+            continue
+        rows.append((row["Gene"], row["Tissue"], value))
+    return rows
+
+
+def load_hpa(conn: psycopg.Connection, rows: list[tuple[str, str, float]]) -> int:
+    with conn.transaction(), conn.cursor() as cur:
+        _source(cur, "hpa")
+        cur.execute("SELECT id FROM gene")
+        known = {r[0] for r in cur.fetchall()}
+        keep = [r for r in rows if r[0] in known]
+        cur.execute("DELETE FROM gene_expression")
+        with cur.copy("COPY gene_expression (gene_id, tissue, ntpm) FROM STDIN") as copy:
+            for r in keep:
+                copy.write_row(r)
+    log.info("HPA: %d expression values for %d genes", len(keep), len({r[0] for r in keep}))
+    return len(keep)
+
+
+# ------------------------------------------------------------------ Reactome
+
+
+def parse_reactome(path: Path, id_pattern: str) -> list[tuple[str, str, str, str]]:
+    """(entity id, pathway id, name, url) for Homo sapiens rows of a Reactome mapping file."""
+    out = []
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) < 6 or parts[5] != "Homo sapiens" or not re.fullmatch(id_pattern, parts[0]):
+                continue
+            out.append((parts[0], parts[1], parts[3], parts[2]))
+    return out
+
+
+def load_reactome(conn: psycopg.Connection, genes: list[tuple], chebi: list[tuple]) -> int:
+    with conn.transaction(), conn.cursor() as cur:
+        _source(cur, "reactome")
+        cur.execute("SELECT id FROM gene")
+        known_genes = {r[0] for r in cur.fetchall()}
+        cur.execute("SELECT id, regexp_replace(chebi_id, '^CHEBI:', '') FROM molecule WHERE chebi_id IS NOT NULL")
+        by_chebi: dict[str, list[str]] = {}
+        for mid, chebi_num in cur.fetchall():
+            by_chebi.setdefault(chebi_num, []).append(mid)
+        rows = {("gene", g, p, n, u) for g, p, n, u in genes if g in known_genes}
+        for c, p, n, u in chebi:
+            for mid in by_chebi.get(c, []):
+                rows.add(("molecule", mid, p, n, u))
+        cur.execute("DELETE FROM xref_pathway WHERE source_id = 'reactome'")
+        with cur.copy(
+            "COPY xref_pathway (entity_kind, entity_id, source_id, pathway_id, name, url) FROM STDIN"
+        ) as copy:
+            for kind, eid, p, n, u in rows:
+                copy.write_row((kind, eid, "reactome", p, n, u))
+    log.info("Reactome: %d pathway links", len(rows))
+    return len(rows)
+
+
+def run_all(conn: psycopg.Connection, cache: Path, only: set[str] | None = None, refresh: bool = False) -> None:
+    want = only or {"uniprot", "hpa", "reactome"}
+    if "uniprot" in want:
+        load_uniprot(conn, parse_uniprot(download(UNIPROT_URL, cache / "uniprot-human.tsv", refresh)))
+    if "hpa" in want:
+        load_hpa(conn, parse_hpa(download(HPA_URL, cache / "hpa-rna-tissue.tsv.zip", refresh)))
+    if "reactome" in want:
+        genes = parse_reactome(download(REACTOME_GENES_URL, cache / "Ensembl2Reactome.txt", refresh), r"ENSG\d+")
+        chebi = parse_reactome(download(REACTOME_CHEBI_URL, cache / "ChEBI2Reactome.txt", refresh), r"\d+")
+        load_reactome(conn, genes, chebi)

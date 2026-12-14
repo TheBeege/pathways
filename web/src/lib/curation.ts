@@ -408,7 +408,7 @@ export interface SubmissionView {
   resolved_by_name: string | null;
   open_flags: number;
   my_flag: boolean;
-  origin: "human" | "literature";
+  origin: "human" | "literature" | "database";
   confidence: number | null;
   evidence_quote: string | null;
 }
@@ -420,7 +420,7 @@ export async function listSubmissions(opts: {
   userId?: string;
   flagged?: boolean;
   id?: number;
-  origin?: "human" | "literature";
+  origin?: "human" | "literature" | "database";
   viewerId?: string | null;
   limit?: number;
 }): Promise<SubmissionView[]> {

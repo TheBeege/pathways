@@ -33,7 +33,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
         : "open";
   const viewer = await viewerInfo(user);
   const single = Number(sp.id) > 0 ? Number(sp.id) : null;
-  const origin = sp.origin === "literature" ? "literature" : undefined;
+  const origin = sp.origin === "literature" || sp.origin === "database" ? sp.origin : undefined;
   const tabs: [string, string, string][] = [
     ["open", "Needs review", "/review"],
     ["accepted", "Accepted", "/review?status=accepted"],
@@ -123,7 +123,7 @@ async function StatusList({
 }: {
   status: string;
   viewer: Awaited<ReturnType<typeof viewerInfo>>;
-  origin?: "literature";
+  origin?: "literature" | "database";
 }) {
   const submissions = await listSubmissions({ status, viewerId: viewer?.id, origin, limit: 100 });
   if (submissions.length === 0 && status === "open") {
