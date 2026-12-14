@@ -128,19 +128,42 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
 
           <Section title="Evidence" count={r.evidence.length}>
             {r.evidence.length ? (
-              <ul className="space-y-1.5 text-sm">
-                {r.evidence.map((e) => (
-                  <li key={`${e.kind}-${e.ref}-${e.predicate}`} className="flex flex-wrap items-baseline gap-2">
-                    <a className="link" href={citationUrl(e.kind, e.ref)} target="_blank" rel="noreferrer">
-                      {e.kind === "pmid" ? `PMID ${e.ref}` : e.kind === "doi" ? `doi:${e.ref}` : e.ref}
-                    </a>
-                    <span className="text-xs text-faint">
-                      {e.predicate === "catalyzed_by" ? `supports ${e.gene_symbol} as the enzyme` : "supports the reaction"} ·{" "}
-                      {e.source_name}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <EvidenceSummary evidence={r.evidence} />
+                <ul className="space-y-3 text-sm">
+                  {r.evidence.map((e) => (
+                    <li key={`${e.kind}-${e.ref}-${e.predicate}`}>
+                      <a className="link font-medium" href={citationUrl(e.kind, e.ref)} target="_blank" rel="noreferrer">
+                        {e.publication?.title ??
+                          (e.kind === "pmid" ? `PMID ${e.ref}` : e.kind === "doi" ? `doi:${e.ref}` : e.ref)}
+                      </a>
+                      {e.publication && (
+                        <p className="mt-0.5 text-muted">
+                          {[e.publication.authors, e.publication.year && `(${e.publication.year})`, e.publication.journal]
+                            .filter(Boolean)
+                            .join(" ")}
+                          {e.publication.is_review && (
+                            <span className="ml-2 rounded bg-surface px-1.5 py-0.5 text-xs text-muted">Review</span>
+                          )}
+                          {(e.publication.species as string[]).map((sp) => (
+                            <span
+                              key={sp}
+                              className={`ml-2 rounded px-1.5 py-0.5 text-xs ${sp === "human" ? "bg-accent-soft text-accent-strong" : "bg-surface text-muted"}`}
+                            >
+                              {sp}
+                            </span>
+                          ))}
+                        </p>
+                      )}
+                      <p className="mt-0.5 text-xs text-faint">
+                        {e.predicate === "catalyzed_by" ? `Supports ${e.gene_symbol} as the enzyme` : "Supports the reaction"}{" "}
+                        · from {e.source_name}
+                        {e.publication && ` · PMID ${e.ref}`}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </>
             ) : (
               <p className="text-sm text-muted">No citations yet.</p>
             )}
@@ -229,5 +252,20 @@ function LookupLinks({ ec, genes, substrates, products }: { ec: string[]; genes:
         .
       </p>
     </div>
+  );
+}
+
+/** One line on what the cited papers studied, from PubMed's MeSH indexing. */
+function EvidenceSummary({ evidence }: { evidence: { publication?: { species: string[]; is_review: boolean } | null }[] }) {
+  const known = evidence.filter((e) => e.publication);
+  if (!known.length) return null;
+  const human = known.filter((e) => e.publication!.species.includes("human")).length;
+  const reviews = known.filter((e) => e.publication!.is_review).length;
+  return (
+    <p className="mb-3 text-sm text-muted">
+      {human} of {known.length} papers studied humans
+      {reviews ? `, and ${reviews} ${reviews === 1 ? "is a review" : "are reviews"}` : ""}. Species tags come from
+      PubMed&apos;s subject indexing (MeSH), so they say what a paper studied, not how strong its evidence is.
+    </p>
   );
 }

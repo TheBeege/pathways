@@ -5,6 +5,9 @@
   with no known enzyme, that is filed as a suggestion for review.
 - Human Protein Atlas (CC BY-SA 3.0): RNA expression per tissue.
 - Reactome (CC0): which Reactome pathways each gene and metabolite belongs to.
+- NCBI gene2pubmed (public domain): how many papers each gene has, a measure of research attention.
+- Europe PMC: title, year and authors of every cited paper, so we can show who works near a gap.
+- UniProt also gives disease involvement per gene (gene_disease).
 
 Each source is downloaded to a cache directory, parsed by a pure function (tested against
 fixtures), and loaded in one transaction.
@@ -13,9 +16,13 @@ fixtures), and loaded in one transaction.
 from __future__ import annotations
 
 import csv
+import gzip
+import http.client
 import io
+import json
 import logging
 import re
+import time
 import urllib.parse
 import urllib.request
 import zipfile
@@ -23,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 log = logging.getLogger(__name__)
 
@@ -30,30 +38,46 @@ UNIPROT_URL = "https://rest.uniprot.org/uniprotkb/stream?" + urllib.parse.urlenc
     {
         "query": "organism_id:9606 AND reviewed:true",
         "format": "tsv",
-        "fields": "accession,gene_primary,protein_name,ec,cc_function,cc_catalytic_activity",
+        "fields": "accession,gene_primary,protein_name,ec,cc_function,cc_catalytic_activity,cc_disease",
     }
 )
 HPA_URL = "https://www.proteinatlas.org/download/tsv/rna_tissue_consensus.tsv.zip"
 REACTOME_GENES_URL = "https://reactome.org/download/current/Ensembl2Reactome.txt"
 REACTOME_CHEBI_URL = "https://reactome.org/download/current/ChEBI2Reactome.txt"
+GENE2PUBMED_URL = "https://ftp.ncbi.nlm.nih.gov/gene/DATA/gene2pubmed.gz"
+EUROPEPMC_SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 DB_BOT = "bot:databases"
 
 SOURCES = {
     "uniprot": ("UniProt", "https://www.uniprot.org", "CC BY 4.0"),
     "hpa": ("Human Protein Atlas", "https://www.proteinatlas.org", "CC BY-SA 3.0"),
     "reactome": ("Reactome", "https://reactome.org", "CC0"),
+    "ncbi-gene": ("NCBI Gene", "https://www.ncbi.nlm.nih.gov/gene", "Public domain"),
+    "europepmc": ("Europe PMC", "https://europepmc.org", "Metadata: CC0"),
 }
 
 
-def download(url: str, dest: Path, refresh: bool = False) -> Path:
+def download(url: str, dest: Path, refresh: bool = False, attempts: int = 4) -> Path:
+    """Download to dest via a temporary file, retrying dropped connections (UniProt's stream drops often)."""
     if dest.exists() and not refresh:
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    log.info("Downloading %s", url)
-    req = urllib.request.Request(url, headers={"User-Agent": "pathways-importer"})
-    with urllib.request.urlopen(req, timeout=600) as res, dest.open("wb") as fh:
-        while chunk := res.read(1 << 20):
-            fh.write(chunk)
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    for attempt in range(1, attempts + 1):
+        log.info("Downloading %s (attempt %d)", url, attempt)
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "pathways-importer"})
+            with urllib.request.urlopen(req, timeout=600) as res, tmp.open("wb") as fh:
+                while chunk := res.read(1 << 20):
+                    fh.write(chunk)
+            tmp.replace(dest)
+            return dest
+        except (OSError, http.client.HTTPException) as exc:
+            log.warning("Download failed: %s", exc)
+            tmp.unlink(missing_ok=True)
+            if attempt == attempts:
+                raise
+            time.sleep(10 * attempt)
     return dest
 
 
@@ -84,6 +108,7 @@ class Protein:
     name: str | None
     function: str | None
     activities: list[Activity] = field(default_factory=list)
+    diseases: list[tuple[str, str | None]] = field(default_factory=list)  # (name, MIM id)
 
 
 def rhea_master(rhea_id: str) -> str | None:
@@ -128,6 +153,20 @@ def parse_catalytic_activities(text: str) -> list[Activity]:
     return out
 
 
+def parse_diseases(text: str) -> list[tuple[str, str | None]]:
+    """Parse UniProt's 'Involvement in disease' column into (disease name, MIM id) pairs."""
+    out: dict[str, str | None] = {}
+    for block in re.split(r"DISEASE:\s*", text or "")[1:]:
+        m = re.match(r"(.+?)\s*\[MIM:(\d+)\]", block)
+        if m:
+            out.setdefault(m.group(1).strip(), m.group(2))
+            continue
+        name = re.split(r"[.:{]", block, maxsplit=1)[0].strip()
+        if name:
+            out.setdefault(name, None)
+    return list(out.items())
+
+
 def parse_uniprot(path: Path) -> list[Protein]:
     proteins = []
     with path.open(newline="", encoding="utf-8") as fh:
@@ -139,6 +178,7 @@ def parse_uniprot(path: Path) -> list[Protein]:
                     name=_clean_name(row.get("Protein names", "")),
                     function=_clean_function(row.get("Function [CC]", "")),
                     activities=parse_catalytic_activities(row.get("Catalytic activity", "")),
+                    diseases=parse_diseases(row.get("Involvement in disease", "")),
                 )
             )
     return proteins
@@ -163,11 +203,18 @@ def load_uniprot(conn: psycopg.Connection, proteins: list[Protein], max_suggesti
             return by_acc.get(p.accession) or by_symbol.get((p.symbol or "").upper(), [])
 
         updated = 0
+        cur.execute("DELETE FROM gene_disease")
         for p in proteins:
             for gene in genes_of(p):
                 cur.execute(
                     "UPDATE gene SET protein_name = %s, function = %s WHERE id = %s", (p.name, p.function, gene)
                 )
+                for disease, mim in p.diseases:
+                    cur.execute(
+                        "INSERT INTO gene_disease (gene_id, disease, mim_id) VALUES (%s, %s, %s) "
+                        "ON CONFLICT DO NOTHING",
+                        (gene, disease, mim),
+                    )
                 updated += 1
 
         # Orphan reactions that carry a Rhea id: which human proteins does UniProt say catalyze it?
@@ -292,13 +339,217 @@ def load_reactome(conn: psycopg.Connection, genes: list[tuple], chebi: list[tupl
     return len(rows)
 
 
+# ------------------------------------------------------------------ NCBI gene2pubmed
+
+
+def parse_gene2pubmed(path: Path, tax_id: str = "9606") -> dict[str, int]:
+    """Papers per NCBI Gene id for one species, from gene2pubmed (gzipped or not)."""
+    opener = gzip.open if path.suffix == ".gz" else open
+    counts: dict[str, int] = {}
+    with opener(path, "rt", encoding="utf-8") as fh:
+        for line in fh:
+            if not line.startswith(tax_id + "\t"):
+                continue
+            gene = line.split("\t", 2)[1]
+            counts[gene] = counts.get(gene, 0) + 1
+    return counts
+
+
+def load_publications(conn: psycopg.Connection, counts: dict[str, int]) -> int:
+    with conn.transaction(), conn.cursor() as cur:
+        _source(cur, "ncbi-gene")
+        cur.execute("SELECT id, entrez_id FROM gene WHERE entrez_id IS NOT NULL")
+        rows = [(counts.get(str(entrez).split(".")[0], 0), gid) for gid, entrez in cur.fetchall()]
+        cur.executemany("UPDATE gene SET publications = %s WHERE id = %s", rows)
+    log.info("NCBI gene2pubmed: publication counts for %d genes", len(rows))
+    return len(rows)
+
+
+# ------------------------------------------------------------------ Europe PMC paper records
+
+
+@dataclass
+class Paper:
+    pmid: str
+    doi: str | None
+    title: str | None
+    year: int | None
+    journal: str | None
+    authors: list[dict]
+    pub_types: list[str] = field(default_factory=list)
+    species: list[str] = field(default_factory=list)
+
+    @property
+    def is_review(self) -> bool:
+        return any(t.lower() in ("review", "systematic review") for t in self.pub_types)
+
+
+# MeSH descriptor -> species label. PubMed indexers assign these by hand, so they say what a paper
+# studied (not how strong its evidence is).
+MESH_SPECIES = {
+    "Humans": "human",
+    "Mice": "mouse",
+    "Rats": "rat",
+    "Cattle": "cow",
+    "Swine": "pig",
+    "Rabbits": "rabbit",
+    "Dogs": "dog",
+    "Chickens": "chicken",
+    "Guinea Pigs": "guinea pig",
+    "Cricetinae": "hamster",
+    "Saccharomyces cerevisiae": "yeast",
+    "Escherichia coli": "bacteria",
+    "Bacteria": "bacteria",
+    "Drosophila melanogaster": "fly",
+    "Caenorhabditis elegans": "worm",
+    "Zebrafish": "zebrafish",
+    "Plants": "plant",
+}
+
+
+def mesh_species(record: dict) -> list[str]:
+    mesh = {h.get("descriptorName") for h in (record.get("meshHeadingList") or {}).get("meshHeading", [])}
+    out: list[str] = []
+    for descriptor, label in MESH_SPECIES.items():
+        if descriptor in mesh and label not in out:
+            out.append(label)
+    return out
+
+
+def parse_europepmc(payload: dict) -> list[Paper]:
+    """Papers from a Europe PMC search response (resultType=core)."""
+    out = []
+    for r in payload.get("resultList", {}).get("result", []):
+        if not r.get("pmid"):
+            continue
+        authors = []
+        for a in (r.get("authorList") or {}).get("author", []):
+            name = a.get("fullName") or " ".join(x for x in (a.get("firstName"), a.get("lastName")) if x)
+            if not name:
+                continue
+            orcid = a.get("authorId") or {}
+            affs = (a.get("authorAffiliationDetailsList") or {}).get("authorAffiliation") or []
+            authors.append(
+                {
+                    "name": name,
+                    "orcid": orcid.get("value") if orcid.get("type") == "ORCID" else None,
+                    "affiliation": affs[0].get("affiliation") if affs else None,
+                }
+            )
+        year = r.get("pubYear")
+        out.append(
+            Paper(
+                pmid=str(r["pmid"]),
+                doi=r.get("doi"),
+                title=r.get("title"),
+                year=int(year) if year and str(year).isdigit() else None,
+                journal=(r.get("journalInfo") or {}).get("journal", {}).get("title") or r.get("journalTitle"),
+                authors=authors,
+                pub_types=list((r.get("pubTypeList") or {}).get("pubType", [])),
+                species=mesh_species(r),
+            )
+        )
+    return out
+
+
+def fetch_europepmc(pmids: list[str], batch: int = 100) -> list[Paper]:
+    papers: list[Paper] = []
+    for i in range(0, len(pmids), batch):
+        ids = pmids[i : i + batch]
+        params = urllib.parse.urlencode(
+            {
+                "query": f"SRC:MED AND EXT_ID:({' OR '.join(ids)})",
+                "resultType": "core",
+                "format": "json",
+                "pageSize": str(batch),
+            }
+        )
+        req = urllib.request.Request(f"{EUROPEPMC_SEARCH}?{params}", headers={"User-Agent": "pathways-importer"})
+        with urllib.request.urlopen(req, timeout=120) as res:
+            papers.extend(parse_europepmc(json.load(res)))
+        time.sleep(0.2)
+    return papers
+
+
+PAPER_CHUNK = 500
+
+
+def cited_pmids(conn: psycopg.Connection, only_missing: bool = True) -> list[str]:
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT DISTINCT e.ref FROM evidence e WHERE e.kind = 'pmid'"
+            + (
+                " AND NOT EXISTS (SELECT 1 FROM paper p WHERE p.pmid = e.ref AND p.details_at IS NOT NULL)"
+                if only_missing
+                else ""
+            )
+            + " ORDER BY 1"
+        )
+        return [r[0] for r in cur.fetchall()]
+
+
+def load_papers(conn: psycopg.Connection, papers: list[Paper]) -> int:
+    with conn.transaction(), conn.cursor() as cur:
+        _source(cur, "europepmc")
+        for p in papers:
+            cur.execute(
+                """INSERT INTO paper
+                     (pmid, doi, title, year, journal, authors, pub_types, species, is_review, details_at)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                   ON CONFLICT (pmid) DO UPDATE SET doi = EXCLUDED.doi, title = EXCLUDED.title,
+                     year = EXCLUDED.year, journal = EXCLUDED.journal, authors = EXCLUDED.authors,
+                     pub_types = EXCLUDED.pub_types, species = EXCLUDED.species,
+                     is_review = EXCLUDED.is_review, details_at = now()""",
+                (p.pmid, p.doi, p.title, p.year, p.journal, Jsonb(p.authors), p.pub_types, p.species, p.is_review),
+            )
+    log.info("Europe PMC: %d paper records", len(papers))
+    return len(papers)
+
+
+def record_snapshot(conn: psycopg.Connection) -> None:
+    """Store today's per-pathway knowledge counts, for change over time on the landscape page."""
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("SELECT record_landscape_snapshot()")
+
+
 def run_all(conn: psycopg.Connection, cache: Path, only: set[str] | None = None, refresh: bool = False) -> None:
-    want = only or {"uniprot", "hpa", "reactome"}
-    if "uniprot" in want:
+    """Run each source on its own, so one failing download doesn't stop the others. Raises at the end if any failed."""
+    want = only or {"uniprot", "hpa", "reactome", "publications", "papers"}
+
+    def uniprot() -> None:
         load_uniprot(conn, parse_uniprot(download(UNIPROT_URL, cache / "uniprot-human.tsv", refresh)))
-    if "hpa" in want:
+
+    def hpa() -> None:
         load_hpa(conn, parse_hpa(download(HPA_URL, cache / "hpa-rna-tissue.tsv.zip", refresh)))
-    if "reactome" in want:
+
+    def reactome() -> None:
         genes = parse_reactome(download(REACTOME_GENES_URL, cache / "Ensembl2Reactome.txt", refresh), r"ENSG\d+")
         chebi = parse_reactome(download(REACTOME_CHEBI_URL, cache / "ChEBI2Reactome.txt", refresh), r"\d+")
         load_reactome(conn, genes, chebi)
+
+    def publications() -> None:
+        load_publications(conn, parse_gene2pubmed(download(GENE2PUBMED_URL, cache / "gene2pubmed.gz", refresh)))
+
+    def papers() -> None:
+        pmids = cited_pmids(conn, only_missing=not refresh)
+        # End the read transaction before minutes of Europe PMC calls: Neon drops connections left
+        # idle in a transaction. Store in chunks so a late failure keeps what was already fetched.
+        conn.commit()
+        for i in range(0, len(pmids), PAPER_CHUNK):
+            load_papers(conn, fetch_europepmc(pmids[i : i + PAPER_CHUNK]))
+
+    steps = {"uniprot": uniprot, "hpa": hpa, "reactome": reactome, "publications": publications, "papers": papers}
+    failed = []
+    for name, step in steps.items():
+        if name not in want:
+            continue
+        try:
+            step()
+        except Exception:
+            log.exception("%s failed; continuing with the other sources", name)
+            if not conn.closed:
+                conn.rollback()
+            failed.append(name)
+    record_snapshot(conn)
+    if failed:
+        raise SystemExit(f"Enrichment failed for: {', '.join(failed)}")

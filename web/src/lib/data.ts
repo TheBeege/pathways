@@ -157,11 +157,56 @@ export async function getReaction(id: string) {
      ORDER BY e.kind, e.ref`,
     [id],
   );
+  const pubs = await getPublications(evidence.filter((e) => e.kind === "pmid").map((e) => e.ref as string));
+  for (const e of evidence) if (e.kind === "pmid") e.publication = pubs.get(e.ref as string) ?? null;
+  // Newest papers first; ones without details (not fetched yet, DOIs, links) after.
+  evidence.sort((a, b) => (b.publication?.year ?? 0) - (a.publication?.year ?? 0));
   return { ...detail, ...toReactionRow(row), pathways, geneClaims, evidence } as Row & ReactionRow & {
     pathways: Row[];
     geneClaims: Row[];
     evidence: Row[];
   };
+}
+
+export interface Publication {
+  pmid: string;
+  title: string | null;
+  journal: string | null;
+  year: number | null;
+  authors: string | null;
+  species: string[];
+  is_review: boolean;
+}
+
+/**
+ * Paper details for PubMed IDs, from Europe PMC (importers: enrich "papers"). Empty when the
+ * database hasn't had migration 010 yet, so pages fall back to bare PubMed IDs.
+ */
+export async function getPublications(pmids: string[]): Promise<Map<string, Publication>> {
+  if (!pmids.length) return new Map();
+  try {
+    const rows = await query(
+      `SELECT pmid, title, journal, year, authors, species, is_review FROM paper WHERE pmid = ANY($1::text[])`,
+      [pmids],
+    );
+    return new Map(
+      rows.map((r) => [
+        r.pmid as string,
+        { ...(r as Publication), title: r.title?.replace(/\.$/, "") ?? null, authors: shortAuthors(r.authors) },
+      ]),
+    );
+  } catch (err) {
+    // 42P01: no paper table yet; 42703: no species column yet.
+    const code = (err as { code?: string }).code;
+    if (code === "42P01" || code === "42703" || /does not exist/.test(String(err))) return new Map();
+    throw err;
+  }
+}
+
+function shortAuthors(authors: unknown): string | null {
+  const names = Array.isArray(authors) ? authors.map((a) => (a as { name?: string }).name).filter(Boolean) : [];
+  if (!names.length) return null;
+  return names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")}, et al.`;
 }
 
 export async function getMolecule(id: string) {

@@ -1,7 +1,8 @@
 name: Sync data
 
-# Re-imports Human-GEM, then UniProt, Human Protein Atlas and Reactome, then the gap-quality
-# checks (Human-GEM QC results, fixes on Human-GEM's develop branch, enzyme hints), every week.
+# Re-imports Human-GEM, then UniProt, Human Protein Atlas, Reactome, NCBI gene2pubmed and
+# Europe PMC paper records, then the gap-quality checks (Human-GEM QC,
+# fixes on Human-GEM's develop branch, enzyme hints), every week, and records a landscape snapshot for /landscape.
 # Needs a DATABASE_URL repository secret (e.g. the Neon connection string).
 on:
   schedule:

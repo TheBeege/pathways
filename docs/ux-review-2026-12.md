@@ -23,6 +23,9 @@ missing pieces. Missing = can't be done.
   names, case-insensitive and bare ChEBI/HMDB/Rhea/KEGG/MetaNetX/PubChem IDs, exact matches
   ranked first, and compartments shown on same-name reactions. Still open: ChEBI acid and
   anion IDs (16651 vs 422) need ChEBI's ontology imported, and gene aliases need HGNC's.
+- Recommendation 3 (evidence detail): partly done. Cited papers show title, authors, year,
+  journal, "review", and the species PubMed indexed them under (MeSH), with a one-line summary
+  ("3 of 4 papers studied humans"). Evidence type (direct assay vs inferred) is still open.
 
 - Recommendation 7 (gap quality): done. Curators can mark "not a gap, because…" with a reason.
   Good first gaps now need a few specific human candidate enzymes (or a complete EC number), and
