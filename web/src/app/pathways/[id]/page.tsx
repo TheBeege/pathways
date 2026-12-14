@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Follow } from "@/components/follow";
 import { getPathway, getPathwayDeadEnds, getPathwayReactions } from "@/lib/data";
-import { GAP_TYPES, reactionTitle, type GapType } from "@/lib/domain";
+import { GAP_TYPES, blocksCompleteness, reactionTitle, type GapType } from "@/lib/domain";
 import { PathwayMap } from "@/components/pathway-map";
 import { getUser } from "@/lib/auth";
 import { getLayout } from "@/lib/layouts";
@@ -32,6 +32,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
   const genes = new Set(reactions.flatMap((r) => r.genes.map((g) => g.id)));
   const molecules = new Set(reactions.flatMap((r) => r.participants.map((p) => p.molecule_id)));
   const gapReactions = reactions.filter((r) => r.gaps.length > 0);
+  const incomplete = reactions.filter((r) => r.gaps.some(blocksCompleteness));
   const byType = (t: GapType) => reactions.filter((r) => r.gaps.includes(t));
   const orphans = byType("orphan_reaction");
   const unmapped = byType("unmapped_reaction");
@@ -47,7 +48,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
             <Follow kind="pathway" id={pathway.id} path={`/pathways/${pathway.id}`} />
           </div>
           <div className="mt-2 flex items-center gap-3 text-sm text-muted">
-            <Completeness total={reactions.length} gaps={gapReactions.length} />
+            <Completeness total={reactions.length} gaps={incomplete.length} />
             <span>·</span>
             <span>
               Source:{" "}

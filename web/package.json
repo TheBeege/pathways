@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "snapshot": "tsx scripts/build-snapshot.ts",
+    "snapshot:migrate": "tsx scripts/migrate-snapshot.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

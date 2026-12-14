@@ -228,7 +228,7 @@ export function Pagination({ page, pageSize, total, href }: { page: number; page
 export function Completeness({ total, gaps }: { total: number; gaps: number }) {
   const pct = total ? Math.round(((total - gaps) / total) * 100) : 100;
   return (
-    <div className="flex shrink-0 items-center gap-2" title={`${total - gaps} of ${total} reactions have no open gaps`}>
+    <div className="flex shrink-0 items-center gap-2" title={`${total - gaps} of ${total} reactions have a known enzyme and mapped chemistry`}>
       <div className="h-1.5 w-20 overflow-hidden rounded-full bg-gap-soft" aria-hidden="true">
         <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
       </div>

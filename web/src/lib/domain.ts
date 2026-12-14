@@ -14,9 +14,10 @@ export const GAP_TYPES: Record<
     contribution: "enzyme",
   },
   unsupported_reaction: {
-    label: "No supporting literature",
+    label: "Needs a citation",
     short: "No citation",
-    description: "The reaction is in the model, but no paper is attached that shows it occurs in humans.",
+    description:
+      "No paper is attached here yet. Most of these came from the model without a reference, which doesn't mean the reaction is in doubt, so they don't count against completeness.",
     help: "Add a PubMed ID or DOI for a paper that demonstrates this reaction.",
     contribution: "citation",
   },
@@ -36,6 +37,14 @@ export const GAP_TYPES: Record<
     contribution: "note",
   },
 };
+
+/**
+ * Gaps that make a reaction count as incomplete: nobody knows the enzyme, or the chemistry isn't
+ * pinned down. A missing citation is a to-do for the evidence trail, not a hole in the map, so it
+ * isn't one of them.
+ */
+export const COMPLETENESS_GAPS: GapType[] = ["orphan_reaction", "unmapped_reaction"];
+export const blocksCompleteness = (t: GapType) => COMPLETENESS_GAPS.includes(t);
 
 export const GAP_ORDER: GapType[] = ["orphan_reaction", "dead_end_metabolite", "unmapped_reaction", "unsupported_reaction"];
 
@@ -182,4 +191,66 @@ export const RATE_LIMITS = {
   submissions: { newcomer: 10, member: 40 },
   votes: { newcomer: 60, member: 300 },
   flags: 20,
+  reports: 20,
 } as const;
+
+/** What can be reported about a reaction, metabolite or gene. Problem reports go to curators. */
+export type ReportTarget = "reaction" | "molecule" | "gene";
+export type ReportProblem =
+  | "wrong_enzyme"
+  | "missing_enzyme"
+  | "wrong_compartment"
+  | "wrong_equation"
+  | "wrong_identifier"
+  | "wrong_pathway"
+  | "not_in_humans"
+  | "duplicate"
+  | "other";
+
+export const REPORT_PROBLEMS: Record<ReportProblem, { label: string; targets: ReportTarget[]; placeholder: string }> = {
+  wrong_enzyme: {
+    label: "Wrong enzyme or gene",
+    targets: ["reaction", "gene"],
+    placeholder: "e.g. LDHC is testis-specific and doesn't do this reaction in the liver",
+  },
+  missing_enzyme: {
+    label: "Missing enzyme or gene",
+    targets: ["reaction", "gene"],
+    placeholder: "e.g. GPT2 also catalyzes this in mitochondria",
+  },
+  wrong_compartment: {
+    label: "Wrong place in the cell",
+    targets: ["reaction", "molecule"],
+    placeholder: "e.g. This happens in the mitochondrial matrix, not the cytosol",
+  },
+  wrong_equation: {
+    label: "Wrong equation, direction or balance",
+    targets: ["reaction"],
+    placeholder: "e.g. The reaction uses NADPH, not NADH, and is irreversible",
+  },
+  wrong_identifier: {
+    label: "Wrong identifier or name",
+    targets: ["reaction", "molecule", "gene"],
+    placeholder: "e.g. ChEBI should be the (S) form, CHEBI:16651",
+  },
+  wrong_pathway: {
+    label: "In the wrong pathway",
+    targets: ["reaction"],
+    placeholder: "e.g. This is part of ethanol metabolism, not glycolysis",
+  },
+  not_in_humans: {
+    label: "Doesn't happen in humans",
+    targets: ["reaction", "molecule", "gene"],
+    placeholder: "e.g. Humans lost this enzyme; CMAH is a pseudogene",
+  },
+  duplicate: {
+    label: "Duplicate of another entry",
+    targets: ["reaction", "molecule", "gene"],
+    placeholder: "e.g. Same as MAR04388",
+  },
+  other: { label: "Something else", targets: ["reaction", "molecule", "gene"], placeholder: "What's wrong?" },
+};
+
+export function isReportProblem(value: string | null | undefined): value is ReportProblem {
+  return !!value && value in REPORT_PROBLEMS;
+}

@@ -14,7 +14,7 @@ import {
   revertSubmission,
   setRole,
 } from "@/lib/curation";
-import { ROLES, isGapType, type Role } from "@/lib/domain";
+import { ROLES, isGapType, isReportProblem, type ReportTarget, type Role } from "@/lib/domain";
 import { markAllRead, setWatch, WATCH_KINDS, type WatchKind } from "@/lib/notify";
 
 export async function signOutAction() {
@@ -168,4 +168,31 @@ export async function saveLayoutAction(pathwayId: string, positions: Record<stri
 export async function overlayEnrichmentAction(geneIds: string[], moleculeIds: string[]) {
   const { enrich } = await import("@/lib/overlay");
   return enrich(geneIds.slice(0, 20000).map(String), moleculeIds.slice(0, 20000).map(String));
+}
+
+export async function reportProblemAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in to report a problem." };
+  const { createReport, REPORT_TARGETS } = await import("@/lib/reports");
+  const targetKind = String(form.get("targetKind")) as ReportTarget;
+  const problem = String(form.get("problem") ?? "");
+  if (!REPORT_TARGETS.includes(targetKind)) return { error: "Unknown item." };
+  if (!isReportProblem(problem)) return { error: "Pick what kind of problem it is." };
+  return run(() =>
+    createReport(user, {
+      targetKind,
+      targetId: String(form.get("targetId") ?? ""),
+      problem,
+      details: String(form.get("details") ?? ""),
+      citation: (form.get("citation") as string) || null,
+    }),
+  );
+}
+
+export async function resolveReportAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const { resolveReport } = await import("@/lib/reports");
+  const outcome = form.get("outcome") === "resolved" ? "resolved" : "dismissed";
+  return run(() => resolveReport(user, Number(form.get("reportId")), outcome, (form.get("note") as string) || null));
 }

@@ -1,3 +1,4 @@
+import { ReportsSection } from "@/components/reports-section";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -44,6 +45,9 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
         <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
             <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
             <Follow kind="reaction" id={r.id} path={`/reactions/${r.id}`} />
+            <a href="#reports" className="text-sm text-muted hover:text-ink hover:underline">
+              Report a problem
+            </a>
           </div>
         {title !== r.name && r.name !== r.id && <p className="mt-1 text-muted">{r.name}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -132,6 +136,8 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
           <Section title="Contributions" count={submissions.length}>
             <SubmissionList submissions={submissions} viewer={await viewerInfo(user)} showTarget={false} />
           </Section>
+
+          <ReportsSection targetKind="reaction" targetId={r.id} />
         </div>
 
         <aside className="space-y-8">

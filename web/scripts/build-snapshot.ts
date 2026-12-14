@@ -32,6 +32,7 @@ const TABLES = [
   "gene_expression",
   "xref_pathway",
   "literature_search",
+  "report",
 ];
 // Tables with a bigserial id whose sequence must continue after the copied rows.
 const SEQUENCES: [string, string][] = [
@@ -41,6 +42,7 @@ const SEQUENCES: [string, string][] = [
   ["flag", "id"],
   ["moderation_log", "id"],
   ["notification", "id"],
+  ["report", "id"],
 ];
 const BATCH = 5000;
 

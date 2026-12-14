@@ -34,7 +34,10 @@ export interface PathwaySummary {
   name: string;
   kind: string;
   reactions: number;
+  /** Reactions with a gap that counts against completeness (see COMPLETENESS_GAPS). */
   gapReactions: number;
+  /** Reactions with any open gap, including missing citations. */
+  anyGapReactions: number;
   orphans: number;
   /** The compartment where most of the pathway's reactions take place. */
   compartment: string | null;
@@ -45,7 +48,8 @@ export async function listPathways(): Promise<PathwaySummary[]> {
   const rows = await query(`
     SELECT p.id, p.name, p.kind,
            count(DISTINCT pr.reaction_id)::int AS reactions,
-           count(DISTINCT g.reaction_id)::int AS "gapReactions",
+           count(DISTINCT g.reaction_id) FILTER (WHERE g.gap_type IN ('orphan_reaction', 'unmapped_reaction'))::int AS "gapReactions",
+           count(DISTINCT g.reaction_id)::int AS "anyGapReactions",
            count(DISTINCT g.reaction_id) FILTER (WHERE g.gap_type = 'orphan_reaction')::int AS orphans,
            (SELECT rp.compartment_id FROM pathway_reaction pr2
               JOIN reaction_participant rp ON rp.reaction_id = pr2.reaction_id

@@ -1,3 +1,4 @@
+import { ReportsSection } from "@/components/reports-section";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Follow } from "@/components/follow";
@@ -27,6 +28,9 @@ export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
             <h1 className="text-3xl font-semibold tracking-tight">{g.symbol ?? g.id}</h1>
             <Follow kind="gene" id={g.id} path={`/genes/${g.id}`} />
+            <a href="#reports" className="text-sm text-muted hover:text-ink hover:underline">
+              Report a problem
+            </a>
           </div>
           {(g.protein_name || g.name) && <p className="mt-1 text-lg text-muted">{g.protein_name ?? g.name}</p>}
           {g.function && (
@@ -91,6 +95,9 @@ export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
         <Section title="Reactions it catalyzes" count={g.reactions.length}>
           {g.reactions.length ? <ReactionTable reactions={g.reactions} /> : <p className="text-sm text-muted">None recorded.</p>}
         </Section>
+      </div>
+      <div className="mt-10 max-w-3xl">
+        <ReportsSection targetKind="gene" targetId={g.id} />
       </div>
     </Container>
   );

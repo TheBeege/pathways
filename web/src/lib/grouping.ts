@@ -15,7 +15,7 @@ export const GROUPINGS: { id: GroupingId; label: string; help: string; mapOnly?:
     help: "Clusters of pathways that pass the most metabolites between each other.",
     mapOnly: true,
   },
-  { id: "progress", label: "Completeness", help: "How much of each pathway is free of known gaps." },
+  { id: "progress", label: "Completeness", help: "How much of each pathway has a known enzyme and mapped chemistry." },
 ];
 
 export function isGrouping(v: unknown): v is GroupingId {

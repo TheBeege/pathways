@@ -99,10 +99,10 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
           >
             <option value="">All pathways</option>
             {pathways
-              .filter((p) => p.gapReactions > 0)
+              .filter((p) => p.anyGapReactions > 0)
               .map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} ({p.gapReactions})
+                  {p.name} ({p.anyGapReactions})
                 </option>
               ))}
           </select>
