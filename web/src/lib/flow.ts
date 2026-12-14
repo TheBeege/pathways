@@ -29,7 +29,17 @@ export interface FlowEdge {
   target: string;
   weight: number;
   examples: string[];
-  /** Orthogonal route as a list of points. */
+  /** Orthogonal route as a list of points. Empty for links between boxes, which are drawn bundled. */
+  points: { x: number; y: number }[];
+  between?: boolean;
+}
+
+/** All links from one box to another, drawn as one arrow. */
+export interface FlowBundle {
+  id: string;
+  source: string;
+  target: string;
+  count: number;
   points: { x: number; y: number }[];
 }
 
@@ -46,6 +56,7 @@ export interface Flow {
   nodes: FlowNode[];
   edges: FlowEdge[];
   groups: FlowGroup[];
+  bundles: FlowBundle[];
   width: number;
   height: number;
   crossings: number;
@@ -171,7 +182,151 @@ export function getFlow(detail: FlowDetail = "backbone", layout: FlowLayout = "f
   return flow;
 }
 
+const LAYOUT_OPTIONS: Record<string, string> = {
+  "elk.algorithm": "layered",
+  "elk.direction": "DOWN",
+  "elk.edgeRouting": "ORTHOGONAL",
+  "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
+  "elk.layered.crossingMinimization.greedySwitch.type": "TWO_SIDED",
+  "elk.layered.thoroughness": "40",
+  "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
+  "elk.layered.cycleBreaking.strategy": "GREEDY",
+  "elk.layered.mergeEdges": "true",
+  "elk.layered.spacing.nodeNodeBetweenLayers": "60",
+  "elk.spacing.nodeNode": "28",
+  "elk.layered.spacing.edgeNodeBetweenLayers": "18",
+  "elk.spacing.edgeEdge": "8",
+  "elk.separateConnectedComponents": "true",
+  "elk.spacing.componentComponent": "40",
+  "elk.aspectRatio": "1.3",
+  "elk.layered.compaction.connectedComponents": "true",
+  "elk.randomSeed": "1",
+};
+
+const route = (e: ElkExtendedEdge, ox = 0, oy = 0) => {
+  const sec = e.sections?.[0];
+  return sec ? [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint].map((q) => ({ x: q.x + ox, y: q.y + oy })) : [];
+};
+
+/**
+ * Two levels: each group is laid out on its own (only the links inside it), then the group boxes
+ * are laid out as one graph whose links are bundles of all pathway links between two boxes. That
+ * keeps familiar groups while avoiding the tangle of routing every link across boxes.
+ */
+async function buildTwoLevel(detail: FlowDetail, by: "class" | "process" | "neighborhood"): Promise<Flow> {
+  const { edges, pathways } = await flowEdges(detail);
+  const linked = new Set(edges.flatMap((e) => [e.source, e.target]));
+  const nodes = pathways.filter((p) => linked.has(p.id));
+  const clusters = by === "neighborhood" ? networkClusters(nodes, edges.map((e) => ({ ...e, shared: e.weight }))) : null;
+  const gOf = (p: (typeof nodes)[number]) =>
+    clusters
+      ? clusters.get(p.id)
+        ? { ...clusters.get(p.id)!, order: 0 }
+        : { id: "loose", name: "Smaller links", order: 1 }
+      : groupOf({ ...p, cluster: null }, by as "class" | "process");
+  const groupId = new Map(nodes.map((p) => [p.id, gOf(p)]));
+  const members = new Map<string, typeof nodes>();
+  for (const p of nodes) members.set(groupId.get(p.id)!.id, [...(members.get(groupId.get(p.id)!.id) ?? []), p]);
+
+  const elk = new ELK();
+  const PAD_TOP = 34;
+  const PAD = 16;
+  const inner = new Map<string, { w: number; h: number; pos: Map<string, { x: number; y: number; w: number; h: number }>; routes: Map<number, { x: number; y: number }[]> }>();
+  await Promise.all(
+    [...members].map(async ([gid, ps]) => {
+      const ids = new Set(ps.map((p) => p.id));
+      const local = edges.map((e, i) => ({ e, i })).filter(({ e }) => ids.has(e.source) && ids.has(e.target));
+      const g: ElkNode = await elk.layout({
+        id: gid,
+        layoutOptions: { ...LAYOUT_OPTIONS, "elk.aspectRatio": "1.6" },
+        children: ps.map((p) => {
+          const lines = flowLabel(p.name);
+          return { id: p.id, width: Math.max(...lines.map((l) => l.length)) * FLOW_CHAR_W + 22, height: lines.length * 14 + 16 };
+        }),
+        edges: local.map(({ i, e }) => ({ id: `e${i}`, sources: [e.source], targets: [e.target] })),
+      });
+      inner.set(gid, {
+        w: (g.width ?? 0) + PAD * 2,
+        h: (g.height ?? 0) + PAD_TOP + PAD,
+        pos: new Map((g.children ?? []).map((c) => [c.id, { x: c.x ?? 0, y: c.y ?? 0, w: c.width ?? 0, h: c.height ?? 0 }])),
+        routes: new Map(((g.edges ?? []) as ElkExtendedEdge[]).map((e) => [Number(e.id.slice(1)), route(e)])),
+      });
+    }),
+  );
+
+  // Bundle the links between boxes, one arrow per direction that carries more.
+  const pair = new Map<string, number>();
+  for (const e of edges) {
+    const a = groupId.get(e.source)!.id;
+    const b = groupId.get(e.target)!.id;
+    if (a !== b) pair.set(`${a}>${b}`, (pair.get(`${a}>${b}`) ?? 0) + 1);
+  }
+  const bundles = [...pair]
+    .map(([k, count]) => {
+      const [source, target] = k.split(">");
+      return { source, target, count, back: pair.get(`${target}>${source}`) ?? 0 };
+    })
+    .filter((b) => b.count > b.back || (b.count === b.back && b.source < b.target))
+    .map((b) => ({ ...b, count: b.count + b.back }));
+
+  const outer: ElkNode = await elk.layout({
+    id: "root",
+    layoutOptions: {
+      ...LAYOUT_OPTIONS,
+      "elk.direction": "RIGHT",
+      "elk.layered.mergeEdges": "false",
+      "elk.layered.spacing.nodeNodeBetweenLayers": "90",
+      "elk.spacing.nodeNode": "40",
+    },
+    children: [...inner].map(([gid, b]) => ({ id: gid, width: b.w, height: b.h })),
+    edges: bundles.map((b, i) => ({ id: `b${i}`, sources: [b.source], targets: [b.target] })),
+  });
+
+  const groups: FlowGroup[] = [];
+  const pos = new Map<string, { x: number; y: number; w: number; h: number }>();
+  const routes = new Map<number, { x: number; y: number }[]>();
+  for (const c of outer.children ?? []) {
+    const b = inner.get(c.id)!;
+    const ox = (c.x ?? 0) + PAD;
+    const oy = (c.y ?? 0) + PAD_TOP;
+    const name = members.get(c.id)!.length ? gOf(members.get(c.id)![0]).name : c.id;
+    groups.push({ id: c.id, name, x: c.x ?? 0, y: c.y ?? 0, w: b.w, h: b.h });
+    for (const [id, q] of b.pos) pos.set(id, { ...q, x: q.x + ox, y: q.y + oy });
+    for (const [i, pts] of b.routes) routes.set(i, pts.map((q) => ({ x: q.x + ox, y: q.y + oy })));
+  }
+  const outBundles: FlowBundle[] = ((outer.edges ?? []) as ElkExtendedEdge[]).map((e) => {
+    const b = bundles[Number(e.id.slice(1))];
+    return { id: e.id, source: b.source, target: b.target, count: b.count, points: route(e) };
+  });
+  const flowEdgesOut: FlowEdge[] = edges.map((e, i) => ({
+    id: `e${i}`,
+    source: e.source,
+    target: e.target,
+    weight: e.weight,
+    examples: e.examples,
+    points: routes.get(i) ?? [],
+    between: !routes.has(i),
+  }));
+  return {
+    width: outer.width ?? 0,
+    height: outer.height ?? 0,
+    crossings: countCrossings([...flowEdgesOut.filter((e) => !e.between), ...outBundles.map((b) => ({ ...b, weight: 0, examples: [] }))]),
+    groups,
+    bundles: outBundles,
+    nodes: nodes.map((p) => ({
+      id: p.id,
+      name: p.name,
+      reactions: p.reactions,
+      gapReactions: p.gapReactions,
+      group: groupId.get(p.id)!.name,
+      ...pos.get(p.id)!,
+    })),
+    edges: flowEdgesOut,
+  };
+}
+
 async function buildFlow(detail: FlowDetail, layout: FlowLayout): Promise<Flow> {
+  if (layout !== "flat") return buildTwoLevel(detail, layout);
   const { edges, pathways } = await flowEdges(detail);
   const linked = new Set(edges.flatMap((e) => [e.source, e.target]));
   const nodes = pathways.filter((p) => linked.has(p.id));
@@ -180,81 +335,19 @@ async function buildFlow(detail: FlowDetail, layout: FlowLayout): Promise<Flow> 
     return { id: p.id, width: Math.max(...lines.map((l) => l.length)) * FLOW_CHAR_W + 22, height: lines.length * 14 + 16 };
   };
 
-  // Group boxes, if any.
-  let groupOfNode: ((p: (typeof nodes)[number]) => { id: string; name: string; order: number }) | null = null;
-  if (layout === "neighborhood") {
-    const clusters = networkClusters(nodes, edges.map((e) => ({ ...e, shared: e.weight })));
-    groupOfNode = (p) => clusters.get(p.id) ? { ...clusters.get(p.id)!, order: 0 } : { id: "loose", name: "Smaller links", order: 1 };
-  } else if (layout !== "flat") {
-    groupOfNode = (p) => groupOf({ ...p, cluster: null }, layout);
-  }
-  let children: ElkNode[];
-  const groupNames = new Map<string, string>();
-  if (groupOfNode) {
-    const byGroup = new Map<string, ElkNode[]>();
-    for (const p of nodes) {
-      const g = groupOfNode(p);
-      groupNames.set(`g:${g.id}`, g.name);
-      byGroup.set(`g:${g.id}`, [...(byGroup.get(`g:${g.id}`) ?? []), leaf(p)]);
-    }
-    children = [...byGroup].map(([id, kids]) => ({
-      id,
-      layoutOptions: { "elk.padding": "[top=30,left=14,bottom=14,right=14]" },
-      children: kids,
-    }));
-  } else {
-    children = nodes.map(leaf);
-  }
+  const children = nodes.map(leaf);
 
   const elk = new ELK();
   const input: ElkNode = {
     id: "root",
-    layoutOptions: {
-      "elk.algorithm": "layered",
-      "elk.direction": "DOWN",
-      "elk.edgeRouting": "ORTHOGONAL",
-      "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
-      "elk.layered.crossingMinimization.greedySwitch.type": "TWO_SIDED",
-      "elk.layered.thoroughness": "40",
-      "elk.layered.nodePlacement.strategy": "NETWORK_SIMPLEX",
-      "elk.layered.cycleBreaking.strategy": "GREEDY",
-      "elk.layered.mergeEdges": "true",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "60",
-      "elk.spacing.nodeNode": "28",
-      "elk.layered.spacing.edgeNodeBetweenLayers": "18",
-      "elk.spacing.edgeEdge": "8",
-      "elk.separateConnectedComponents": "true",
-      "elk.spacing.componentComponent": "40",
-      "elk.aspectRatio": "1.3",
-      "elk.layered.compaction.connectedComponents": "true",
-      "elk.randomSeed": "1",
-      ...(groupOfNode ? { "elk.hierarchyHandling": "INCLUDE_CHILDREN" } : {}),
-    },
+    layoutOptions: LAYOUT_OPTIONS,
     children,
     edges: edges.map((e, i) => ({ id: `e${i}`, sources: [e.source], targets: [e.target] })),
   };
   const graph: ElkNode = await elk.layout(input);
 
-  // Collect absolute positions: ELK gives child coordinates relative to their parent, and edge
-  // coordinates relative to the container that holds the edge.
-  const pos = new Map<string, { x: number; y: number; w: number; h: number }>();
-  const groups: FlowGroup[] = [];
-  const routed = new Map<string, { x: number; y: number }[]>();
-  const walk = (n: ElkNode, ox: number, oy: number) => {
-    for (const e of (n.edges ?? []) as ElkExtendedEdge[]) {
-      const sec = e.sections?.[0];
-      if (sec) routed.set(e.id, [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint].map((q) => ({ x: q.x + ox, y: q.y + oy })));
-    }
-    for (const c of n.children ?? []) {
-      const x = ox + (c.x ?? 0);
-      const y = oy + (c.y ?? 0);
-      if (c.children?.length) {
-        groups.push({ id: c.id, name: groupNames.get(c.id) ?? c.id, x, y, w: c.width ?? 0, h: c.height ?? 0 });
-        walk(c, x, y);
-      } else pos.set(c.id, { x, y, w: c.width ?? 0, h: c.height ?? 0 });
-    }
-  };
-  walk(graph, 0, 0);
+  const pos = new Map((graph.children ?? []).map((c) => [c.id, { x: c.x ?? 0, y: c.y ?? 0, w: c.width ?? 0, h: c.height ?? 0 }]));
+  const routed = new Map(((graph.edges ?? []) as ElkExtendedEdge[]).map((e) => [e.id, route(e)]));
 
   const flowEdgesOut: FlowEdge[] = edges.map((e, i) => ({
     id: `e${i}`,
@@ -268,7 +361,8 @@ async function buildFlow(detail: FlowDetail, layout: FlowLayout): Promise<Flow> 
     width: graph.width ?? 0,
     height: graph.height ?? 0,
     crossings: countCrossings(flowEdgesOut),
-    groups,
+    groups: [],
+    bundles: [],
     nodes: nodes.map((p) => {
       const c = pos.get(p.id)!;
       return {

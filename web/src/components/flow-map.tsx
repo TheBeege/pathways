@@ -254,6 +254,9 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
             <marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8" />
             </marker>
+            <marker id="flow-bundle" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#64748b" />
+            </marker>
             <marker id="flow-arrow-hi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 z" fill="#0f766e" />
             </marker>
@@ -269,7 +272,50 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
             ))}
           </g>
           <g>
-            {flow.edges.map((e) => {
+            {flow.bundles.map((b) => {
+              const d = b.points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
+              const mid = b.points[Math.floor(b.points.length / 2)] ?? { x: 0, y: 0 };
+              return (
+                <g key={b.id} opacity={focus ? 0.25 : 1}>
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke="#64748b"
+                    strokeWidth={Math.min(9, 2 + Math.sqrt(b.count) * 1.5)}
+                    strokeOpacity={0.6}
+                    strokeLinejoin="round"
+                    markerEnd="url(#flow-bundle)"
+                  >
+                    <title>{`${b.count} link${b.count === 1 ? "" : "s"} between these boxes`}</title>
+                  </path>
+                  <text x={mid.x + 6} y={mid.y - 4} fontSize={11} fill="#475569" fontFamily="Inter, system-ui, sans-serif">
+                    {b.count}
+                  </text>
+                </g>
+              );
+            })}
+            {focus &&
+              flow.edges
+                .filter((e) => e.between && (e.source === focus || e.target === focus))
+                .map((e) => {
+                  const a = byId.get(e.source);
+                  const b = byId.get(e.target);
+                  if (!a || !b) return null;
+                  return (
+                    <line
+                      key={e.id}
+                      x1={a.x + a.w / 2}
+                      y1={a.y + a.h}
+                      x2={b.x + b.w / 2}
+                      y2={b.y}
+                      stroke="#0f766e"
+                      strokeWidth={2}
+                      strokeDasharray="6 4"
+                      markerEnd="url(#flow-arrow-hi)"
+                    />
+                  );
+                })}
+            {flow.edges.filter((e) => !e.between).map((e) => {
               const hi = focus && (e.source === focus || e.target === focus);
               const d = e.points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" ");
               return (
