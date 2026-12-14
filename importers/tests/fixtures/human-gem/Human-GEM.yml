@@ -1,0 +1,60 @@
+!!omap
+- metaData: !!omap
+  - id: HumanGEM
+  - version: 0.0.1-test
+- metabolites:
+  - !!omap
+    - id: MAM01965c
+    - name: glucose
+    - compartment: c
+    - charge: 0.0
+    - formula: C6H12O6
+  - !!omap
+    - id: MAM01965e
+    - name: glucose
+    - compartment: e
+    - charge: 0.0
+    - formula: C6H12O6
+  - !!omap
+    - id: MAM01968c
+    - name: glucose-6-phosphate
+    - compartment: c
+    - charge: -2.0
+    - formula: C6H11O9P
+- reactions:
+  - !!omap
+    - id: MAR04394
+    - name: hexokinase
+    - metabolites: !!omap
+      - MAM01965c: -1.0
+      - MAM01968c: 1.0
+    - lower_bound: 0.0
+    - upper_bound: 1000.0
+    - gene_reaction_rule: ENSG00000156515 or ENSG00000159399
+    - subsystem:
+      - Glycolysis / Gluconeogenesis
+    - annotation: !!omap
+      - ec-code:
+        - 2.7.1.1
+    - references: PMID:123;PubMed:456
+  - !!omap
+    - id: MAR09034
+    - name: glucose transport
+    - metabolites: !!omap
+      - MAM01965c: 1.0
+      - MAM01965e: -1.0
+    - lower_bound: -1000.0
+    - upper_bound: 1000.0
+    - gene_reaction_rule: ""
+    - subsystem:
+      - Transport reactions
+- genes:
+  - !!omap
+    - id: ENSG00000156515
+    - name: HK3
+  - !!omap
+    - id: ENSG00000159399
+    - name: HK2
+- compartments: !!omap
+  - c: Cytosol
+  - e: Extracellular

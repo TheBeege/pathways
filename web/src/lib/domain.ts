@@ -1,0 +1,185 @@
+/** Shared, client-safe vocabulary: gap types, categories, currency metabolites, labels. */
+
+export type GapType = "orphan_reaction" | "unsupported_reaction" | "unmapped_reaction" | "dead_end_metabolite";
+
+export const GAP_TYPES: Record<
+  GapType,
+  { label: string; short: string; description: string; help: string; contribution: "enzyme" | "citation" | "note" }
+> = {
+  orphan_reaction: {
+    label: "No known enzyme",
+    short: "No enzyme",
+    description: "The reaction happens in human metabolism, but no gene or enzyme is known to carry it out.",
+    help: "Know which human gene encodes the enzyme? Suggest it with a paper that shows it.",
+    contribution: "enzyme",
+  },
+  unsupported_reaction: {
+    label: "No supporting literature",
+    short: "No citation",
+    description: "The reaction is in the model, but no paper is attached that shows it occurs in humans.",
+    help: "Add a PubMed ID or DOI for a paper that demonstrates this reaction.",
+    contribution: "citation",
+  },
+  unmapped_reaction: {
+    label: "Chemistry not mapped",
+    short: "Unmapped",
+    description: "The reaction isn't linked to a Rhea reaction or an EC number, so its exact chemistry is unconfirmed.",
+    help: "Point to the matching Rhea reaction or EC number, with a source.",
+    contribution: "citation",
+  },
+  dead_end_metabolite: {
+    label: "Dead-end metabolite",
+    short: "Dead end",
+    description:
+      "In this compartment the molecule is only ever produced, or only ever consumed. Some reaction or transporter is probably missing.",
+    help: "Describe the missing reaction or transporter, with a paper if you have one.",
+    contribution: "note",
+  },
+};
+
+export const GAP_ORDER: GapType[] = ["orphan_reaction", "dead_end_metabolite", "unmapped_reaction", "unsupported_reaction"];
+
+export function isGapType(value: string | undefined | null): value is GapType {
+  return !!value && value in GAP_TYPES;
+}
+
+/** Small molecules that take part in hundreds of reactions. Hidden on maps by default. */
+export const CURRENCY = new Set(
+  [
+    "H2O", "H+", "ATP", "ADP", "AMP", "GTP", "GDP", "UTP", "UDP", "CTP", "CDP", "NAD+", "NADH", "NADP+", "NADPH",
+    "Pi", "PPi", "CO2", "O2", "CoA", "H2O2", "NH3", "FAD", "FADH2", "HCO3-", "Na+", "K+", "sodium", "potassium",
+    "chloride", "superoxide", "acetyl-CoA", "ferricytochrome C", "ferrocytochrome C", "ubiquinol", "ubiquinone",
+  ].map((s) => s.toLowerCase()),
+);
+
+export function isCurrency(name: string): boolean {
+  return CURRENCY.has(name.toLowerCase());
+}
+
+export const COMPARTMENT_COLORS: Record<string, string> = {
+  c: "#0f766e",
+  m: "#7c3aed",
+  e: "#475569",
+  r: "#b45309",
+  x: "#be185d",
+  l: "#1d4ed8",
+  g: "#4d7c0f",
+  n: "#0369a1",
+  i: "#6d28d9",
+};
+
+export const CATEGORIES: { id: string; name: string; match: RegExp }[] = [
+  { id: "energy", name: "Energy", match: /oxidative phosphorylation|ros detox/i },
+  {
+    id: "carbohydrate",
+    name: "Carbohydrates",
+    match:
+      /glycolysis|pentose|fructose|galactose|starch|amino sugar|pyruvate|tricarboxylic|glyoxylate|propanoate|butanoate|inositol|ascorbate|c5-branched|dietary fiber/i,
+  },
+  {
+    id: "amino-acid",
+    name: "Amino acids",
+    match:
+      /alanine|arginine|cysteine|glycine|histidine|lysine|phenylalanine|tryptophan|tyrosine|valine|glutathione|urea cycle|other amino acids|serotonin|sulfur|hippurate/i,
+  },
+  { id: "nucleotide", name: "Nucleotides", match: /purine|pyrimidine|nucleotide/i },
+  {
+    id: "cofactor",
+    name: "Cofactors & vitamins",
+    match: /vitamin|folate|biotin|thiamine|riboflavin|nicotinate|pantothenate|porphyrin|heme|biopterin|retinol|lipoic/i,
+  },
+  {
+    id: "glycan",
+    name: "Glycans",
+    match: /glycan|chondroitin|heparan|keratan|blood group|gpi\)|glycosylphosphatidylinositol/i,
+  },
+  {
+    id: "lipid",
+    name: "Lipids & steroids",
+    match:
+      /fatty|beta oxidation|carnitine|cholesterol|steroid|bile|sphingo|glycero|acyl|eicosanoid|leukotriene|prostaglandin|arachidonic|linoleate|omega|ether lipid|androgen|estrogen|glucocorticoid|terpenoid|ubiquinone|phosphatidylinositol/i,
+  },
+  { id: "protein", name: "Proteins & peptides", match: /protein|peptide|aminoacyl/i },
+  { id: "xenobiotic", name: "Drugs & xenobiotics", match: /drug|xenobiotic|toluene|octane|alkaloid|insect/i },
+];
+
+export function categoryOf(pathwayName: string, kind: string): { id: string; name: string } {
+  if (kind === "transport") return { id: "transport", name: "Transport" };
+  if (kind === "exchange") return { id: "exchange", name: "Exchange" };
+  if (kind === "other") return { id: "other", name: "Other" };
+  const c = CATEGORIES.find((c) => c.match.test(pathwayName));
+  return c ? { id: c.id, name: c.name } : { id: "other", name: "Other" };
+}
+
+export const COMPARTMENT_NAMES: Record<string, string> = {
+  c: "Cytosol",
+  e: "Extracellular",
+  g: "Golgi apparatus",
+  i: "Inner mitochondria",
+  l: "Lysosome",
+  m: "Mitochondria",
+  n: "Nucleus",
+  r: "Endoplasmic reticulum",
+  x: "Peroxisome",
+};
+
+export interface Participant {
+  molecule_id: string;
+  name: string;
+  compartment_id: string;
+  stoichiometry: number;
+}
+
+/** A readable reaction name. Many model reactions are named only by id; for those, describe the chemistry. */
+export function reactionTitle(name: string, id: string, participants?: Participant[]): string {
+  if (name && name !== id && !/^MAR\d+$/.test(name)) return name;
+  if (!participants?.length) return id;
+  const main = participants.filter((p) => !isCurrency(p.name));
+  const use = main.length >= 2 ? main : participants;
+  const left = use.filter((p) => p.stoichiometry < 0).map((p) => p.name);
+  const right = use.filter((p) => p.stoichiometry > 0).map((p) => p.name);
+  return `${left.join(" + ") || "∅"} → ${right.join(" + ") || "∅"}`;
+}
+
+export function formatCoefficient(n: number): string {
+  const a = Math.abs(n);
+  return a === 1 ? "" : `${Number.isInteger(a) ? a : a.toFixed(2)} `;
+}
+
+export function citationUrl(kind: string, ref: string): string {
+  if (kind === "pmid") return `https://pubmed.ncbi.nlm.nih.gov/${ref}/`;
+  if (kind === "doi") return `https://doi.org/${ref}`;
+  return ref;
+}
+
+/** Normalize what a contributor typed into a citation. */
+export function parseCitation(raw: string): { kind: "pmid" | "doi" | "url"; ref: string } | null {
+  const s = raw.trim();
+  if (!s) return null;
+  const pmid = s.match(/^(?:pmid:?\s*)?(\d{4,9})$/i) ?? s.match(/pubmed\.ncbi\.nlm\.nih\.gov\/(\d+)/i);
+  if (pmid) return { kind: "pmid", ref: pmid[1] };
+  const doi = s.match(/(10\.\d{4,9}\/\S+)/);
+  if (doi) return { kind: "doi", ref: doi[1].replace(/[.,;]+$/, "") };
+  if (/^https?:\/\/\S+$/i.test(s)) return { kind: "url", ref: s };
+  return null;
+}
+
+export const POINTS = { accepted: 10, vote: 1 } as const;
+/** A submission is accepted when its weighted score reaches ACCEPT_SCORE, and closed at REJECT_SCORE. */
+export const ACCEPT_SCORE = 3;
+export const REJECT_SCORE = -3;
+
+export type Role = "member" | "curator" | "admin" | "banned";
+export const ROLES: Role[] = ["member", "curator", "admin", "banned"];
+export const isCurator = (role: string | null | undefined) => role === "curator" || role === "admin";
+
+/** How much one review counts. Trusted contributors have TRUSTED_AFTER accepted contributions. */
+export const VOTE_WEIGHT = { member: 1, trusted: 2, curator: 3 } as const;
+export const TRUSTED_AFTER = 3;
+
+/** Per-user limits over a rolling 24 hours. New accounts (nothing accepted yet) get the lower one. */
+export const RATE_LIMITS = {
+  submissions: { newcomer: 10, member: 40 },
+  votes: { newcomer: 60, member: 300 },
+  flags: 20,
+} as const;

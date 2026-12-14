@@ -1,0 +1,3 @@
+Entry	Gene Names (primary)	Protein names	EC number	Function [CC]	Catalytic activity
+P52789	HK2	Hexokinase-2 (EC 2.7.1.1) (Hexokinase type II)	2.7.1.1	FUNCTION: Catalyzes the phosphorylation of hexose, such as D-glucose and D-fructose, to hexose 6-phosphate (PubMed:23185017, PubMed:26985301). {ECO:0000269|PubMed:23185017}.	CATALYTIC ACTIVITY: Reaction=ATP + D-glucose = ADP + D-glucose 6-phosphate + H(+); Xref=Rhea:RHEA:17825, ChEBI:CHEBI:4167; EC=2.7.1.1; Evidence={ECO:0000269|PubMed:23185017, ECO:0000269|PubMed:26985301}; CATALYTIC ACTIVITY: Reaction=a D-hexose + ATP = a D-hexose 6-phosphate + ADP + H(+); Xref=Rhea:RHEA:22740; EC=2.7.1.1; Evidence={ECO:0000250|UniProtKB:P19367};
+Q99999	NOTINMODEL	Something			

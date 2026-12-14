@@ -1,0 +1,153 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Follow } from "@/components/follow";
+import { getPathway, getPathwayDeadEnds, getPathwayReactions } from "@/lib/data";
+import { GAP_TYPES, reactionTitle, type GapType } from "@/lib/domain";
+import { PathwayMap } from "@/components/pathway-map";
+import { getUser } from "@/lib/auth";
+import { getLayout } from "@/lib/layouts";
+import { isCurator } from "@/lib/domain";
+import { ReactionTable } from "@/components/reaction-table";
+import { Breadcrumbs, Completeness, Container, GapBadge, Section, Stat } from "@/components/ui";
+
+export async function generateMetadata({ params }: PageProps<"/pathways/[id]">): Promise<Metadata> {
+  const p = await getPathway((await params).id);
+  if (!p) return { title: "Pathway not found" };
+  const description = `${p.name} in human metabolism: every reaction, enzyme and metabolite on an interactive map, with the evidence and the open gaps.`;
+  return { title: p.name, description, openGraph: { title: p.name, description }, alternates: { canonical: `/pathways/${p.id}` } };
+}
+
+export default async function PathwayPage({ params }: PageProps<"/pathways/[id]">) {
+  const { id } = await params;
+  const pathway = await getPathway(id);
+  if (!pathway) notFound();
+  const [reactions, deadEnds, layout, user] = await Promise.all([
+    getPathwayReactions(id),
+    getPathwayDeadEnds(id),
+    getLayout(id),
+    getUser(),
+  ]);
+
+  const genes = new Set(reactions.flatMap((r) => r.genes.map((g) => g.id)));
+  const molecules = new Set(reactions.flatMap((r) => r.participants.map((p) => p.molecule_id)));
+  const gapReactions = reactions.filter((r) => r.gaps.length > 0);
+  const byType = (t: GapType) => reactions.filter((r) => r.gaps.includes(t));
+  const orphans = byType("orphan_reaction");
+  const unmapped = byType("unmapped_reaction");
+  const unsupported = byType("unsupported_reaction");
+
+  return (
+    <Container className="py-8">
+      <Breadcrumbs items={[{ href: "/pathways", label: "Pathways" }, { label: pathway.category.name }, { label: pathway.name }]} />
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-6">
+        <div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="text-3xl font-semibold tracking-tight">{pathway.name}</h1>
+            <Follow kind="pathway" id={pathway.id} path={`/pathways/${pathway.id}`} />
+          </div>
+          <div className="mt-2 flex items-center gap-3 text-sm text-muted">
+            <Completeness total={reactions.length} gaps={gapReactions.length} />
+            <span>·</span>
+            <span>
+              Source:{" "}
+              <a className="link" href="https://github.com/SysBioChalmers/Human-GEM">
+                Human-GEM
+              </a>
+            </span>
+            <span>·</span>
+            <span>
+              Download{" "}
+              <a className="link" href={`/api/pathways/${id}?format=tsv`} download>
+                TSV
+              </a>{" "}
+              <a className="link" href={`/api/pathways/${id}?format=sbml`} download>
+                SBML
+              </a>{" "}
+              <a className="link" href={`/api/pathways/${id}`}>
+                JSON
+              </a>
+            </span>
+          </div>
+        </div>
+        <div className="grid grid-cols-4 gap-6">
+          <Stat value={reactions.length} label="reactions" />
+          <Stat value={molecules.size} label="metabolites" />
+          <Stat value={genes.size} label="genes" />
+          <Stat value={gapReactions.length + deadEnds.length} label="open gaps" />
+        </div>
+      </div>
+
+      <div className="mt-8">
+        <PathwayMap
+          pathwayId={id}
+          reactions={reactions}
+          deadEnds={deadEnds as never}
+          layout={layout?.positions ?? null}
+          layoutBy={layout?.updated_by_name ?? null}
+          canEditLayout={isCurator(user?.role)}
+        />
+      </div>
+
+      <div className="mt-12">
+        <Section
+          title="Open gaps"
+          count={gapReactions.length + deadEnds.length}
+          id="gaps"
+          action={
+            <Link className="link text-sm" href={`/gaps?pathway=${id}`}>
+              See them on the gap board
+            </Link>
+          }
+        >
+          {gapReactions.length + deadEnds.length === 0 ? (
+            <p className="text-sm text-muted">No known gaps in this pathway.</p>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {(
+                [
+                  ["orphan_reaction", orphans.map((r) => ({ key: r.id, label: reactionTitle(r.name, r.id, r.participants), href: `/reactions/${r.id}#contribute` }))],
+                  ["dead_end_metabolite", deadEnds.map((d) => ({ key: `${d.molecule_id}-${d.compartment_id}`, label: d.name as string, href: `/molecules/${d.molecule_id}#contribute` }))],
+                  ["unmapped_reaction", unmapped.map((r) => ({ key: r.id, label: reactionTitle(r.name, r.id, r.participants), href: `/reactions/${r.id}#contribute` }))],
+                  ["unsupported_reaction", unsupported.map((r) => ({ key: r.id, label: reactionTitle(r.name, r.id, r.participants), href: `/reactions/${r.id}#contribute` }))],
+                ] as const
+              ).map(([t, list]) => (
+                <div key={t} className={`rounded-xl border p-4 ${list.length ? "border-gap/30 bg-gap-soft/30" : "border-line"}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <GapBadge type={t} size="md" />
+                    <span className="text-lg font-semibold tabular-nums">{list.length}</span>
+                  </div>
+                  <p className="mt-2 text-xs text-muted">{GAP_TYPES[t].description}</p>
+                  {list.length > 0 && (
+                    <ul className="mt-3 space-y-1 text-sm">
+                      {list.slice(0, 5).map((it) => (
+                        <li key={it.key} className="truncate">
+                          <Link className="link" href={it.href}>
+                            {it.label}
+                          </Link>
+                        </li>
+                      ))}
+                      {list.length > 5 && (
+                        <li>
+                          <Link className="text-faint hover:underline" href={`/gaps?pathway=${id}&type=${t}`}>
+                            and {list.length - 5} more
+                          </Link>
+                        </li>
+                      )}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Section>
+      </div>
+
+      <div className="mt-12">
+        <Section title="Reactions" count={reactions.length} id="reactions">
+          <ReactionTable reactions={reactions} />
+        </Section>
+      </div>
+    </Container>
+  );
+}

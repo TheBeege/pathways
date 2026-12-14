@@ -1,0 +1,2 @@
+ENSG00000159399	R-HSA-70171	https://reactome.org/PathwayBrowser/#/R-HSA-70171	Glycolysis	TAS	Homo sapiens
+ENSMUSG000001	R-MMU-1	https://x	Mouse thing	IEA	Mus musculus

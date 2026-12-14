@@ -1,0 +1,301 @@
+"""Import Human-GEM (https://github.com/SysBioChalmers/Human-GEM, CC BY 4.0).
+
+The model YAML holds reactions, metabolites, genes and subsystems. The TSV files beside it hold
+cross-references to other databases. A run replaces every row that came from Human-GEM in one
+transaction, so readers never see a half-loaded database.
+"""
+
+import csv
+import logging
+import re
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import psycopg
+import yaml
+
+log = logging.getLogger(__name__)
+
+SOURCE_ID = "human-gem"
+RAW_BASE = "https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/{ref}/model/"
+FILES = ("Human-GEM.yml", "reactions.tsv", "metabolites.tsv", "genes.tsv")
+
+PATHWAY_KIND = {
+    "Transport reactions": "transport",
+    "Exchange/demand reactions": "exchange",
+    "Artificial reactions": "other",
+    "Isolated": "other",
+    "Miscellaneous": "other",
+    "Pool reactions": "other",
+}
+
+GENE_ID = re.compile(r"ENSG\d+")
+PMID = re.compile(r"(?:PMID|PubMed)\s*:\s*(\d+)", re.IGNORECASE)
+
+
+@dataclass
+class Model:
+    version: str
+    compartments: dict[str, str]
+    molecules: list[dict] = field(default_factory=list)
+    genes: list[dict] = field(default_factory=list)
+    reactions: list[dict] = field(default_factory=list)
+    participants: list[tuple] = field(default_factory=list)  # (reaction, molecule, compartment, stoichiometry)
+    pathways: dict[str, dict] = field(default_factory=dict)
+    pathway_reactions: list[tuple] = field(default_factory=list)
+    gene_claims: list[tuple] = field(default_factory=list)  # (reaction, gene)
+    references: dict[str, list[str]] = field(default_factory=dict)  # reaction -> PMIDs
+
+
+def download(dest: Path, ref: str = "main") -> Path:
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in FILES:
+        target = dest / name
+        if target.exists():
+            continue
+        url = RAW_BASE.format(ref=ref) + name
+        log.info("Downloading %s", url)
+        urllib.request.urlretrieve(url, target)
+    return dest
+
+
+def slugify(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def _omap(value) -> dict:
+    """PyYAML loads !!omap as a list of (key, value) pairs."""
+    return dict(value) if isinstance(value, list) else value
+
+
+def _read_tsv(path: Path, key: str) -> dict[str, dict]:
+    with path.open(newline="", encoding="utf-8") as fh:
+        return {row[key]: row for row in csv.DictReader(fh, delimiter="\t")}
+
+
+def _blank(value: str | None) -> str | None:
+    value = (value or "").strip()
+    return value or None
+
+
+def parse(model_dir: Path) -> Model:
+    log.info("Parsing Human-GEM from %s", model_dir)
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    with (model_dir / "Human-GEM.yml").open(encoding="utf-8") as fh:
+        doc = _omap(yaml.load(fh, Loader=loader))
+
+    meta = _omap(doc["metaData"])
+    model = Model(version=str(meta.get("version", "unknown")), compartments=_omap(doc["compartments"]))
+
+    rxn_xref = _read_tsv(model_dir / "reactions.tsv", "rxns")
+    met_xref = _read_tsv(model_dir / "metabolites.tsv", "mets")
+    gene_xref = _read_tsv(model_dir / "genes.tsv", "genes")
+
+    # Metabolites are per compartment in the model; we store the compound once.
+    met_compartment: dict[str, tuple[str, str]] = {}
+    seen_molecules: set[str] = set()
+    for raw in doc["metabolites"]:
+        met = _omap(raw)
+        x = met_xref.get(met["id"], {})
+        molecule_id = _blank(x.get("metsNoComp")) or met["id"][:-1]
+        met_compartment[met["id"]] = (molecule_id, met["compartment"])
+        if molecule_id in seen_molecules:
+            continue
+        seen_molecules.add(molecule_id)
+        model.molecules.append(
+            {
+                "id": molecule_id,
+                "name": met["name"],
+                "formula": _blank(met.get("formula")),
+                "charge": met.get("charge"),
+                "chebi_id": _blank(x.get("metChEBIID")),
+                "kegg_id": _blank(x.get("metKEGGID")),
+                "hmdb_id": _blank(x.get("metHMDBID")),
+                "metanetx_id": _blank(x.get("metMetaNetXID")),
+                "pubchem_id": _blank(x.get("metPubChemID")),
+                "inchi": _blank(x.get("metInChI")),
+                "smiles": _blank(x.get("metSmiles")),
+            }
+        )
+
+    for raw in doc["genes"]:
+        gene = _omap(raw)
+        x = gene_xref.get(gene["id"], {})
+        model.genes.append(
+            {
+                "id": gene["id"],
+                "symbol": _blank(gene.get("name")) or _blank(x.get("geneSymbols")),
+                "name": _blank(x.get("geneNames")),
+                "uniprot_id": _blank(x.get("geneUniProtID")),
+                "entrez_id": _blank(x.get("geneEntrezID")),
+            }
+        )
+    known_genes = {g["id"] for g in model.genes}
+
+    for raw in doc["reactions"]:
+        rxn = _omap(raw)
+        rid = rxn["id"]
+        x = rxn_xref.get(rid, {})
+        annotation = _omap(rxn.get("annotation") or {})
+        ec_codes = [str(ec) for ec in annotation.get("ec-code") or []]
+        rule = _blank(rxn.get("gene_reaction_rule"))
+        model.reactions.append(
+            {
+                "id": rid,
+                "name": rxn.get("name") or rid,
+                "reversible": float(rxn.get("lower_bound", 0)) < 0,
+                "spontaneous": x.get("spontaneous") == "1",
+                "ec_codes": ec_codes,
+                "gene_rule": rule,
+                "rhea_id": _blank(x.get("rxnRheaID")),
+                "reactome_id": _blank(x.get("rxnREACTOMEID")),
+                "kegg_id": _blank(x.get("rxnKEGGID")),
+                "bigg_id": _blank(x.get("rxnBiGGID")),
+                "metanetx_id": _blank(x.get("rxnMetaNetXID")),
+            }
+        )
+        for met_id, coeff in _omap(rxn["metabolites"]).items():
+            molecule_id, compartment = met_compartment[met_id]
+            model.participants.append((rid, molecule_id, compartment, coeff))
+
+        for subsystem in rxn.get("subsystem") or []:
+            slug = slugify(subsystem)
+            model.pathways.setdefault(
+                slug, {"id": slug, "name": subsystem, "kind": PATHWAY_KIND.get(subsystem, "metabolic")}
+            )
+            model.pathway_reactions.append((slug, rid))
+
+        for gene_id in dict.fromkeys(GENE_ID.findall(rule or "")):
+            if gene_id in known_genes:
+                model.gene_claims.append((rid, gene_id))
+
+        pmids = list(dict.fromkeys(PMID.findall(str(rxn.get("references") or ""))))
+        model.references[rid] = pmids
+
+    log.info(
+        "Parsed Human-GEM %s: %d reactions, %d molecules, %d genes, %d pathways",
+        model.version,
+        len(model.reactions),
+        len(model.molecules),
+        len(model.genes),
+        len(model.pathways),
+    )
+    return model
+
+
+def _copy(cur: psycopg.Cursor, table: str, columns: list[str], rows) -> None:
+    with cur.copy(f"COPY {table} ({', '.join(columns)}) FROM STDIN") as copy:
+        for row in rows:
+            copy.write_row(row)
+
+
+def _upsert(cur: psycopg.Cursor, table: str, columns: list[str], rows) -> None:
+    """Upsert rows by id and delete this source's rows that are no longer upstream.
+
+    Entities are upserted rather than deleted and re-inserted so that community submissions and
+    claims that point at them survive a re-import.
+    """
+    cur.execute(f"CREATE TEMP TABLE tmp_{table} (LIKE {table} INCLUDING DEFAULTS) ON COMMIT DROP")
+    _copy(cur, f"tmp_{table}", columns, rows)
+    updates = ", ".join(f"{c} = excluded.{c}" for c in columns if c != "id")
+    cols = ", ".join(columns)
+    cur.execute(f"INSERT INTO {table} ({cols}) SELECT {cols} FROM tmp_{table} ON CONFLICT (id) DO UPDATE SET {updates}")
+    cur.execute(
+        f"DELETE FROM {table} t WHERE t.source_id = %s AND NOT EXISTS (SELECT 1 FROM tmp_{table} n WHERE n.id = t.id)",
+        (SOURCE_ID,),
+    )
+
+
+MOLECULE_COLS = [
+    "id", "name", "formula", "charge", "chebi_id", "kegg_id", "hmdb_id",
+    "metanetx_id", "pubchem_id", "inchi", "smiles",
+]  # fmt: skip
+GENE_COLS = ["id", "symbol", "name", "uniprot_id", "entrez_id"]
+REACTION_COLS = [
+    "id", "name", "reversible", "spontaneous", "ec_codes", "gene_rule",
+    "rhea_id", "reactome_id", "kegg_id", "bigg_id", "metanetx_id",
+]  # fmt: skip
+
+
+def load(conn: psycopg.Connection, model: Model) -> None:
+    """Sync the database with the parsed model in one transaction."""
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO source (id, name, url, license, version, imported_at) VALUES (%s, %s, %s, %s, %s, now()) "
+            "ON CONFLICT (id) DO UPDATE SET version = excluded.version, imported_at = excluded.imported_at",
+            (SOURCE_ID, "Human-GEM", "https://github.com/SysBioChalmers/Human-GEM", "CC BY 4.0", model.version),
+        )
+        for cid, name in model.compartments.items():
+            cur.execute(
+                "INSERT INTO compartment (id, name) VALUES (%s, %s) "
+                "ON CONFLICT (id) DO UPDATE SET name = excluded.name",
+                (cid, name),
+            )
+
+        # Relationships owned by this source are rebuilt from scratch.
+        cur.execute(
+            "DELETE FROM reaction_participant rp USING reaction r WHERE r.id = rp.reaction_id AND r.source_id = %s",
+            (SOURCE_ID,),
+        )
+        cur.execute(
+            "DELETE FROM pathway_reaction pr USING pathway p WHERE p.id = pr.pathway_id AND p.source_id = %s",
+            (SOURCE_ID,),
+        )
+        cur.execute("DELETE FROM claim WHERE source_id = %s", (SOURCE_ID,))
+
+        _upsert(
+            cur,
+            "molecule",
+            MOLECULE_COLS + ["source_id"],
+            ([m[c] for c in MOLECULE_COLS] + [SOURCE_ID] for m in model.molecules),
+        )
+        _upsert(cur, "gene", GENE_COLS + ["source_id"], ([g[c] for c in GENE_COLS] + [SOURCE_ID] for g in model.genes))
+        _upsert(
+            cur,
+            "reaction",
+            REACTION_COLS + ["source_id"],
+            ([r[c] for c in REACTION_COLS] + [SOURCE_ID] for r in model.reactions),
+        )
+        _upsert(
+            cur,
+            "pathway",
+            ["id", "name", "kind", "source_id"],
+            ((p["id"], p["name"], p["kind"], SOURCE_ID) for p in model.pathways.values()),
+        )
+
+        _copy(
+            cur,
+            "reaction_participant",
+            ["reaction_id", "molecule_id", "compartment_id", "stoichiometry"],
+            model.participants,
+        )
+        _copy(cur, "pathway_reaction", ["pathway_id", "reaction_id"], model.pathway_reactions)
+        _copy(
+            cur,
+            "claim",
+            ["predicate", "reaction_id", "gene_id", "source_id"],
+            (("catalyzed_by", rid, gid, SOURCE_ID) for rid, gid in model.gene_claims),
+        )
+
+        # One 'occurs' claim per reaction, carrying the model's literature references as evidence.
+        cur.execute(
+            "INSERT INTO claim (predicate, reaction_id, source_id) "
+            "SELECT 'occurs', id, %s FROM reaction WHERE source_id = %s",
+            (SOURCE_ID, SOURCE_ID),
+        )
+        cur.execute("CREATE TEMP TABLE tmp_ref (reaction_id text, pmid text) ON COMMIT DROP")
+        _copy(
+            cur,
+            "tmp_ref",
+            ["reaction_id", "pmid"],
+            ((rid, pmid) for rid, pmids in model.references.items() for pmid in pmids),
+        )
+        cur.execute(
+            "INSERT INTO evidence (claim_id, kind, ref) "
+            "SELECT DISTINCT c.id, 'pmid', t.pmid FROM tmp_ref t "
+            "JOIN claim c ON c.reaction_id = t.reaction_id AND c.predicate = 'occurs' AND c.source_id = %s",
+            (SOURCE_ID,),
+        )
+        cur.execute("REFRESH MATERIALIZED VIEW gap")
+    log.info("Loaded Human-GEM %s", model.version)

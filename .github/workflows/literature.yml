@@ -1,0 +1,40 @@
+name: Literature crawler
+
+# Searches Europe PMC for papers that could close gaps and files the best matches in the review
+# queue as machine-suggested contributions. Needs the DATABASE_URL and ANTHROPIC_API_KEY secrets;
+# without them the job does nothing.
+on:
+  schedule:
+    - cron: "0 4 * * 2,5" # Tuesday and Friday, 04:00 UTC
+  workflow_dispatch:
+    inputs:
+      gaps:
+        description: How many gaps to search
+        default: "25"
+      dry_run:
+        description: Only log what would be suggested
+        type: boolean
+        default: false
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: importers
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GAPS: ${{ inputs.gaps || '25' }}
+      DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Crawl
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::notice::Set the DATABASE_URL and ANTHROPIC_API_KEY repository secrets to run the crawler."
+            exit 0
+          fi
+          uv sync --extra llm
+          uv run pathways-import literature --gaps "$GAPS" $DRY_RUN

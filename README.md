@@ -1,7 +1,87 @@
 # Pathways
 
-Eventually will show biological pathways in a manner that doesn't suck. Will provide a programmatic interface, human interface, filtering, aggregating, gap analysis, la dee da.
+A free, open map of human metabolism that shows what's known, what's missing, and lets researchers fill the gaps.
 
-## Structure
+- **Browse** every reaction, metabolite and enzyme gene in [Human-GEM](https://github.com/SysBioChalmers/Human-GEM), with interactive pathway maps and the citations behind each fact.
+- **See the gaps.** These are computed from the data: reactions with no known enzyme, dead-end metabolites, unmapped chemistry, and reactions with no supporting literature.
+- **Fill them.** Contributors sign in (ORCID), submit evidence, and peers review it. Accepted work updates the map and earns reputation.
 
-There's a frontend folder. There's a backend folder. Each has its own readme. The frontend one is just a template for now because I have no idea. Centering a div? Man, I didn't take differential equations. Delivering oodles of data that are logged, secured, and self-documenting in less than 100ms? I wanted to get my hands dirty, not just lift a finger. Read the readmes. Ignore my terrible jokes. Help me on this project if you actually read it.
+Also included:
+
+- **Moderation.** Weighted votes (trusted contributors and curators count more), flags, curator accept/reject/revert, and a public moderation log.
+- **Follow and notifications.** Follow any pathway, reaction, gene or metabolite and get notified about new submissions and decisions.
+- **Data overlay.** Paste gene or metabolite lists (with optional values) to colour the maps and run a pathway enrichment test. Data stays in the browser.
+- **Overview map** of all pathways, and curated layouts that curators can save per pathway.
+- **Good first gaps** with hints, and a [contributor guide](web/src/app/guide/page.tsx).
+- **Downloads** as TSV and SBML (L3V1 + fbc), a JSON API with an OpenAPI spec, and [CITATION.cff](CITATION.cff).
+- **Literature crawler.** Searches Europe PMC for each gap and asks Claude to suggest a fix. Suggestions go into the normal review queue, tagged as machine-suggested with the supporting quote.
+- **Enrichment** from UniProt (protein function, enzyme suggestions via Rhea), Human Protein Atlas (tissue expression) and Reactome (cross-links), plus 2D structure drawings.
+
+The design and roadmap are in [docs/spec.md](docs/spec.md).
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `web/` | Next.js site and JSON API. Deployed on Vercel. |
+| `importers/` | Python importers that load open data into Postgres. |
+| `db/migrations/` | Postgres schema, shared by both. |
+| `docs/` | Spec and notes. |
+
+## Run it locally
+
+You need Node 22+, pnpm, [uv](https://docs.astral.sh/uv/) and Postgres 15+.
+
+```shell
+createdb pathways
+export DATABASE_URL=postgresql://localhost/pathways
+
+# Load the data (about 10 seconds after download)
+cd importers && uv sync && uv run pathways-import human-gem && cd ..
+
+# Run the site
+cd web && pnpm install && pnpm dev
+```
+
+Then open http://localhost:3000.
+
+**No Postgres?** Run `pnpm dev` in `web/` without `DATABASE_URL`. The site falls back to an embedded database (PGlite) loaded from `web/data/snapshot.tar.gz`. In that mode, contributions last only until the server restarts. Rebuild the snapshot after an import with `pnpm snapshot`.
+
+## Configuration (web)
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection string. Unset = demo mode with the bundled snapshot. |
+| `AUTH_SECRET` | Signs session cookies. Required in production. |
+| `ORCID_CLIENT_ID`, `ORCID_CLIENT_SECRET` | Enable "Sign in with ORCID". Register at https://orcid.org/developer-tools with redirect URI `https://<your-domain>/auth/orcid/callback`. |
+| `ORCID_ENV` | `sandbox` to use sandbox.orcid.org while testing. |
+| `ALLOW_DEMO_SIGNIN` | `true` keeps the name-only demo sign-in available after ORCID is enabled. |
+| `ADMIN_IDS` | Comma-separated user ids (ORCID iDs) that become admins at sign-in. Admins can make other users curators. |
+| `SITE_URL` | Public base URL for the sitemap and share links. Defaults to the Vercel production URL. |
+
+## Importers
+
+```shell
+cd importers && uv sync --extra llm
+uv run pathways-import human-gem     # base data
+uv run pathways-import enrich        # UniProt, Human Protein Atlas, Reactome
+uv run pathways-import literature --gaps 20 --dry-run   # needs ANTHROPIC_API_KEY
+```
+
+GitHub Actions runs these for you once secrets are set:
+
+| Workflow | Schedule | Secrets |
+| --- | --- | --- |
+| `sync-data.yml` | Weekly | `DATABASE_URL` |
+| `literature.yml` | Tue and Fri | `DATABASE_URL`, `ANTHROPIC_API_KEY` (costs API credits; skipped if unset) |
+
+## Tests
+
+```shell
+cd importers && TEST_DATABASE_URL=postgresql://localhost/pathways_test uv run pytest
+cd web && pnpm build && pnpm test:e2e   # Playwright, runs in demo mode
+```
+
+## License
+
+Code: MIT. Data: Human-GEM is CC BY 4.0 (Robinson et al., *Sci. Signal.* 2020). UniProt is CC BY 4.0, Human Protein Atlas is CC BY-SA 3.0, Reactome is CC0. Community contributions are CC BY 4.0.

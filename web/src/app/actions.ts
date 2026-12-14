@@ -1,0 +1,171 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import crypto from "node:crypto";
+import { demoCuratorsAllowed, getUser, orcidEnabled, signIn, signOut } from "@/lib/auth";
+import {
+  castVote,
+  createSubmission,
+  curatorDecide,
+  CurationError,
+  flagSubmission,
+  resolveFlag,
+  revertSubmission,
+  setRole,
+} from "@/lib/curation";
+import { ROLES, isGapType, type Role } from "@/lib/domain";
+import { markAllRead, setWatch, WATCH_KINDS, type WatchKind } from "@/lib/notify";
+
+export async function signOutAction() {
+  await signOut();
+  redirect("/");
+}
+
+function safeNext(next: FormDataEntryValue | null): string {
+  const s = typeof next === "string" ? next : "/";
+  return s.startsWith("/") && !s.startsWith("//") ? s : "/";
+}
+
+export async function demoSignInAction(_: unknown, form: FormData): Promise<{ error?: string }> {
+  if (orcidEnabled && process.env.ALLOW_DEMO_SIGNIN !== "true") {
+    return { error: "Demo sign-in is turned off. Please sign in with ORCID." };
+  }
+  const name = String(form.get("name") ?? "").trim().slice(0, 60);
+  if (name.length < 2) return { error: "Enter a name of at least 2 characters." };
+  const curator = form.get("curator") === "on" && demoCuratorsAllowed;
+  await signIn({ id: `demo:${crypto.randomUUID().slice(0, 8)}`, name }, curator ? { role: "curator" } : {});
+  redirect(safeNext(form.get("next")));
+}
+
+export interface ContributionState {
+  ok?: boolean;
+  at?: number;
+  error?: string;
+}
+
+export async function submitContributionAction(_: ContributionState, form: FormData): Promise<ContributionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in first." };
+  const gapType = String(form.get("gapType") ?? "");
+  if (!isGapType(gapType)) return { error: "Unknown gap type." };
+  try {
+    await createSubmission(user, {
+      gapType,
+      reactionId: (form.get("reactionId") as string) || null,
+      moleculeId: (form.get("moleculeId") as string) || null,
+      compartmentId: (form.get("compartmentId") as string) || null,
+      geneId: (form.get("geneId") as string) || null,
+      citation: (form.get("citation") as string) || null,
+      note: (form.get("note") as string) || null,
+    });
+  } catch (err) {
+    if (err instanceof CurationError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, at: Date.now() };
+}
+
+export async function voteAction(
+  _: { error?: string; status?: string },
+  form: FormData,
+): Promise<{ error?: string; status?: string }> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in to review." };
+  const id = Number(form.get("submissionId"));
+  const value = Number(form.get("value")) === -1 ? -1 : 1;
+  try {
+    const status = await castVote(user, id, value);
+    revalidatePath("/", "layout");
+    return { status };
+  } catch (err) {
+    if (err instanceof CurationError) return { error: err.message };
+    throw err;
+  }
+}
+
+export interface ActionState {
+  ok?: boolean;
+  at?: number;
+  error?: string;
+}
+
+async function run(fn: () => Promise<unknown>): Promise<ActionState> {
+  try {
+    await fn();
+  } catch (err) {
+    if (err instanceof CurationError) return { error: err.message };
+    throw err;
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, at: Date.now() };
+}
+
+/** Curator tools: accept, reject or revert a submission directly. */
+export async function moderateAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const id = Number(form.get("submissionId"));
+  const op = String(form.get("op"));
+  const note = (form.get("note") as string) || null;
+  return run(() =>
+    op === "revert"
+      ? revertSubmission(user, id, note)
+      : curatorDecide(user, id, op === "accept" ? "accepted" : "rejected", note),
+  );
+}
+
+export async function flagAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in to flag." };
+  return run(() => flagSubmission(user, Number(form.get("submissionId")), String(form.get("reason") ?? "")));
+}
+
+export async function resolveFlagAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const outcome = form.get("outcome") === "upheld" ? "upheld" : "dismissed";
+  return run(() => resolveFlag(user, Number(form.get("flagId")), outcome, (form.get("note") as string) || null));
+}
+
+export async function setRoleAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const role = String(form.get("role")) as Role;
+  if (!ROLES.includes(role)) return { error: "Unknown role." };
+  return run(() => setRole(user, String(form.get("userId")), role));
+}
+
+export async function watchAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in to follow updates." };
+  const kind = String(form.get("kind")) as WatchKind;
+  if (!WATCH_KINDS.includes(kind)) return { error: "Unknown item." };
+  return run(() => setWatch(user.id, kind, String(form.get("id")), form.get("on") === "1"));
+}
+
+export async function markReadAction() {
+  const user = await getUser();
+  if (!user) return;
+  await markAllRead(user.id);
+  revalidatePath("/", "layout");
+}
+
+export async function overlayAction(text: string) {
+  const { parseOverlay, resolveOverlay } = await import("@/lib/overlay");
+  return resolveOverlay(parseOverlay(String(text ?? "").slice(0, 400_000)));
+}
+
+export async function saveLayoutAction(pathwayId: string, positions: Record<string, [number, number]> | null): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const { saveLayout, resetLayout } = await import("@/lib/layouts");
+  return run(() => (positions ? saveLayout(user, pathwayId, positions) : resetLayout(user, pathwayId)));
+}
+
+/** Pathway enrichment for an overlay already stored in the browser. */
+export async function overlayEnrichmentAction(geneIds: string[], moleculeIds: string[]) {
+  const { enrich } = await import("@/lib/overlay");
+  return enrich(geneIds.slice(0, 20000).map(String), moleculeIds.slice(0, 20000).map(String));
+}

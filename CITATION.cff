@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use Pathways, please cite it and the Human-GEM model it builds on."
+title: "Pathways: an open, community-curated map of human metabolism"
+type: software
+license: MIT
+repository-code: "https://github.com/TheBeege/pathways"
+authors:
+  - name: "Pathways contributors"
+references:
+  - type: article
+    title: "An atlas of human metabolism"
+    authors:
+      - family-names: Robinson
+        given-names: Jonathan L.
+      - name: "et al."
+    journal: "Science Signaling"
+    volume: 13
+    issue: 624
+    year: 2020
+    doi: "10.1126/scisignal.aaz1482"

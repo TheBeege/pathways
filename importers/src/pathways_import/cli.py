@@ -1,0 +1,65 @@
+import argparse
+import logging
+from pathlib import Path
+
+from pathways_import import db, enrich, human_gem, literature
+
+DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".cache"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="pathways-import", description="Load open metabolism data into Pathways.")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("migrate", help="Apply database migrations")
+
+    hg = sub.add_parser("human-gem", help="Import Human-GEM (runs migrations first)")
+    hg.add_argument("--ref", default="main", help="Git ref of Human-GEM to download (default: main)")
+    hg.add_argument("--model-dir", type=Path, help="Use already-downloaded model files instead of downloading")
+    hg.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
+
+    en = sub.add_parser("enrich", help="Add UniProt, Human Protein Atlas and Reactome data (after human-gem)")
+    en.add_argument("--only", help="Comma-separated subset: uniprot,hpa,reactome")
+    en.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
+    en.add_argument("--refresh", action="store_true", help="Download again even if cached")
+
+    lit = sub.add_parser(
+        "literature", help="Search Europe PMC for evidence that closes gaps (needs an Anthropic API key)"
+    )
+    lit.add_argument("--gaps", type=int, default=25, help="How many gaps to search this run")
+    lit.add_argument("--papers-per-gap", type=int, default=6)
+    lit.add_argument("--max-suggestions", type=int, default=20, help="Stop after filing this many suggestions")
+    lit.add_argument("--min-confidence", type=float, default=0.75)
+    lit.add_argument("--types", default=",".join(literature.SEARCHABLE), help="Comma-separated gap types")
+    lit.add_argument("--model", help=f"Claude model (default: $PATHWAYS_LLM_MODEL or {literature.DEFAULT_MODEL})")
+    lit.add_argument("--dry-run", action="store_true", help="Log what would be suggested without writing anything")
+
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+    with db.connect() as conn:
+        applied = db.migrate(conn)
+        for name in applied:
+            logging.info("Applied migration %s", name)
+        if args.command == "human-gem":
+            model_dir = args.model_dir or human_gem.download(args.cache / f"human-gem-{args.ref}", args.ref)
+            human_gem.load(conn, human_gem.parse(model_dir))
+        elif args.command == "enrich":
+            only = {x.strip() for x in args.only.split(",")} if args.only else None
+            enrich.run_all(conn, args.cache / "enrich", only, args.refresh)
+        elif args.command == "literature":
+            types = tuple(t.strip() for t in args.types.split(",") if t.strip() in literature.SEARCHABLE)
+            literature.run(
+                conn,
+                literature.default_extractor(args.model),
+                gaps=args.gaps,
+                papers_per_gap=args.papers_per_gap,
+                max_suggestions=args.max_suggestions,
+                min_confidence=args.min_confidence,
+                types=types or literature.SEARCHABLE,
+                dry_run=args.dry_run,
+            )
+
+
+if __name__ == "__main__":
+    main()
