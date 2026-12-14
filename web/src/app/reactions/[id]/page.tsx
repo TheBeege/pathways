@@ -8,6 +8,7 @@ import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getReaction } from "@/lib/data";
 import { GAP_TYPES, citationUrl, isCurrency, reactionTitle } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
+import { GapQuality } from "@/components/gap-quality";
 import { SubmissionList } from "@/components/submission-list";
 import { Breadcrumbs, Card, CheckBadge, Container, Equation, ExternalId, GapBadge, Section } from "@/components/ui";
 
@@ -68,6 +69,18 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-10">
+          <GapQuality
+            reaction={{
+              id: r.id,
+              name: r.name,
+              title,
+              reversible: r.reversible,
+              participants: r.participants,
+              gaps: r.gaps,
+              gene_rule: r.gene_rule ?? null,
+              geneClaims: r.geneClaims,
+            }}
+          />
           {r.gaps.length > 0 && (
             <Section title="Help fill this gap" id="contribute">
               <div className="mb-4 space-y-2">

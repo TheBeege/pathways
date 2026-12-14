@@ -196,3 +196,31 @@ export async function resolveReportAction(_: ActionState, form: FormData): Promi
   const outcome = form.get("outcome") === "resolved" ? "resolved" : "dismissed";
   return run(() => resolveReport(user, Number(form.get("reportId")), outcome, (form.get("note") as string) || null));
 }
+
+/** Curator: "not a gap, because ...". */
+export async function dismissGapAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const { dismissGap, isDismissReason } = await import("@/lib/quality");
+  const gapType = String(form.get("gapType") ?? "");
+  const reason = String(form.get("reason") ?? "");
+  if (!isGapType(gapType)) return { error: "Unknown gap type." };
+  if (!isDismissReason(reason)) return { error: "Pick a reason." };
+  return run(() =>
+    dismissGap(user, {
+      gapType,
+      reactionId: (form.get("reactionId") as string) || null,
+      moleculeId: (form.get("moleculeId") as string) || null,
+      compartmentId: (form.get("compartmentId") as string) || null,
+      reason,
+      note: String(form.get("note") ?? ""),
+    }),
+  );
+}
+
+export async function restoreGapAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const { restoreGap } = await import("@/lib/quality");
+  return run(() => restoreGap(user, Number(form.get("dismissalId"))));
+}

@@ -37,6 +37,22 @@ export default async function AboutPage() {
           databases are provided for convenience.
         </p>
         <p>
+          Each gap is checked against other sources, so contributors don&apos;t chase gaps that are already solved: Human-GEM&apos;s
+          own quality checks (including{" "}
+          <a className="link" href="https://github.com/Devlin-Moyer/macaw">
+            MACAW
+          </a>
+          , Moyer et al. 2025, <em>Genome Biology</em>), Human-GEM&apos;s development version, UniProt (CC BY 4.0) and{" "}
+          <a className="link" href="https://www.genenames.org">
+            HGNC
+          </a>{" "}
+          (CC0) for candidate enzymes and for enzymes humans have lost. See{" "}
+          <Link className="link" href="/gaps/checks">
+            model checks
+          </Link>
+          .
+        </p>
+        <p>
           Community contributions are published under CC BY 4.0 and credited to their authors.
         </p>
 

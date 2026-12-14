@@ -1,3 +1,4 @@
+import { goodGapSql, hasQualityTables } from "./quality";
 import { query, queryOne, type Row } from "./db";
 import { networkClusters } from "./grouping";
 import { categoryOf, isCurrency, type GapType, type Participant } from "./domain";
@@ -355,14 +356,9 @@ export interface GapItem {
   hint_ec: string[] | null;
 }
 
-/** Gaps a newcomer can close with a quick lookup: the enzyme or EC number is already known. */
-const GOOD_GAP_SQL = `(
-  (g.gap_type = 'unsupported_reaction' AND EXISTS (
-     SELECT 1 FROM claim c WHERE c.reaction_id = g.reaction_id AND c.predicate = 'catalyzed_by' AND c.status = 'accepted'))
-  OR (g.gap_type IN ('orphan_reaction', 'unmapped_reaction') AND cardinality(r.ec_codes) > 0))`;
-
 export async function countGoodGaps(): Promise<number> {
-  const row = await queryOne(`SELECT count(*)::int AS n FROM gap g LEFT JOIN reaction r ON r.id = g.reaction_id WHERE ${GOOD_GAP_SQL}`);
+  const good = goodGapSql(await hasQualityTables());
+  const row = await queryOne(`SELECT count(*)::int AS n FROM gap g LEFT JOIN reaction r ON r.id = g.reaction_id WHERE ${good}`);
   return (row?.n as number) ?? 0;
 }
 
@@ -379,6 +375,8 @@ export async function listGaps(opts: { type?: GapType; pathway?: string; good?: 
     params.push(opts.pathway);
     where.push(`p.id = $${params.length}`);
   }
+  const quality = await hasQualityTables();
+  const GOOD_GAP_SQL = goodGapSql(quality);
   if (opts.good) where.push(GOOD_GAP_SQL);
   const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
   const base = `
@@ -406,7 +404,8 @@ export async function listGaps(opts: { type?: GapType; pathway?: string; good?: 
               WHERE c.reaction_id = g.reaction_id AND c.predicate = 'catalyzed_by' AND c.status = 'accepted') END AS hint_genes,
             CASE WHEN cardinality(r.ec_codes) > 0 THEN r.ec_codes END AS hint_ec
      ${base}
-     ORDER BY CASE g.gap_type WHEN 'orphan_reaction' THEN 0 WHEN 'dead_end_metabolite' THEN 1
+     ORDER BY ${quality ? "EXISTS (SELECT 1 FROM upstream_change u WHERE u.reaction_id = g.reaction_id) OR EXISTS (SELECT 1 FROM human_absence a WHERE a.reaction_id = g.reaction_id)," : ""}
+              CASE g.gap_type WHEN 'orphan_reaction' THEN 0 WHEN 'dead_end_metabolite' THEN 1
                               WHEN 'unmapped_reaction' THEN 2 ELSE 3 END,
               p.name NULLS LAST, COALESCE(r.name, m.name)
      LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
