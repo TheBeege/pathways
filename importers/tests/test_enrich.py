@@ -98,6 +98,24 @@ def test_load_all(conn):  # noqa: F811
     assert row[0] == row[1] > 0
 
 
+def test_parse_europepmc_species_and_reviews():
+    payload = {
+        "resultList": {
+            "result": [
+                {
+                    "pmid": "1",
+                    "pubTypeList": {"pubType": ["Journal Article"]},
+                    "meshHeadingList": {"meshHeading": [{"descriptorName": "Humans"}, {"descriptorName": "Rats"}]},
+                },
+                {"pmid": "2", "pubTypeList": {"pubType": ["Review", "Journal Article"]}},
+            ]
+        }
+    }
+    study, review = enrich.parse_europepmc(payload)
+    assert study.species == ["human", "rat"] and not study.is_review
+    assert review.species == [] and review.is_review
+
+
 def test_run_all_continues_after_a_failed_source(conn, monkeypatch, tmp_path):  # noqa: F811
     files = {
         "hpa-rna-tissue.tsv.zip": FIX / "rna_tissue_consensus.tsv",
