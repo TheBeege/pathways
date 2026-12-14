@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactionRow } from "@/lib/data";
 import { COMPARTMENT_COLORS, COMPARTMENT_NAMES, GAP_TYPES, isCurrency, reactionTitle } from "@/lib/domain";
 import { CheckBadge, Equation, GapBadge } from "./ui";
+import { HIT_COLOR, divergingColor, overlayScale, saveOverlay, useOverlay } from "@/lib/overlay-store";
 
 cytoscape.use(dagre);
 
@@ -26,6 +27,9 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
   const [highlightGaps, setHighlightGaps] = useState(false);
   const [force, setForce] = useState(false);
   const [selected, setSelected] = useState<Selection>(null);
+  const overlay = useOverlay();
+  const [showOverlay, setShowOverlay] = useState(true);
+  const [ready, setReady] = useState(0);
 
   const tooBig = reactions.length > MAX_REACTIONS && !force;
   const deadEndKeys = useMemo(() => new Set(deadEnds.map((d) => `${d.molecule_id}@${d.compartment_id}`)), [deadEnds]);
@@ -152,6 +156,14 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
         { selector: "edge[reversible=1]", style: { "source-arrow-shape": "triangle", "source-arrow-color": "#94a3b8" } },
         { selector: ":selected", style: { "overlay-color": "#0f766e", "overlay-opacity": 0.15, "overlay-padding": 6 } },
         { selector: ".faded", style: { opacity: 0.2 } },
+        {
+          selector: "node[kind='molecule'][ov]",
+          style: { "background-color": "data(ov)", "border-width": 2 },
+        },
+        {
+          selector: "node[kind='reaction'][ov]",
+          style: { "background-color": "data(ov)", "border-width": 1.5, "border-color": "#334155", "border-style": "solid", width: 16, height: 16 },
+        },
       ],
       layout: {
         name: "dagre",
@@ -186,6 +198,7 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
       if (e.target === instance) setSelected(null);
     });
     cy.current = instance;
+    setReady((n) => n + 1);
     return () => {
       instance.destroy();
       cy.current = null;
@@ -206,6 +219,43 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
       }
     });
   }, [highlightGaps, elements]);
+
+  // Color nodes with the user's overlay: values on a blue–red scale, or a single hit color.
+  useEffect(() => {
+    const c = cy.current;
+    if (!c) return;
+    const scale = overlay ? overlayScale(overlay) : 1;
+    const colorOf = (v: number | null | undefined) =>
+      v === undefined ? null : v === null || !overlay?.hasValues ? HIT_COLOR : divergingColor(v / scale);
+    c.batch(() => {
+      c.nodes().forEach((n) => {
+        n.removeData("ov");
+        if (!overlay || !showOverlay) return;
+        const id: string = n.id().slice(2);
+        if (n.data("kind") === "reaction") {
+          const r = byId.get(id);
+          const vals = (r?.genes ?? []).filter((g) => g.id in overlay.genes).map((g) => overlay.genes[g.id]);
+          if (!vals.length) return;
+          const nums = vals.filter((v): v is number => v !== null);
+          const v = nums.length ? nums.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)) : null;
+          n.data("ov", colorOf(v));
+        } else {
+          const mol = id.split("@")[0];
+          if (mol in overlay.molecules) n.data("ov", colorOf(overlay.molecules[mol]));
+        }
+      });
+    });
+  }, [overlay, showOverlay, ready, byId]);
+
+  const overlayHits = useMemo(() => {
+    if (!overlay) return 0;
+    const ids = new Set<string>();
+    for (const r of reactions) {
+      for (const g of r.genes) if (g.id in overlay.genes) ids.add(`g:${g.id}`);
+      for (const p of r.participants) if (p.molecule_id in overlay.molecules) ids.add(`m:${p.molecule_id}`);
+    }
+    return ids.size;
+  }, [overlay, reactions]);
 
   const sel = selected?.kind === "reaction" ? byId.get(selected.id) : null;
   const compartments = useMemo(
@@ -238,6 +288,17 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
           <input type="checkbox" checked={showCofactors} onChange={(e) => setShowCofactors(e.target.checked)} className="h-4 w-4 accent-[#0f766e]" />
           Show cofactors (ATP, NADH, water…)
         </label>
+        {overlay && (
+          <span className="flex items-center gap-2 rounded-full bg-violet-50 px-2.5 py-0.5 text-violet-900 ring-1 ring-violet-200">
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={showOverlay} onChange={(e) => setShowOverlay(e.target.checked)} className="h-3.5 w-3.5 accent-[#7c3aed]" />
+              {overlay.name}: {overlayHits} {overlayHits === 1 ? "hit" : "hits"} here
+            </label>
+            <button onClick={() => saveOverlay(null)} className="text-xs text-violet-700 hover:underline" aria-label="Clear overlay">
+              Clear
+            </button>
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-1">
           <button onClick={() => cy.current?.fit(undefined, 30)} className="rounded-md px-2 py-1 hover:bg-white" aria-label="Fit map to view">
             Fit
@@ -263,6 +324,18 @@ export function PathwayMap({ reactions, deadEnds }: Props) {
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-gap" /> no enzyme / dead end
             </span>
+            {overlay && showOverlay && (
+              overlay.hasValues ? (
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-10 rounded-sm" style={{ background: `linear-gradient(90deg, ${divergingColor(-1)}, ${divergingColor(0)}, ${divergingColor(1)})` }} />
+                  your data (−{overlayScale(overlay).toFixed(1)} to +{overlayScale(overlay).toFixed(1)})
+                </span>
+              ) : (
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: HIT_COLOR }} /> in your list
+                </span>
+              )
+            )}
             {compartments.map((c) => (
               <span key={c} className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-sm border-2" style={{ borderColor: COMPARTMENT_COLORS[c] }} />

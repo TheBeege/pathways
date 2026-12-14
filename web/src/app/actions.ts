@@ -151,3 +151,8 @@ export async function markReadAction() {
   await markAllRead(user.id);
   revalidatePath("/", "layout");
 }
+
+export async function overlayAction(text: string) {
+  const { parseOverlay, resolveOverlay } = await import("@/lib/overlay");
+  return resolveOverlay(parseOverlay(String(text ?? "").slice(0, 400_000)));
+}
