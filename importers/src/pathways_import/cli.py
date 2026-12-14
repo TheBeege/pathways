@@ -60,7 +60,9 @@ def main() -> None:
             enrich.run_all(conn, args.cache / "enrich", only, args.refresh, reconnect=db.connect)
         elif args.command == "checks":
             only = {x.strip() for x in args.only.split(",")} if args.only else None
-            checks.run_all(conn, args.cache / "checks", args.ref, args.upstream_ref, only, args.refresh)
+            checks.run_all(
+                conn, args.cache / "checks", args.ref, args.upstream_ref, only, args.refresh, reconnect=db.connect
+            )
         elif args.command == "literature":
             types = tuple(t.strip() for t in args.types.split(",") if t.strip() in literature.SEARCHABLE)
             literature.run(
