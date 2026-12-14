@@ -11,7 +11,8 @@ hypotheses. The next step is to check them against a handful of real people from
 group (see "Validating these personas" below).
 
 Priority follows the project direction: researchers first, curators because they are
-who we hand curation to, then students and biohackers.
+who we hand curation to, then students and biohackers. Funders, research administrators
+and policy analysts (P8–P10) were added later. Most aren't biochemists, but they decide where money and people go, which is how gaps actually get filled.
 
 | # | Persona | Priority | One-line need |
 |---|---------|----------|---------------|
@@ -22,6 +23,9 @@ who we hand curation to, then students and biohackers.
 | P5 | Dr. Okafor, biochemical geneticist | Secondary | Go from an abnormal metabolite profile to candidate enzymes and genes |
 | P6 | Jess, biochemistry or medical student | Secondary | See how pathways connect, without memorising the whole map |
 | P7 | Sam, biohacker | Tertiary | Understand what a gene variant or supplement touches, and how sure anyone is |
+| P8 | Renée, program officer at a funder | Secondary | See where human metabolism is poorly understood and which gaps a grant could close |
+| P9 | Marcus, research development officer | Tertiary | Match his institution's people to gaps and funding calls |
+| P10 | Aisha, science-policy analyst | Tertiary | Explain to non-scientists how much is still unknown, and where investment would pay off |
 
 ---
 
@@ -240,6 +244,127 @@ do, and does it matter?"
 
 ---
 
+## P8 — Renée, program officer at a research funder
+
+**Who.** Program officer (or "program director") at a government funder such as an NIH
+institute, UKRI or the ERC, or research director at a foundation or patient
+organisation. PhD in a life science, but not in metabolism: she might be a
+neuroscientist or an epidemiologist managing a metabolism portfolio. Reads summaries,
+not reaction equations.
+
+**What her work looks like.** She writes funding calls, steers applications, manages a
+portfolio of grants, and reports to councils and boards on why the money went where it
+did. Published accounts of how NIH institutes set priorities name the same inputs every
+time: scientific need and opportunity, **gaps in funded research**, burden of disease,
+public health need, and mission and budget. She does portfolio analysis (what are we
+already funding?) and gap analysis (what isn't anyone funding?), and she has to show
+her reasoning to non-specialists.
+
+Two findings make her job harder in metabolism. First, attention follows history,
+not importance: about 27% of human protein-coding genes have never been the focus of a
+paper, genes reported by 1991 (16% of genes) still get about half the literature, and
+NIH spending per gene tracks publication counts almost perfectly (Spearman 0.95). Second,
+the cure for that has a known shape: NIH's Illuminating the Druggable Genome program
+targeted understudied protein families directly and used small grants (R03) that could
+grow into larger ones. Evidence gap maps, used by development funders such as 3ie, are
+the established way to show a funder "where evidence is plentiful and where it's
+missing" in one picture, while leaving the recommendation to them.
+
+**Goals**
+- One overview of human metabolism showing where knowledge is thin, in plain words.
+- Weigh how little is known against how much it matters (disease links, how central the
+  pathway is, how many other things depend on it).
+- For a gap area, understand what kind of work would close it: a literature search, a
+  computational study, or years of lab work. That decides the grant mechanism and size.
+- Avoid funding what's already solved or already funded.
+- Find who could do the work.
+- Show a board or council the case, with sources, and later show what changed.
+
+**Frustrations**
+- Tools built for biochemists: identifiers, stoichiometry and compartments on the first
+  screen.
+- Counts with no denominator ("312 gaps") that she can't compare or explain.
+- Being unable to tell a real unknown from a gap in the database.
+- Applicants who all propose work on the same well-studied genes.
+
+**Risks to design for.** She will quote whatever she sees. Every number needs a plain
+definition, a date, a data version and its known limits, so a gap count isn't read as a
+measure of scientific importance on its own. Pathways describes the landscape; it
+doesn't tell her what to fund.
+
+**What would make her come back.** She can build a one-page, defensible picture of
+"where the unknowns are in human metabolism and what it would take to close them" in an
+afternoon, and update it next year to show progress.
+
+**Quote (composite).** "I don't need to know what the enzyme does. I need to know
+whether a hundred-thousand-dollar grant would move it, and how I'd explain that to my
+council."
+
+---
+
+## P9 — Marcus, research development officer (institution)
+
+**Who.** Works in a university's office of the vice-president for research, in research
+development or sponsored programs. Background in science administration; may have a
+master's in biology from years ago. Supports dozens of departments, not one field.
+
+**What his work looks like.** University research development offices scan for funding
+calls, build interdisciplinary teams for large bids, run internal competitions for
+"limited submission" calls (where a funder accepts only one or two applications per
+institution), hand out seed grants, and advise leadership on strategic research areas
+and core facility investments. He spends his day matching people to opportunities.
+
+**Goals**
+- When a call on metabolism or rare disease comes out, quickly understand which areas
+  it touches and which are open.
+- See which of his institution's researchers already work near a gap (through their
+  papers and contributions), so he can assemble a team.
+- Back up an internal selection or a seed-grant decision with something better than
+  "it sounds important".
+- Show leadership where the institution could stake out a distinctive area.
+
+**Frustrations**
+- Can't judge biochemistry himself, so he depends on faculty who each argue for their
+  own area.
+- Expertise directories that list keywords, not what people actually did.
+
+**Quote (composite).** "Give me the three areas where this call, our people and an open
+problem overlap."
+
+---
+
+## P10 — Aisha, science-policy analyst
+
+**Who.** Analyst or adviser at a science agency, a legislative committee, a think tank,
+or a rare-disease advocacy group. Trained in policy, economics or public health. Writes
+briefings for people with no science background at all.
+
+**What her work looks like.** She answers questions like "is basic metabolism research
+underfunded?", "how much of human biology is still unknown?", or "should we fund the
+databases researchers depend on?". The last one is live: the Global Biodata Coalition
+lists 52 core biodata resources that most life science depends on, and says many lack
+stable funding and there is no coordinated international plan to sustain them. Patient
+groups are a growing source of research money too: the Chan Zuckerberg Initiative's
+Rare As One program funds patient-led organisations to set research agendas for their
+disease, and there are about 1,450 known inherited metabolic disorders. Priority-setting
+methods such as the James Lind Alliance turn "uncertainties" into a ranked research
+agenda with patients and clinicians, and she needs the evidence base those start from.
+
+**Goals**
+- Headline figures she can cite: how many reactions, enzymes or pathways in human
+  metabolism lack direct human evidence, with a date and source.
+- Trends: is the unknown shrinking, and where?
+- Link gaps to diseases and patient groups, in words a legislator understands.
+- A shareable chart or short summary she can put in a briefing, with a citation.
+
+**Risks to design for.** Figures will be taken out of context. Each one needs its
+definition and caveats attached, in a form that survives copy and paste.
+
+**Quote (composite).** "Can you give me one sentence and one chart on how much of human
+metabolism we still don't understand?"
+
+---
+
 ## Who Pathways is not for (anti-personas)
 
 - **People seeking medical, dosing or supplement advice.** We point them to clinicians.
@@ -247,6 +372,10 @@ do, and does it matter?"
   model-organism users are better served by MetaCyc, KEGG or BiGG.
 - **Flux simulation.** Pathways feeds modeling tools with clean data; it doesn't run
   simulations.
+- **Automatic funding decisions or researcher rankings.** Pathways shows where knowledge
+  is thin and who has worked nearby. It doesn't score grant applications, rank
+  researchers or institutions, or say what should be funded. Like an evidence gap map,
+  it informs the decision and leaves it to people.
 
 ## What the research says about contribution and gamification
 
@@ -283,3 +412,14 @@ one of the tasks in [use-cases.md](use-cases.md), and note where the persona was
 - Inborn errors workflow: urine biomarker pathway framework ([PMC10131334](https://pmc.ncbi.nlm.nih.gov/articles/PMC10131334)).
 - Teaching metabolism with maps: ([PMC8360249](https://pmc.ncbi.nlm.nih.gov/articles/PMC8360249)).
 - Biohacker methylation reports: [SelfDecode methylation FAQ](https://selfdecode.helpscoutdocs.com/article/890-methylation-pathway-report-faq).
+- Funder priority setting: US GAO 2014, "NIH: Research Funding Priorities" ([GAO-14-246](https://www.gao.gov/products/gao-14-246));
+  NIH, "Burden of Disease and NIH Funding Priorities" ([OSP](https://osp.od.nih.gov/burden-of-disease-and-nih-funding-priorities)).
+- Understudied genes and funding: Stoeger et al. 2018, *PLoS Biol*, "Large-scale investigation of the reasons why potentially important genes are ignored" ([PMC6143198](https://pmc.ncbi.nlm.nih.gov/articles/PMC6143198)).
+- Funding understudied proteins: NIH Illuminating the Druggable Genome ([NCATS summary](https://ncats.nih.gov/news-events/news/a-decade-long-program-investigating-understudied-proteins-builds-a-foundation-for-the-future); [Common Fund](https://commonfund.nih.gov/idg)).
+- Evidence gap maps for funders: [3ie evidence gap maps](https://www.3ieimpact.org/evidence-hub/evidence-gap-maps);
+  "Evidence and gap maps: a comparison of different approaches" ([PMC8428058](https://pmc.ncbi.nlm.nih.gov/articles/PMC8428058/)).
+- Research development offices and limited submissions: for example [University of Iowa RDO](https://www.research.uiowa.edu/research-development-office).
+- Data infrastructure funding: [Global Biodata Coalition explainer](https://globalbiodata.org/wp-content/uploads/GBC_Explainer_Updated_2024.pdf).
+- Patient-led research funding: [CZI Rare As One](https://chanzuckerberg.com/rfa/rare-as-one/).
+- Inherited metabolic disorders: Ferreira et al. 2021, *J Inherit Metab Dis*, "An international classification of inherited metabolic disorders (ICIMD)" ([PMID 33340416](https://pubmed.ncbi.nlm.nih.gov/33340416/)).
+- Research priority setting with patients: James Lind Alliance method ([PMC5611574](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5611574/)).
