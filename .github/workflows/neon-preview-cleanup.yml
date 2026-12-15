@@ -1,0 +1,61 @@
+name: Clean up Neon preview branches
+
+# The Neon integration on Vercel makes a Neon branch named preview/<git branch> for each
+# preview deployment, and only removes it when Vercel's deployment retention deletes the
+# deployment (weeks later). The free plan has a small branch limit, so stale ones break new
+# previews. This workflow deletes them as soon as their PR closes.
+#
+# - On PR close (merged or not): deletes preview/<head branch>.
+# - Run by hand (Actions > Clean up Neon preview branches > Run workflow): deletes every
+#   preview/* branch whose git branch has no open PR.
+#
+# Only touches branches whose names start with "preview/", and never the default branch.
+# Needs a NEON_API_KEY repository secret and a NEON_PROJECT_ID repository variable;
+# skips quietly when either is missing.
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+
+permissions:
+  pull-requests: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'TheBeege/pathways' }}
+    steps:
+      - name: Delete stale preview branches
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          CLOSED_REF: ${{ github.event_name == 'pull_request' && github.head_ref || '' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NEON_API_KEY:-}" ] || [ -z "${NEON_PROJECT_ID:-}" ]; then
+            echo "NEON_API_KEY secret or NEON_PROJECT_ID variable not set; skipping."
+            exit 0
+          fi
+          api="https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID/branches"
+          branches=$(curl -fsS -H "Authorization: Bearer $NEON_API_KEY" -H "Accept: application/json" "$api")
+
+          if [ -n "$CLOSED_REF" ]; then
+            # PR closed: only its own preview branch.
+            targets=$(jq -r --arg n "preview/$CLOSED_REF" \
+              '.branches[] | select(.name == $n and (.default|not) and (.primary // false | not)) | "\(.id)\t\(.name)"' <<<"$branches")
+          else
+            # Manual run: every preview/* branch whose git branch has no open PR.
+            open_refs=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].head.ref')
+            targets=$(jq -r '.branches[] | select((.name|startswith("preview/")) and (.default|not) and (.primary // false | not)) | "\(.id)\t\(.name)"' <<<"$branches" \
+              | while IFS=$'\t' read -r id name; do
+                  ref="${name#preview/}"
+                  if ! grep -qxF "$ref" <<<"$open_refs"; then printf '%s\t%s\n' "$id" "$name"; fi
+                done)
+          fi
+
+          if [ -z "$targets" ]; then echo "Nothing to delete."; exit 0; fi
+          while IFS=$'\t' read -r id name; do
+            echo "Deleting Neon branch $name ($id)"
+            curl -fsS -X DELETE -H "Authorization: Bearer $NEON_API_KEY" "$api/$id" >/dev/null
+          done <<<"$targets"
