@@ -702,7 +702,7 @@ export interface GeneDisease {
 export async function getGeneDiseases(geneIds: string[]): Promise<GeneDisease[]> {
   if (!geneIds.length) return [];
   const rows = await query(
-    // to_jsonb: works before migration 013 reaches the database (description is then null).
+    // to_jsonb: works before migration 014 reaches the database (description is then null).
     `SELECT d.disease, d.mim_id, to_jsonb(d) ->> 'description' AS description, g.id AS gene_id, COALESCE(g.symbol, g.id) AS symbol
      FROM gene_disease d JOIN gene g ON g.id = d.gene_id
      WHERE d.gene_id = ANY($1::text[])
