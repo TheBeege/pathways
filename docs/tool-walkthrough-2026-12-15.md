@@ -24,7 +24,7 @@
 | 2 | Show diseases on gene and reaction pages, using data we already import | P5, P7, P2 (UC-16) | UniProt, VMH, Reactome | Small |
 | 3 | A plain-language summary at the top of each pathway, and a "main route only" view | P6, P8–P10, P2 (UC-15) | Reactome, HumanCyc, WikiPathways | Medium |
 | 4 | Tissue view on maps: grey out what a chosen tissue doesn't make | P2, P5, P1 (UC-10, UC-04) | Metabolic Atlas, VMH | Medium |
-| 5 | Better overlay results: pathway tree with scores, not-found list, colour legend, compare two lists, share link | P2, P5 (UC-10) | Reactome, iPath3, Escher | Medium |
+| 5 | Better overlay results: scores by area of metabolism, colour legend on maps, compare two lists, several samples, share link | P2, P5 (UC-10) | Reactome, iPath3, Escher | Medium |
 | 6 | Map navigation: search inside the map, arrows out to neighbouring pathways, say what isn't drawn | P2, P6 (UC-03, UC-14) | Metabolic Atlas, KEGG, WikiPathways | Medium |
 | 7 | A trust score you can read at a glance, and "how we know" for each statement | P1, P3, P8 (UC-02) | UniProt, Reactome, HumanCyc | Medium |
 | 8 | Credit on pathway pages: who curated it, which papers used it | P3, P4 (UC-18) | WikiPathways, HumanCyc | Small |
@@ -50,7 +50,7 @@ Worth knowing before the gaps, so these don't get redone:
 
 ## 1. Say where in the cell, and link the same reaction elsewhere (Small)
 
-**What I saw.** On the LDHA gene page, two rows look identical: *(S)-Lactate:NAD+ oxidoreductase, pyruvate + H+ + NADH ⇌ L-lactate + NAD+* (MAR04281 and MAR04388). They're not duplicates. One happens in the cytosol (the cell's main fluid) and one inside mitochondria (the cell's power plants). Nothing on the page says so. The reaction page doesn't say "Cytosol" in words either; you have to know the subscript convention.
+**What I saw.** On the LDHA gene page, two rows look identical: *(S)-Lactate:NAD+ oxidoreductase, pyruvate + H+ + NADH ⇌ L-lactate + NAD+* (MAR04281 and MAR04388). They're not duplicates. One happens in the cytosol (the cell's main fluid) and one inside peroxisomes (small compartments that break down certain fats and toxins). Nothing on the page says so. The reaction page doesn't say "Cytosol" in words either; you have to know the subscript convention.
 
 Metabolic Atlas puts **Compartment: Cytosol** in the reaction's fact table, and lists **Related reactions**: the same chemistry in the mitochondria and in peroxisomes, one click away.
 
@@ -120,7 +120,7 @@ Pathways already has HPA tissue numbers (they're on gene pages) but they never r
 
 iPath3 adds two simple ideas: **compare two lists** (colour "only in list 1", "only in list 2" and "in both" differently), and map a number to **line width** as well as colour.
 
-**Offer.** Add the not-found list, a colour legend, hit counts in the pathway list grouped by area, compare-two-lists, and a multi-column stepper. A share link would need the list stored on the server, which goes against today's "your list stays in this browser" promise, so make it opt-in.
+Pathways already lists IDs it couldn't match, with did-you-mean suggestions. **Offer.** Add a colour legend on maps, hit counts in the pathway list grouped by area, compare-two-lists, and a multi-column stepper. A share link would need the list stored on the server, which goes against today's "your list stays in this browser" promise, so make it opt-in.
 
 ## 6. Map navigation (Medium)
 
