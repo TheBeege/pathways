@@ -12,6 +12,9 @@ import { ContributeForm } from "@/components/contribute-form";
 import { SubmissionList } from "@/components/submission-list";
 import { Breadcrumbs, CompartmentTag, Container, ExternalId, GapBadge, Section } from "@/components/ui";
 
+/** Lists longer than this are grouped by pathway. */
+const GROUP_THRESHOLD = 12;
+
 export async function generateMetadata({ params }: PageProps<"/molecules/[id]">): Promise<Metadata> {
   const m = await getMolecule((await params).id);
   if (!m) return { title: "Metabolite not found" };
@@ -32,26 +35,65 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
   const consumed = m.reactions.filter((r) => r.stoichiometry < 0 || r.reversible);
   const chebiNum = m.chebi_id?.replace(/^CHEBI:/, "");
 
-  const list = (rows: typeof m.reactions) => (
-    <ul className="divide-y divide-line rounded-xl border border-line">
-      {rows.slice(0, 40).map((r) => (
-        <li key={`${r.id}-${r.compartment_id}`} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 text-sm">
-          <Link className="font-medium hover:text-accent hover:underline" href={`/reactions/${r.id}`}>
-            {/^MAR\d+$/.test(r.name) ? r.id : r.name}
+  const rowItem = (r: (typeof m.reactions)[number], showPathway: boolean) => (
+    <li key={`${r.id}-${r.compartment_id}`} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 text-sm">
+      <Link className="font-medium hover:text-accent hover:underline" href={`/reactions/${r.id}`}>
+        {/^MAR\d+$/.test(r.name) ? r.id : r.name}
+      </Link>
+      <span className="flex items-center gap-3">
+        {showPathway && r.pathway_id && (
+          <Link className="text-xs text-faint hover:underline" href={`/pathways/${r.pathway_id}`}>
+            {r.pathway}
           </Link>
-          <span className="flex items-center gap-3">
-            {r.pathway_id && (
-              <Link className="text-xs text-faint hover:underline" href={`/pathways/${r.pathway_id}`}>
-                {r.pathway}
-              </Link>
-            )}
-            <CompartmentTag id={r.compartment_id} />
-          </span>
-        </li>
-      ))}
-      {rows.length > 40 && <li className="px-4 py-2.5 text-sm text-faint">and {rows.length - 40} more</li>}
-    </ul>
+        )}
+        <CompartmentTag id={r.compartment_id} />
+      </span>
+    </li>
   );
+
+  // Short lists stay flat. Long ones (pyruvate has 60+) are grouped by pathway, collapsed, biggest group first.
+  const list = (rows: typeof m.reactions) => {
+    if (rows.length <= GROUP_THRESHOLD) return <ul className="divide-y divide-line rounded-xl border border-line">{rows.map((r) => rowItem(r, true))}</ul>;
+    const groups = new Map<string, { name: string; pathwayId: string | null; rows: typeof rows }>();
+    for (const r of rows) {
+      const key = (r.pathway_id as string | null) ?? "";
+      if (!groups.has(key)) groups.set(key, { name: (r.pathway as string | null) ?? "Not in a pathway", pathwayId: r.pathway_id ?? null, rows: [] });
+      groups.get(key)!.rows.push(r);
+    }
+    const sorted = [...groups.values()].sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name));
+    return (
+      <div className="divide-y divide-line rounded-xl border border-line">
+        <p className="px-4 py-2.5 text-sm text-muted">
+          {rows.length} reactions in {sorted.length} pathways. Open a pathway to see its reactions.
+        </p>
+        {sorted.map((g) => (
+          <details key={g.pathwayId ?? "none"} className="group">
+            <summary className="flex cursor-pointer list-none items-baseline justify-between gap-3 px-4 py-2.5 text-sm hover:bg-surface [&::-webkit-details-marker]:hidden">
+              <span className="font-medium">
+                <span aria-hidden className="mr-2 inline-block text-faint transition-transform group-open:rotate-90">
+                  ▸
+                </span>
+                {g.name}
+              </span>
+              <span className="text-faint">
+                {g.rows.length} {g.rows.length === 1 ? "reaction" : "reactions"}
+              </span>
+            </summary>
+            <ul className="divide-y divide-line border-t border-line bg-surface/40 pl-4">
+              {g.rows.map((r) => rowItem(r, false))}
+              {g.pathwayId && (
+                <li className="px-4 py-2 text-xs">
+                  <Link className="text-accent hover:underline" href={`/pathways/${g.pathwayId}`}>
+                    Open {g.name}
+                  </Link>
+                </li>
+              )}
+            </ul>
+          </details>
+        ))}
+      </div>
+    );
+  };
 
   return (
     <Container className="py-8">
