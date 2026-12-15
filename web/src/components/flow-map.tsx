@@ -27,6 +27,12 @@ function flowHref(detail: FlowDetail, layout: FlowLayout) {
   return s ? `/map/flow?${s}` : "/map/flow";
 }
 
+/**
+ * Changing the layout or link detail loads a new map, which remounts this component. Remember which
+ * control was used so keyboard focus goes back to it instead of falling to the top of the page.
+ */
+let refocus: string | null = null;
+
 export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDetail; layout: FlowLayout }) {
   const router = useRouter();
   const svg = useRef<SVGSVGElement>(null);
@@ -38,6 +44,12 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
   const [focus, setFocus] = useState<string | null>(null);
   const [find, setFind] = useState("");
   const [active, setActive] = useState(0);
+  const controls = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!refocus) return;
+    controls.current?.querySelector<HTMLElement>(`[data-refocus="${refocus}"]`)?.focus();
+    refocus = null;
+  }, []);
   const listId = useId();
   const byId = useMemo(() => new Map(flow.nodes.map((n) => [n.id, n])), [flow.nodes]);
 
@@ -149,7 +161,7 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
 
   return (
     <div className="overflow-hidden rounded-xl border border-line">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2.5 text-sm">
+      <div ref={controls} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2.5 text-sm">
         <div className="relative flex items-center gap-2">
           <label htmlFor={`${listId}-find`} className="sr-only">
             Find a pathway
@@ -222,6 +234,8 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
               href={flowHref(id, layout)}
               replace
               scroll={false}
+              data-refocus={id}
+              onClick={() => (refocus = id)}
               aria-current={detail === id ? "true" : undefined}
               className={`rounded px-2.5 py-1 ${detail === id ? "bg-accent text-white" : "hover:bg-surface"}`}
             >
@@ -233,7 +247,11 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
           <span className="font-medium">Layout</span>
           <select
             value={layout}
-            onChange={(e) => router.replace(flowHref(detail, e.target.value as FlowLayout), { scroll: false })}
+            data-refocus="layout"
+            onChange={(e) => {
+              refocus = "layout";
+              router.replace(flowHref(detail, e.target.value as FlowLayout), { scroll: false });
+            }}
             className="rounded-md border border-line bg-white px-2 py-1.5"
           >
             {FLOW_LAYOUTS.map((l) => (

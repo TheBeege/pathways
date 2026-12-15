@@ -2,15 +2,22 @@ import { ReportsSection } from "@/components/reports-section";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CiteThis } from "@/components/cite-this";
 import { Follow } from "@/components/follow";
+import { dataVersion } from "@/lib/export";
+import { siteUrl } from "@/lib/site";
 import { getUser } from "@/lib/auth";
 import { listSubmissions, viewerInfo } from "@/lib/curation";
-import { getReaction } from "@/lib/data";
-import { GAP_TYPES, citationUrl, isCurrency, reactionTitle } from "@/lib/domain";
+import { getGeneDiseases, getReaction } from "@/lib/data";
+import { DiseaseList } from "@/components/disease-list";
+import { GAP_TYPES, citationUrl, isCurrency, reactionLocation, reactionTitle } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
 import { GapQuality } from "@/components/gap-quality";
 import { SubmissionList } from "@/components/submission-list";
-import { Breadcrumbs, Card, CheckBadge, Container, Equation, ExternalId, GapBadge, Section } from "@/components/ui";
+import { TrustBadge, TrustLine } from "@/components/trust";
+import { EVIDENCE_TYPES, type EvidenceType } from "@/lib/trust";
+import { Breadcrumbs, Card, CheckBadge, CompartmentBadge, Container, Equation, ExternalId, GapBadge, ReactionLocation, Section } from "@/components/ui";
+import type { SameReaction } from "@/lib/data";
 
 export async function generateMetadata({ params }: PageProps<"/reactions/[id]">): Promise<Metadata> {
   const r = await getReaction((await params).id);
@@ -25,9 +32,12 @@ export async function generateMetadata({ params }: PageProps<"/reactions/[id]">)
 
 export default async function ReactionPage({ params }: PageProps<"/reactions/[id]">) {
   const { id } = await params;
-  const [r, user] = await Promise.all([getReaction(id), getUser()]);
+  const [r, user, version] = await Promise.all([getReaction(id), getUser(), dataVersion()]);
   if (!r) notFound();
-  const submissions = await listSubmissions({ reactionId: id, viewerId: user?.id });
+  const [submissions, diseases] = await Promise.all([
+    listSubmissions({ reactionId: id, viewerId: user?.id }),
+    getGeneDiseases(r.geneClaims.map((g) => g.id as string)),
+  ]);
   const title = reactionTitle(r.name, r.id, r.participants);
   const pathway = r.pathways.find((p) => p.kind === "metabolic") ?? r.pathways[0];
   const rheaNum = r.rhea_id?.replace(/^RHEA:/, "");
@@ -56,12 +66,18 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
         {title !== r.name && r.name !== r.id && <p className="mt-1 text-muted">{r.name}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {r.gaps.length ? r.gaps.map((g) => <GapBadge key={g} type={g} size="md" />) : <CheckBadge>No open gaps</CheckBadge>}
+          {r.trust && (
+            <a href="#evidence" className="rounded-full hover:opacity-80">
+              <TrustBadge trust={r.trust} size="md" />
+            </a>
+          )}
           {r.spontaneous && <span className="rounded-full bg-surface px-2.5 py-1 text-sm text-muted">Spontaneous</span>}
         </div>
       </div>
 
       <Card className="mt-6 p-5">
-        <div className="text-base">
+        <HappensIn participants={r.participants} />
+        <div className="mt-3 text-base">
           <Equation participants={r.participants} reversible={r.reversible} />
         </div>
         <p className="mt-3 text-xs text-faint">
@@ -129,7 +145,19 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
             )}
           </Section>
 
-          <Section title="Evidence" count={r.evidence.length}>
+          <SameElsewhere reactions={r.elsewhere} />
+
+          {diseases.length > 0 && (
+            <Section title="Diseases linked to its enzymes" count={diseases.length} id="diseases">
+              <p className="mb-3 text-sm text-muted">
+                Changes in these enzyme genes are known to cause these diseases. The reaction may or may not be the cause.
+              </p>
+              <DiseaseList diseases={diseases} showGenes />
+            </Section>
+          )}
+
+          <Section title="Evidence" count={r.evidence.length} id="evidence">
+            {r.trust && <TrustLine trust={r.trust} />}
             <p className="mb-3 text-sm text-muted">
               Know a paper about this reaction?{" "}
               <Link className="link" href={`/contribute/paper?add=${encodeURIComponent(r.id)}`}>
@@ -138,7 +166,7 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
             </p>
             {r.evidence.length ? (
               <>
-                <EvidenceSummary evidence={r.evidence} />
+                {!r.trust && <EvidenceSummary evidence={r.evidence} />}
                 <ul className="space-y-3 text-sm">
                   {r.evidence.map((e) => (
                     <li key={`${e.kind}-${e.ref}-${e.predicate}`}>
@@ -151,9 +179,6 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
                           {[e.publication.authors, e.publication.year && `(${e.publication.year})`, e.publication.journal]
                             .filter(Boolean)
                             .join(" ")}
-                          {e.publication.is_review && (
-                            <span className="ml-2 rounded bg-surface px-1.5 py-0.5 text-xs text-muted">Review</span>
-                          )}
                           {(e.publication.species as string[]).map((sp) => (
                             <span
                               key={sp}
@@ -162,6 +187,11 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
                               {sp}
                             </span>
                           ))}
+                        </p>
+                      )}
+                      {e.evidence_type && (
+                        <p className="mt-1">
+                          <EvidenceTypeTag type={e.evidence_type as EvidenceType} />
                         </p>
                       )}
                       <p className="mt-0.5 text-xs text-faint">
@@ -209,6 +239,9 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
               <ExternalId label="BiGG" id={r.bigg_id} href={r.bigg_id ? `http://bigg.ucsd.edu/universal/reactions/${r.bigg_id}` : undefined} />
               <ExternalId label="KEGG" id={r.kegg_id} href={r.kegg_id ? `https://www.kegg.jp/entry/${r.kegg_id}` : undefined} />
             </dl>
+          </Section>
+          <Section title="Cite this reaction" id="cite">
+            <CiteThis target={{ kind: "reaction", name: title, id: r.id, url: `${siteUrl()}/reactions/${r.id}`, version: version.label }} />
           </Section>
           <p className="text-xs text-faint">
             <Link className="hover:underline" href={`/api/reactions/${r.id}`}>
@@ -276,5 +309,85 @@ function EvidenceSummary({ evidence }: { evidence: { publication?: { species: st
       {reviews ? `, and ${reviews} ${reviews === 1 ? "is a review" : "are reviews"}` : ""}. Species tags come from
       PubMed&apos;s subject indexing (MeSH), so they say what a paper studied, not how strong its evidence is.
     </p>
+  );
+}
+
+/** What kind of evidence one citation is, with its Evidence & Conclusion Ontology term. */
+function EvidenceTypeTag({ type }: { type: EvidenceType }) {
+  const t = EVIDENCE_TYPES[type];
+  const strong = type === "human";
+  return (
+    <span
+      className={`rounded px-1.5 py-0.5 text-xs ${strong ? "bg-green-50 text-green-800" : "bg-surface text-muted"}`}
+      title={t.eco ? `Evidence & Conclusion Ontology term ${t.eco}` : "PubMed doesn't say what this paper studied, or we haven't fetched its details yet"}
+    >
+      {t.label}
+      {t.eco && <span className="ml-1 font-mono text-[11px] opacity-80">{t.eco}</span>}
+    </span>
+  );
+}
+
+function HappensIn({ participants }: { participants: Parameters<typeof reactionLocation>[0] }) {
+  const { compartments, moves } = reactionLocation(participants);
+  if (!compartments.length) return null;
+  if (moves.length) {
+    return (
+      <div className="space-y-1.5 text-sm" data-testid="happens-in">
+        {moves.map((m) => (
+          <p key={`${m.from}-${m.to}`} className="flex flex-wrap items-center gap-1.5">
+            <span className="text-muted">Moves {m.names.slice(0, 3).join(", ")}
+              {m.names.length > 3 ? ` and ${m.names.length - 3} more` : ""} from</span>
+            <CompartmentBadge id={m.from} size="md" />
+            <span className="text-muted">to</span>
+            <CompartmentBadge id={m.to} size="md" />
+          </p>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <p className="flex flex-wrap items-center gap-1.5 text-sm" data-testid="happens-in">
+      <span className="text-muted">Happens in</span>
+      {compartments.map((c) => (
+        <CompartmentBadge key={c} id={c} size="md" />
+      ))}
+    </p>
+  );
+}
+
+const MATCH_NOTE: Record<SameReaction["match"], string> = {
+  same: "",
+  reversed: "written the other way round",
+  rhea: "same Rhea reaction and EC number",
+};
+
+function SameElsewhere({ reactions }: { reactions: SameReaction[] }) {
+  if (!reactions.length) return null;
+  return (
+    <Section title="Same reaction elsewhere in the cell" count={reactions.length} id="elsewhere">
+      <p className="mb-3 text-sm text-muted">
+        Cells often run the same chemistry in more than one place, for example in the cytosol and inside mitochondria.
+        The model lists each place as its own reaction, so these are not duplicates.
+      </p>
+      <ul className="space-y-2" data-testid="same-elsewhere">
+        {reactions.map((o) => (
+          <li key={o.id}>
+            <Link
+              href={`/reactions/${o.id}`}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line px-3 py-2 hover:border-accent"
+            >
+              <span className="font-mono text-sm font-medium">{o.id}</span>
+              <ReactionLocation participants={o.participants} />
+              {o.genes.length > 0 && (
+                <span className="text-xs text-muted">{o.genes.slice(0, 4).map((g) => g.symbol).join(", ")}
+                  {o.genes.length > 4 ? ` +${o.genes.length - 4}` : ""}</span>
+              )}
+              {MATCH_NOTE[o.match] && <span className="text-xs text-faint">({MATCH_NOTE[o.match]})</span>}
+              {o.gaps.length > 0 && <GapBadge type={o.gaps[0]} />}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }

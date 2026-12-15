@@ -29,8 +29,8 @@ export default async function AboutPage() {
           <a className="link" href="https://creativecommons.org/licenses/by/4.0/">
             CC BY 4.0
           </a>
-          . Please cite: Robinson JL et al. (2020) An atlas of human metabolism.{" "}
-          <em>Science Signaling</em> 13(624):eaaz1482.
+          . Please cite it: see <Link className="link" href="/cite">how to cite</Link> for the Human-GEM papers and
+          what every other source asks for.
         </p>
         <p>
           Pathways do not copy KEGG, so its content can be freely reused. Links to KEGG, Rhea, ChEBI, UniProt and other

@@ -1,12 +1,60 @@
+# Keep in step with web/src/lib/citation.ts (the site's /cite page).
+# Once monthly data releases are archived on Zenodo, add the concept DOI here:
+#   doi: "10.5281/zenodo.NNNNNNN"
 cff-version: 1.2.0
-message: "If you use Pathways, please cite it and the Human-GEM model it builds on."
+message: >-
+  If you use Pathways, please cite it, naming the data version or the dated data release you used,
+  and cite Human-GEM, which the reaction network comes from. See https://pathways.beege.works/cite
+  for BibTeX, RIS and what each other source (UniProt, Human Protein Atlas, Reactome, ...) asks for.
 title: "Pathways: an open, community-curated map of human metabolism"
+abstract: >-
+  A free, open map of human metabolism built on Human-GEM, showing where the evidence runs out
+  (orphan reactions, dead-end metabolites, unmapped chemistry) and letting researchers fill the gaps.
 type: software
 license: MIT
+url: "https://pathways.beege.works"
 repository-code: "https://github.com/TheBeege/pathways"
+repository-artifact: "https://github.com/TheBeege/pathways/releases"
+keywords:
+  - metabolism
+  - metabolic network
+  - Human-GEM
+  - genome-scale metabolic model
+  - biocuration
 authors:
   - name: "Pathways contributors"
 references:
+  - type: article
+    title: "Reconstruction of human metabolic models with large language models"
+    authors:
+      - family-names: Luo
+        given-names: J.
+      - family-names: Wang
+        given-names: H.
+      - family-names: Moyer
+        given-names: D.
+      - family-names: Guo
+        given-names: Z.
+      - family-names: Robinson
+        given-names: Jonathan L.
+      - family-names: Gustafsson
+        given-names: J.
+      - family-names: Anton
+        given-names: M.
+      - family-names: Chen
+        given-names: Y.
+      - family-names: Kerkhoven
+        given-names: Eduard J.
+      - family-names: Nielsen
+        given-names: Jens
+      - family-names: Li
+        given-names: F.
+    journal: "Proceedings of the National Academy of Sciences"
+    volume: 123
+    issue: 15
+    start: e2516511123
+    year: 2026
+    doi: "10.1073/pnas.2516511123"
   - type: article
     title: "An atlas of human metabolism"
     authors:
@@ -16,5 +64,6 @@ references:
     journal: "Science Signaling"
     volume: 13
     issue: 624
+    start: eaaz1482
     year: 2020
     doi: "10.1126/scisignal.aaz1482"

@@ -41,6 +41,8 @@ export interface MapEdge {
   target: string;
   reaction: string;
   reversible: boolean;
+  /** Drawn product → substrate (a reversible reaction turned to follow the pathway), so positive flux points backwards. */
+  flipped?: boolean;
 }
 export interface MapGraph {
   nodes: MapNode[];
@@ -124,6 +126,7 @@ export function buildGraph(
         target: forward ? `r:${r.id}` : id,
         reaction: r.id,
         reversible: r.reversible,
+        flipped: flip.has(r.id),
       });
     }
   }

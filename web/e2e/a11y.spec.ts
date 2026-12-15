@@ -10,6 +10,8 @@ const PAGES = [
   "/reactions/MAR04394",
   "/molecules/MAM01965",
   "/genes/ENSG00000159399",
+  "/genes/ENSG00000134333",
+  "/reactions/MAR04388",
   "/gaps",
   "/gaps?good=1",
   "/gaps/checks",
@@ -24,6 +26,7 @@ const PAGES = [
   "/guide",
   "/contribute/paper?ref=12345678&add=MAR04388",
   "/downloads",
+  "/cite",
   "/about",
   "/signin",
 ];

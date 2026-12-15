@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactionRow } from "@/lib/data";
-import { COMPARTMENT_NAMES, reactionTitle } from "@/lib/domain";
-import { CheckBadge, Equation, GapBadge } from "./ui";
+import { reactionTitle } from "@/lib/domain";
+import { TrustBadge } from "./trust";
+import { CheckBadge, Equation, GapBadge, ReactionLocation } from "./ui";
 
 export function ReactionTable({ reactions }: { reactions: ReactionRow[] }) {
   return (
@@ -26,10 +27,8 @@ export function ReactionTable({ reactions }: { reactions: ReactionRow[] }) {
                   {r.id}
                   {r.ec_codes.length > 0 && ` · EC ${r.ec_codes.join(", ")}`}
                 </div>
-                <div className="text-xs text-faint">
-                  {[...new Set(r.participants.map((p) => p.compartment_id))]
-                    .map((c) => COMPARTMENT_NAMES[c] ?? c)
-                    .join(", ")}
+                <div className="mt-1.5" data-testid="reaction-location">
+                  <ReactionLocation participants={r.participants} />
                 </div>
               </td>
               <td className="px-4 py-3">
@@ -52,6 +51,7 @@ export function ReactionTable({ reactions }: { reactions: ReactionRow[] }) {
               <td className="w-40 px-4 py-3">
                 <span className="flex flex-wrap gap-1">
                   {r.gaps.length ? r.gaps.map((g) => <GapBadge key={g} type={g} />) : <CheckBadge>Complete</CheckBadge>}
+                  {r.trust && <TrustBadge trust={r.trust} short />}
                 </span>
               </td>
             </tr>

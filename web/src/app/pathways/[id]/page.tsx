@@ -1,17 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CiteThis } from "@/components/cite-this";
 import { Follow } from "@/components/follow";
-import { getPathway, getPathwayDeadEnds, getPathwayReactions } from "@/lib/data";
+import { dataVersion } from "@/lib/export";
+import { siteUrl } from "@/lib/site";
+import { diseaseLinkedGenes, getPathway, getPathwayCredit, getPathwayDeadEnds, getPathwayReactions } from "@/lib/data";
 import { GAP_TYPES, blocksCompleteness, reactionTitle, type GapType } from "@/lib/domain";
 import { PathwayMap } from "@/components/pathway-map";
-import { getUser } from "@/lib/auth";
+import { getUser, isOrcid } from "@/lib/auth";
 import { getLayout } from "@/lib/layouts";
 import { pathwayFlowNeighbours, type FlowNeighbour } from "@/lib/flow";
 import { isCurator } from "@/lib/domain";
 import { ReactionTable } from "@/components/reaction-table";
 import { PathwaySummaryBlock } from "@/components/pathway-summary";
 import { getMainRoute, getPathwaySummaries, listSummaryProposals } from "@/lib/summaries";
+import { TrustSummary } from "@/components/trust";
 import { Breadcrumbs, Completeness, Container, GapBadge, Section, Stat } from "@/components/ui";
 
 export async function generateMetadata({ params }: PageProps<"/pathways/[id]">): Promise<Metadata> {
@@ -29,18 +33,22 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
   const { id } = await params;
   const pathway = await getPathway(id);
   if (!pathway) notFound();
-  const [reactions, deadEnds, layout, user, flow, summaries, mainRoute, proposals] = await Promise.all([
+  const [reactions, deadEnds, layout, user, flow, credit, version, summaries, mainRoute, proposals] = await Promise.all([
     getPathwayReactions(id),
     getPathwayDeadEnds(id),
     getLayout(id),
     getUser(),
     pathway.kind === "metabolic" ? pathwayFlowNeighbours(id).catch(() => null) : null,
+    getPathwayCredit(id),
+    dataVersion(),
     getPathwaySummaries(id),
     getMainRoute(id),
     listSummaryProposals({ status: "open", pathwayId: id, limit: 50 }),
   ]);
 
   const genes = new Set(reactions.flatMap((r) => r.genes.map((g) => g.id)));
+  const diseaseGenes = await diseaseLinkedGenes([...genes]);
+  const diseaseReactions = reactions.filter((r) => r.genes.some((g) => diseaseGenes.has(g.id)));
   const molecules = new Set(reactions.flatMap((r) => r.participants.map((p) => p.molecule_id)));
   const gapReactions = reactions.filter((r) => r.gaps.length > 0);
   const incomplete = reactions.filter((r) => r.gaps.some(blocksCompleteness));
@@ -60,6 +68,14 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             <Completeness total={reactions.length} gaps={incomplete.length} />
+            {diseaseReactions.length > 0 && (
+              <>
+                <span>·</span>
+                <span data-testid="disease-reactions">
+                  {diseaseReactions.length} {diseaseReactions.length === 1 ? "reaction has an enzyme" : "reactions have enzymes"} linked to a disease
+                </span>
+              </>
+            )}
             <span>·</span>
             <span>
               Source:{" "}
@@ -80,6 +96,19 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
                 JSON
               </a>
             </span>
+            <span>·</span>
+            <a className="link" href="#cite">
+              Cite
+            </a>
+            {credit.lastChanged && (
+              <>
+                <span>·</span>
+                <span data-testid="last-changed">
+                  Last changed <time dateTime={credit.lastChanged}>{formatDate(credit.lastChanged)}</time>
+                  {credit.lastChangedBy && <> by {credit.lastChangedBy}</>}
+                </span>
+              </>
+            )}
           </div>
         </div>
         <div className="grid grid-cols-4 gap-6">
@@ -110,6 +139,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
           canEditLayout={isCurator(user?.role)}
           mainRoute={mainRoute}
           canEditRoute={isCurator(user?.role)}
+          diseaseReactionIds={diseaseReactions.map((r) => r.id)}
         />
       </div>
 
@@ -167,6 +197,14 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
         </Section>
       </div>
 
+      {reactions.some((r) => r.trust) && (
+        <div className="mt-12">
+          <Section title="How sure are we?" id="trust">
+            <TrustSummary reactions={reactions} />
+          </Section>
+        </div>
+      )}
+
       {flow && (flow.fedBy.length > 0 || flow.feeds.length > 0) && (
         <div className="mt-12">
           <Section
@@ -191,12 +229,61 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
       )}
 
       <div className="mt-12">
+        <Section
+          title="People who improved this pathway"
+          count={credit.contributors.length}
+          id="credit"
+          action={
+            <Link className="link text-sm" href="/leaderboard">
+              All contributors
+            </Link>
+          }
+        >
+          {credit.contributors.length === 0 ? (
+            <p className="text-sm text-muted">
+              Nobody has improved this pathway yet. Fill one of its gaps above and your name shows up here.
+            </p>
+          ) : (
+            <ul className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              {credit.contributors.map((c) => (
+                <li key={c.id} className="min-w-0">
+                  <Link className="link font-medium" href={`/contributors/${encodeURIComponent(c.id)}`}>
+                    {c.name}
+                  </Link>
+                  {isOrcid(c.id) && (
+                    <a className="ml-2 text-xs text-muted hover:underline" href={`https://orcid.org/${c.id}`} aria-label={`${c.name} on ORCID`}>
+                      ORCID {c.id}
+                    </a>
+                  )}
+                  <div className="text-xs text-muted">
+                    {c.accepted} accepted {c.accepted === 1 ? "change" : "changes"}, latest {formatDate(c.last)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      </div>
+
+      <div className="mt-12">
         <Section title="Reactions" count={reactions.length} id="reactions">
           <ReactionTable reactions={reactions} />
         </Section>
       </div>
+
+      <div className="mt-12 max-w-3xl">
+        <Section title="Cite this pathway" id="cite">
+          <CiteThis
+            target={{ kind: "pathway", name: pathway.name, id: pathway.id, url: `${siteUrl()}/pathways/${pathway.id}`, version: version.label }}
+          />
+        </Section>
+      </div>
     </Container>
   );
+}
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 function NeighbourList({ title, items, empty }: { title: string; items: FlowNeighbour[]; empty: string }) {

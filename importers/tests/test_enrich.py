@@ -30,8 +30,23 @@ def test_parse_uniprot():
 def test_parse_diseases():
     hk2 = enrich.parse_uniprot(FIX / "uniprot.tsv")[0]
     assert hk2.diseases == [
-        ("Hyperinsulinemic hypoglycemia, familial, 9 (HHF9)", "620051"),
-        ("Made-up disorder without MIM", None),
+        ("Hyperinsulinemic hypoglycemia, familial, 9 (HHF9)", "620051", "A form of hypoglycemia."),
+        ("Made-up disorder without MIM", None, "text."),
+    ]
+
+
+def test_parse_diseases_strips_evidence_and_notes():
+    text = (
+        "DISEASE: Glycogen storage disease 11 (GSD11) [MIM:612933]: A metabolic disorder that results in "
+        "exertional myoglobinuria. {ECO:0000269|PubMed:2334429}. Note=The disease is caused by variants "
+        "affecting the gene represented in this entry."
+    )
+    assert enrich.parse_diseases(text) == [
+        (
+            "Glycogen storage disease 11 (GSD11)",
+            "612933",
+            "A metabolic disorder that results in exertional myoglobinuria.",
+        )
     ]
 
 
@@ -79,6 +94,9 @@ def test_load_all(conn):  # noqa: F811
         ("Made-up disorder without MIM",),
     ]
     assert conn.execute("SELECT count(*) FROM gene_disease").fetchone()[0] == 2
+    assert conn.execute(
+        "SELECT description FROM gene_disease WHERE mim_id = '620051'"
+    ).fetchone() == ("A form of hypoglycemia.",)
 
     assert enrich.load_publications(conn, enrich.parse_gene2pubmed(FIX / "gene2pubmed.tsv")) >= 2
     assert conn.execute("SELECT publications FROM gene WHERE symbol = 'HK2'").fetchone() == (2,)

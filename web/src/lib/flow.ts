@@ -5,6 +5,7 @@
  * keeps edge crossings low and routes lines around the boxes.
  */
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js";
+import { unstable_cache } from "next/cache";
 import { query } from "./db";
 import { isCurrency } from "./domain";
 import { listPathways } from "./data";
@@ -172,11 +173,26 @@ export async function flowEdges(detail: FlowDetail, opts: { k?: number; strict?:
 const cache = new Map<string, { at: number; flow: Promise<Flow> }>();
 const TTL = 10 * 60 * 1000;
 
+/**
+ * Laying out the flow map takes one to three seconds (the database query, then ELK), which made the
+ * Flow tab feel stuck. Each layout is kept in Next's shared data cache, so it survives cold starts
+ * and is shared by every server instance; after a day the old copy is still served while a fresh
+ * one is built in the background. The in-memory map in front saves the cache read on a warm server.
+ */
+const sharedFlow = unstable_cache((detail: FlowDetail, layout: FlowLayout) => buildFlow(detail, layout), ["flow-map-v1"], {
+  revalidate: 24 * 60 * 60,
+  tags: ["flow"],
+});
+
 export function getFlow(detail: FlowDetail = "backbone", layout: FlowLayout = "flat"): Promise<Flow> {
   const key = `${detail}:${layout}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.flow;
-  const flow = buildFlow(detail, layout);
+  // Outside a Next server (scripts, tests) there is no data cache: build directly.
+  const flow = sharedFlow(detail, layout).catch((e: unknown) => {
+    if (e instanceof Error && /incrementalCache|static generation store/i.test(e.message)) return buildFlow(detail, layout);
+    throw e;
+  });
   cache.set(key, { at: Date.now(), flow });
   flow.catch(() => cache.delete(key));
   return flow;

@@ -1,7 +1,9 @@
 import { goodGapSql, hasQualityTables } from "./quality";
 import { query, queryOne, type Row } from "./db";
 import { networkClusters } from "./grouping";
+import { getEvidenceTypes, withTrust, type Trust } from "./trust";
 import { categoryOf, isCurrency, type GapType, type Participant } from "./domain";
+import { applyGapQuery, type GapFact, type GapQuery } from "./gap-filters";
 
 export interface Stats {
   reactions: number;
@@ -80,6 +82,8 @@ export interface ReactionRow {
   genes: { id: string; symbol: string }[];
   gaps: GapType[];
   evidence: number;
+  /** How sure we are (null on a database without migration 012). */
+  trust?: Trust | null;
 }
 
 const REACTION_ROW_SQL = `
@@ -115,7 +119,7 @@ export async function getPathwayReactions(pathwayId: string): Promise<ReactionRo
     `${REACTION_ROW_SQL} JOIN pathway_reaction pr ON pr.reaction_id = r.id WHERE pr.pathway_id = $1 ORDER BY r.id`,
     [pathwayId],
   );
-  return rows.map(toReactionRow);
+  return withTrust(rows.map(toReactionRow));
 }
 
 export async function getPathwayDeadEnds(pathwayId: string) {
@@ -159,13 +163,65 @@ export async function getReaction(id: string) {
   );
   const pubs = await getPublications(evidence.filter((e) => e.kind === "pmid").map((e) => e.ref as string));
   for (const e of evidence) if (e.kind === "pmid") e.publication = pubs.get(e.ref as string) ?? null;
+  const types = await getEvidenceTypes(id);
+  for (const e of evidence) e.evidence_type = types.get(`${e.kind}:${e.ref}`) ?? null;
   // Newest papers first; ones without details (not fetched yet, DOIs, links) after.
   evidence.sort((a, b) => (b.publication?.year ?? 0) - (a.publication?.year ?? 0));
-  return { ...detail, ...toReactionRow(row), pathways, geneClaims, evidence } as Row & ReactionRow & {
+  const elsewhere = await getSameReactionElsewhere(id);
+  const [withLevel] = await withTrust([toReactionRow(row)]);
+  return { ...detail, ...withLevel, pathways, geneClaims, evidence, elsewhere } as Row & ReactionRow & {
     pathways: Row[];
     geneClaims: Row[];
     evidence: Row[];
+    elsewhere: SameReaction[];
   };
+}
+
+/** How another reaction matches this one. */
+export type SameReactionMatch = "same" | "reversed" | "rhea";
+export type SameReaction = ReactionRow & { match: SameReactionMatch };
+
+/**
+ * The same chemistry in other places. Human-GEM repeats a reaction once per compartment
+ * (cytosol, mitochondria, peroxisome...), each with its own id. Two reactions match when
+ * they have the same molecules with the same amounts, ignoring the compartment. A match
+ * written the other way round counts too. As a fallback, reactions with the same Rhea id
+ * and EC numbers match.
+ */
+export async function getSameReactionElsewhere(id: string): Promise<SameReaction[]> {
+  const matches = await query(
+    `WITH me AS (
+       SELECT molecule_id, stoichiometry FROM reaction_participant WHERE reaction_id = $1
+     ), n AS (SELECT count(*) AS n FROM me),
+     cand AS (
+       SELECT rp.reaction_id, CASE WHEN rp.stoichiometry = me.stoichiometry THEN 1 ELSE -1 END AS dir
+       FROM me JOIN reaction_participant rp
+         ON rp.molecule_id = me.molecule_id AND abs(rp.stoichiometry) = abs(me.stoichiometry)
+       WHERE rp.reaction_id <> $1
+       GROUP BY 1, 2
+       HAVING count(*) = (SELECT n FROM n)
+          AND (SELECT count(*) FROM reaction_participant x WHERE x.reaction_id = rp.reaction_id) = (SELECT n FROM n)
+     )
+     SELECT reaction_id, max(dir)::int AS dir FROM cand GROUP BY 1
+     UNION ALL
+     SELECT o.id, 0 FROM reaction r
+       JOIN reaction o ON o.rhea_id = r.rhea_id AND o.ec_codes = r.ec_codes AND o.id <> r.id
+     WHERE r.id = $1 AND r.rhea_id IS NOT NULL
+     LIMIT 200`,
+    [id],
+  );
+  if (!matches.length) return [];
+  const best = new Map<string, SameReactionMatch>();
+  const rank = { same: 3, reversed: 2, rhea: 1 } as const;
+  for (const m of matches) {
+    const kind: SameReactionMatch = m.dir === 1 ? "same" : m.dir === -1 ? "reversed" : "rhea";
+    const prev = best.get(m.reaction_id);
+    if (!prev || rank[kind] > rank[prev]) best.set(m.reaction_id, kind);
+  }
+  const rows = await query(`${REACTION_ROW_SQL} WHERE r.id = ANY($1::text[]) ORDER BY r.id`, [[...best.keys()].slice(0, 50)]);
+  return rows
+    .map((r) => ({ ...toReactionRow(r), match: best.get(r.id as string)! }))
+    .sort((a, b) => rank[b.match] - rank[a.match] || a.id.localeCompare(b.id));
 }
 
 export interface Publication {
@@ -250,7 +306,7 @@ export async function getGene(id: string) {
      ORDER BY r.id LIMIT 300`,
     [g.id],
   );
-  return { ...g, reactions: reactions.map(toReactionRow) } as Row & { reactions: ReactionRow[] };
+  return { ...g, reactions: await withTrust(reactions.map(toReactionRow)) } as Row & { reactions: ReactionRow[] };
 }
 
 export interface SearchHit {
@@ -346,6 +402,23 @@ export async function search(q: string, limit = 6): Promise<SearchHit[]> {
       [likes, prefixes, limit, ids, term, lower],
     ),
   ]);
+  // A gene symbol search ("LDHA") also lists the reactions that gene's enzyme catalyses.
+  const exactGenes = genes.filter((g) => g.exact).slice(0, 2);
+  const seen = new Set(reactions.map((r) => r.id as string));
+  const geneReactions = exactGenes.length
+    ? (
+        await query(
+          `SELECT r.id, r.name, r.ec_codes, g.symbol,
+                  (SELECT string_agg(DISTINCT c.name, ', ')
+                     FROM reaction_participant rp JOIN compartment c ON c.id = rp.compartment_id
+                    WHERE rp.reaction_id = r.id) AS compartments
+             FROM claim cl JOIN reaction r ON r.id = cl.reaction_id JOIN gene g ON g.id = cl.gene_id
+            WHERE cl.gene_id = ANY($1::text[]) AND cl.predicate = 'catalyzed_by' AND cl.status = 'accepted'
+            ORDER BY g.symbol, length(r.name), r.id LIMIT $2`,
+          [exactGenes.map((g) => g.id), limit],
+        )
+      ).filter((r) => !seen.has(r.id as string))
+    : [];
   const hits: SearchHit[] = [
     ...pathways.map((p) => ({
       type: "pathway" as const,
@@ -379,6 +452,15 @@ export async function search(q: string, limit = 6): Promise<SearchHit[]> {
       href: `/reactions/${r.id}`,
       exact: !!r.exact,
     })),
+    ...geneReactions.map((r) => ({
+      type: "reaction" as const,
+      id: r.id,
+      label: r.name,
+      detail: [`Catalysed by ${r.symbol}`, r.ec_codes?.length ? `EC ${r.ec_codes[0]}` : null, r.compartments]
+        .filter(Boolean)
+        .join(" · "),
+      href: `/reactions/${r.id}`,
+    })),
   ];
   // Kinds with an exact match come first, so "lactate" leads with the metabolite, not LDHA.
   const exactTypes = new Set(hits.filter((h) => h.exact).map((h) => h.type));
@@ -388,77 +470,158 @@ export async function search(q: string, limit = 6): Promise<SearchHit[]> {
     .map(({ h }) => h);
 }
 
-export interface GapItem {
-  gap_type: GapType;
-  reaction_id: string | null;
-  reaction_name: string | null;
-  molecule_id: string | null;
-  molecule_name: string | null;
-  compartment_id: string | null;
-  pathway_id: string | null;
-  pathway_name: string | null;
-  submissions: number;
-  good: boolean;
-  hint_genes: string[] | null;
-  hint_ec: string[] | null;
+export type GapItem = GapFact;
+
+interface GapContext {
+  at: number;
+  pathwayOf: Map<string, { id: string; name: string; kind: string }>;
+  compartmentsOf: Map<string, string[]>;
+  reactionsAt: Map<string, string[]>;
+  hintCount: Map<string, number>;
+  upstream: Set<string>;
+  absent: Set<string>;
+  genesOf: Map<string, { id: string; symbol: string | null; papers: number | null; disease: boolean; known: boolean }[]>;
+  loaded: { diseases: boolean; publications: boolean };
+}
+declare global {
+  var __pathwaysGapContext: Promise<GapContext> | undefined;
 }
 
-export async function countGoodGaps(): Promise<number> {
-  const good = goodGapSql(await hasQualityTables());
-  const row = await queryOne(`SELECT count(*)::int AS n FROM gap g LEFT JOIN reaction r ON r.id = g.reaction_id WHERE ${good}`);
-  return (row?.n as number) ?? 0;
+/** What changes only with a data sync: pathways, compartments, genes, candidates. Cached for a few minutes. */
+function gapContext(): Promise<GapContext> {
+  const cached = globalThis.__pathwaysGapContext;
+  if (cached) {
+    return cached.then((c) => {
+      if (Date.now() - c.at < 5 * 60_000) return c;
+      globalThis.__pathwaysGapContext = undefined;
+      return gapContext();
+    });
+  }
+  const p = (async (): Promise<GapContext> => {
+    const quality = await hasQualityTables();
+    const [paths, comps, mrx, hints, flags, genes, meta] = await Promise.all([
+      query(
+        `SELECT DISTINCT ON (pr.reaction_id) pr.reaction_id, p.id, p.name, p.kind
+         FROM pathway_reaction pr JOIN pathway p ON p.id = pr.pathway_id ORDER BY pr.reaction_id, p.id`,
+      ),
+      query(`SELECT reaction_id, array_agg(DISTINCT compartment_id) AS c FROM reaction_participant GROUP BY reaction_id`),
+      query(
+        `SELECT DISTINCT rp.molecule_id, rp.compartment_id, rp.reaction_id FROM reaction_participant rp
+         JOIN gap g ON g.molecule_id = rp.molecule_id AND g.compartment_id = rp.compartment_id
+         ORDER BY rp.reaction_id`,
+      ),
+      quality ? query(`SELECT reaction_id, count(DISTINCT symbol)::int AS n FROM enzyme_hint GROUP BY reaction_id`) : [],
+      quality
+        ? query(`SELECT reaction_id, 'u' AS k FROM upstream_change UNION ALL SELECT reaction_id, 'a' FROM human_absence`)
+        : [],
+      query(
+        `SELECT x.reaction_id, x.gene_id, ge.symbol, ge.publications,
+                EXISTS (SELECT 1 FROM gene_disease d WHERE d.gene_id = x.gene_id) AS disease, bool_or(x.known) AS known
+         FROM (SELECT reaction_id, gene_id, true AS known FROM claim WHERE predicate = 'catalyzed_by' AND status = 'accepted'
+               ${quality ? "UNION ALL SELECT reaction_id, gene_id, false FROM enzyme_hint WHERE gene_id IS NOT NULL" : ""}) x
+         JOIN gene ge ON ge.id = x.gene_id
+         GROUP BY x.reaction_id, x.gene_id, ge.symbol, ge.publications`,
+      ),
+      queryOne(
+        `SELECT EXISTS (SELECT 1 FROM gene_disease) AS diseases, EXISTS (SELECT 1 FROM gene WHERE publications IS NOT NULL) AS publications`,
+      ),
+    ]);
+    const ctx: GapContext = {
+      at: Date.now(),
+      pathwayOf: new Map(paths.map((r) => [r.reaction_id, { id: r.id, name: r.name, kind: r.kind }])),
+      compartmentsOf: new Map(comps.map((r) => [r.reaction_id, r.c])),
+      reactionsAt: new Map(),
+      hintCount: new Map(hints.map((r) => [r.reaction_id, r.n])),
+      upstream: new Set(flags.filter((r) => r.k === "u").map((r) => r.reaction_id)),
+      absent: new Set(flags.filter((r) => r.k === "a").map((r) => r.reaction_id)),
+      genesOf: new Map(),
+      loaded: { diseases: !!meta?.diseases, publications: !!meta?.publications },
+    };
+    for (const r of mrx) {
+      const k = `${r.molecule_id}|${r.compartment_id}`;
+      ctx.reactionsAt.set(k, [...(ctx.reactionsAt.get(k) ?? []), r.reaction_id]);
+    }
+    for (const r of genes) {
+      const list = ctx.genesOf.get(r.reaction_id) ?? [];
+      list.push({ id: r.gene_id, symbol: r.symbol, papers: r.publications, disease: !!r.disease, known: !!r.known });
+      ctx.genesOf.set(r.reaction_id, list);
+    }
+    return ctx;
+  })();
+  globalThis.__pathwaysGapContext = p;
+  p.catch(() => (globalThis.__pathwaysGapContext = undefined));
+  return p;
 }
 
-export async function listGaps(opts: { type?: GapType; pathway?: string; good?: boolean; page?: number; pageSize?: number }) {
+/** Every gap, including dismissed ones, with what the filters need. */
+export async function loadGapFacts(): Promise<{ facts: GapFact[]; loaded: GapContext["loaded"] }> {
+  const quality = await hasQualityTables();
+  const [ctx, base, subs] = await Promise.all([
+    gapContext(),
+    query(
+      `WITH g AS (
+         SELECT gap_type, reaction_id, molecule_id, compartment_id, NULL::text AS dismissed FROM gap
+         ${quality ? "UNION ALL SELECT gap_type, reaction_id, molecule_id, compartment_id, reason FROM gap_dismissal" : ""})
+       SELECT g.*, r.name AS reaction_name, m.name AS molecule_name,
+              CASE WHEN cardinality(r.ec_codes) > 0 THEN r.ec_codes END AS hint_ec,
+              ${goodGapSql(quality)} AS good
+       FROM g LEFT JOIN reaction r ON r.id = g.reaction_id LEFT JOIN molecule m ON m.id = g.molecule_id`,
+    ),
+    query(
+      `SELECT gap_type, reaction_id, molecule_id, count(*)::int AS n FROM submission WHERE status = 'open'
+       GROUP BY gap_type, reaction_id, molecule_id`,
+    ),
+  ]);
+  const subCount = new Map(subs.map((s) => [`${s.gap_type}|${s.reaction_id ?? ""}|${s.molecule_id ?? ""}`, s.n as number]));
+  const facts = base.map((g): GapFact => {
+    const reactions = g.reaction_id ? [g.reaction_id] : (ctx.reactionsAt.get(`${g.molecule_id}|${g.compartment_id}`) ?? []);
+    const pathway = reactions.map((r: string) => ctx.pathwayOf.get(r)).find(Boolean) ?? null;
+    const genes = new Map<string, { papers: number | null; disease: boolean }>();
+    for (const r of reactions) for (const ge of ctx.genesOf.get(r) ?? []) genes.set(ge.id, ge);
+    const papers = [...genes.values()].map((x) => x.papers).filter((n): n is number => n !== null);
+    const known = g.reaction_id
+      ? [...new Set((ctx.genesOf.get(g.reaction_id) ?? []).filter((x) => x.known && x.symbol).map((x) => x.symbol!))].sort()
+      : [];
+    return {
+      gap_type: g.gap_type,
+      reaction_id: g.reaction_id,
+      reaction_name: g.reaction_name,
+      molecule_id: g.molecule_id,
+      molecule_name: g.molecule_name,
+      compartment_id: g.compartment_id,
+      pathway_id: pathway?.id ?? null,
+      pathway_name: pathway?.name ?? null,
+      pathway_kind: pathway?.kind ?? null,
+      compartments: g.reaction_id ? (ctx.compartmentsOf.get(g.reaction_id) ?? []) : g.compartment_id ? [g.compartment_id] : [],
+      submissions: subCount.get(`${g.gap_type}|${g.reaction_id ?? ""}|${g.molecule_id ?? ""}`) ?? 0,
+      dismissed: g.dismissed,
+      fixed_upstream: !!g.reaction_id && ctx.upstream.has(g.reaction_id),
+      not_human: !!g.reaction_id && ctx.absent.has(g.reaction_id),
+      good: !!g.good && !g.dismissed,
+      hint_count: g.reaction_id ? (ctx.hintCount.get(g.reaction_id) ?? 0) : 0,
+      genes: genes.size,
+      disease_genes: [...genes.values()].filter((x) => x.disease).length,
+      papers: papers.length ? Math.max(...papers) : null,
+      hint_genes: g.gap_type === "unsupported_reaction" && known.length ? known : null,
+      hint_ec: g.hint_ec ?? null,
+    };
+  });
+  return { facts, loaded: ctx.loaded };
+}
+
+/** Filtered, sorted and paged gaps, with counts for every filter value. */
+export async function listGaps(query: GapQuery, opts: { page?: number; pageSize?: number } = {}) {
   const pageSize = opts.pageSize ?? 25;
   const page = Math.max(1, opts.page ?? 1);
-  const params: unknown[] = [];
-  const where: string[] = [];
-  if (opts.type) {
-    params.push(opts.type);
-    where.push(`g.gap_type = $${params.length}`);
-  }
-  if (opts.pathway) {
-    params.push(opts.pathway);
-    where.push(`p.id = $${params.length}`);
-  }
-  const quality = await hasQualityTables();
-  const GOOD_GAP_SQL = goodGapSql(quality);
-  if (opts.good) where.push(GOOD_GAP_SQL);
-  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const base = `
-    FROM gap g
-    LEFT JOIN reaction r ON r.id = g.reaction_id
-    LEFT JOIN molecule m ON m.id = g.molecule_id
-    LEFT JOIN LATERAL (
-      SELECT p.id, p.name FROM pathway_reaction pr JOIN pathway p ON p.id = pr.pathway_id
-      WHERE pr.reaction_id = COALESCE(g.reaction_id, (
-        SELECT rp.reaction_id FROM reaction_participant rp
-        WHERE rp.molecule_id = g.molecule_id AND rp.compartment_id = g.compartment_id LIMIT 1))
-      LIMIT 1) p ON true
-    ${whereSql}`;
-  const total = await queryOne(`SELECT count(*)::int AS n ${base}`, params);
-  const rows = await query<GapItem & Row>(
-    `SELECT g.gap_type, g.reaction_id, r.name AS reaction_name, g.molecule_id, m.name AS molecule_name,
-            g.compartment_id, p.id AS pathway_id, p.name AS pathway_name,
-            (SELECT count(*)::int FROM submission s
-              WHERE s.status = 'open' AND s.gap_type = g.gap_type
-                AND s.reaction_id IS NOT DISTINCT FROM g.reaction_id
-                AND s.molecule_id IS NOT DISTINCT FROM g.molecule_id) AS submissions,
-            ${GOOD_GAP_SQL} AS good,
-            CASE WHEN g.gap_type = 'unsupported_reaction' THEN (
-              SELECT array_agg(DISTINCT ge.symbol) FROM claim c JOIN gene ge ON ge.id = c.gene_id
-              WHERE c.reaction_id = g.reaction_id AND c.predicate = 'catalyzed_by' AND c.status = 'accepted') END AS hint_genes,
-            CASE WHEN cardinality(r.ec_codes) > 0 THEN r.ec_codes END AS hint_ec
-     ${base}
-     ORDER BY ${quality ? "EXISTS (SELECT 1 FROM upstream_change u WHERE u.reaction_id = g.reaction_id) OR EXISTS (SELECT 1 FROM human_absence a WHERE a.reaction_id = g.reaction_id)," : ""}
-              CASE g.gap_type WHEN 'orphan_reaction' THEN 0 WHEN 'dead_end_metabolite' THEN 1
-                              WHEN 'unmapped_reaction' THEN 2 ELSE 3 END,
-              p.name NULLS LAST, COALESCE(r.name, m.name)
-     LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
-    params,
-  );
-  return { rows: rows as GapItem[], total: (total?.n as number) ?? 0, page, pageSize };
+  const { facts, loaded } = await loadGapFacts();
+  const { rows, options } = applyGapQuery(facts, query, loaded);
+  return {
+    rows: rows.slice((page - 1) * pageSize, page * pageSize),
+    total: rows.length,
+    page,
+    pageSize,
+    options,
+  };
 }
 
 export async function genesForPicker(q: string) {
@@ -577,4 +740,75 @@ export async function getExpression(geneId: string): Promise<{ tissue: string; n
     `SELECT tissue, ntpm::float8 AS ntpm FROM gene_expression WHERE gene_id = $1 ORDER BY ntpm DESC`,
     [geneId],
   )) as unknown as { tissue: string; ntpm: number }[];
+}
+
+export interface PathwayCredit {
+  contributors: { id: string; name: string; accepted: number; last: string }[];
+  lastChanged: string | null;
+  lastChangedBy: string | null;
+}
+
+/** People whose accepted contributions improved this pathway's reactions, and when it last changed. */
+export async function getPathwayCredit(id: string): Promise<PathwayCredit> {
+  const contributors = (await query(
+    `SELECT u.id, u.name, count(*)::int AS accepted, max(coalesce(s.resolved_at, s.created_at))::text AS last
+       FROM submission s
+       JOIN pathway_reaction pr ON pr.reaction_id = s.reaction_id AND pr.pathway_id = $1
+       JOIN app_user u ON u.id = s.user_id
+      WHERE s.status = 'accepted'
+      GROUP BY u.id, u.name
+      ORDER BY accepted DESC, last DESC, u.name`,
+    [id],
+  )) as PathwayCredit["contributors"];
+  const layout = await queryOne(
+    `SELECT l.updated_at::text AS at, u.name FROM pathway_layout l LEFT JOIN app_user u ON u.id = l.updated_by WHERE l.pathway_id = $1`,
+    [id],
+  );
+  const latest = contributors.reduce<{ at: string; name: string } | null>(
+    (best, c) => (!best || new Date(c.last) > new Date(best.at) ? { at: c.last, name: c.name } : best),
+    null,
+  );
+  let last = latest;
+  if (layout && (!last || new Date(layout.at as string) > new Date(last.at))) last = { at: layout.at as string, name: (layout.name as string) ?? null };
+  return { contributors, lastChanged: last?.at ?? null, lastChangedBy: last?.name ?? null };
+}
+
+export interface GeneDisease {
+  disease: string;
+  mim_id: string | null;
+  description: string | null;
+  genes: { id: string; symbol: string }[];
+}
+
+/** Diseases UniProt links to any of these genes, one entry per disease with the genes behind it. */
+export async function getGeneDiseases(geneIds: string[]): Promise<GeneDisease[]> {
+  if (!geneIds.length) return [];
+  const rows = await query(
+    // to_jsonb: works before migration 014 reaches the database (description is then null).
+    `SELECT d.disease, d.mim_id, to_jsonb(d) ->> 'description' AS description, g.id AS gene_id, COALESCE(g.symbol, g.id) AS symbol
+     FROM gene_disease d JOIN gene g ON g.id = d.gene_id
+     WHERE d.gene_id = ANY($1::text[])
+     ORDER BY d.disease, g.symbol`,
+    [geneIds],
+  );
+  const byDisease = new Map<string, GeneDisease>();
+  for (const r of rows) {
+    const key = r.disease as string;
+    const entry = byDisease.get(key) ?? {
+      disease: key,
+      mim_id: (r.mim_id as string) ?? null,
+      description: (r.description as string) ?? null,
+      genes: [],
+    };
+    entry.genes.push({ id: r.gene_id as string, symbol: r.symbol as string });
+    byDisease.set(key, entry);
+  }
+  return [...byDisease.values()];
+}
+
+/** Gene ids (from the given list) that UniProt links to at least one disease. */
+export async function diseaseLinkedGenes(geneIds: string[]): Promise<Set<string>> {
+  if (!geneIds.length) return new Set();
+  const rows = await query(`SELECT DISTINCT gene_id FROM gene_disease WHERE gene_id = ANY($1::text[])`, [geneIds]);
+  return new Set(rows.map((r) => r.gene_id as string));
 }

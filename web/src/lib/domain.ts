@@ -150,6 +150,39 @@ export function reactionTitle(name: string, id: string, participants?: Participa
   return `${left.join(" + ") || "∅"} → ${right.join(" + ") || "∅"}`;
 }
 
+export function compartmentName(id: string): string {
+  return COMPARTMENT_NAMES[id] ?? id;
+}
+
+/**
+ * Where a reaction happens. A reaction whose participants all sit in one compartment
+ * happens there. When a molecule is used up in one compartment and made in another,
+ * the reaction moves it across a membrane (transport).
+ */
+export function reactionLocation(participants: Participant[]): {
+  compartments: string[];
+  moves: { names: string[]; from: string; to: string }[];
+} {
+  const compartments = [...new Set(participants.map((p) => p.compartment_id))].sort((a, b) =>
+    compartmentName(a).localeCompare(compartmentName(b)),
+  );
+  const moves = new Map<string, { names: string[]; from: string; to: string }>();
+  for (const a of participants) {
+    if (a.stoichiometry >= 0) continue;
+    const b = participants.find(
+      (p) => p.molecule_id === a.molecule_id && p.stoichiometry > 0 && p.compartment_id !== a.compartment_id,
+    );
+    if (!b) continue;
+    const key = `${a.compartment_id}>${b.compartment_id}`;
+    const m = moves.get(key) ?? { names: [], from: a.compartment_id, to: b.compartment_id };
+    m.names.push(a.name);
+    moves.set(key, m);
+  }
+  // Show the main molecules first; cofactors like H+ ride along.
+  for (const m of moves.values()) m.names.sort((x, y) => Number(isCurrency(x)) - Number(isCurrency(y)));
+  return { compartments, moves: [...moves.values()] };
+}
+
 export function formatCoefficient(n: number): string {
   const a = Math.abs(n);
   return a === 1 ? "" : `${Number.isInteger(a) ? a : a.toFixed(2)} `;
@@ -266,3 +299,9 @@ export const DISMISS_REASONS = {
 } as const;
 export type DismissReason = keyof typeof DISMISS_REASONS;
 export const isDismissReason = (v: string): v is DismissReason => v in DISMISS_REASONS;
+
+/**
+ * Most candidates for one EC number means the EC is a family-wide one (cytochrome P450s,
+ * phospholipases): a hint, not a quick answer.
+ */
+export const FOCUSED_HINTS = 5;

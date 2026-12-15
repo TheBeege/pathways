@@ -1,5 +1,6 @@
 /** Bulk downloads: TSV tables and SBML (Level 3, with the fbc package for gene associations). */
 import { createHash } from "node:crypto";
+import { ALWAYS_CITE, refWithDoi } from "./citation";
 import { query } from "./db";
 
 export const EXPORTS = {
@@ -7,7 +8,7 @@ export const EXPORTS = {
   "metabolites.tsv": "Every metabolite with formula, charge and cross-references (ChEBI, HMDB, KEGG, MetaNetX, PubChem, InChI).",
   "genes.tsv": "Every enzyme gene with Ensembl, UniProt and NCBI Gene ids.",
   "gaps.tsv": "Every open gap, by type, with its reaction or metabolite and pathway.",
-  "evidence.tsv": "Every claim (reaction occurs, or reaction catalyzed by gene) with its citations and source, including accepted community contributions.",
+  "evidence.tsv": "Every claim (reaction occurs, or reaction catalyzed by gene) with its citations, source and evidence type (with its ECO term), including accepted community contributions.",
   "contributions.tsv": "Accepted community contributions with their authors (ORCID iDs where available).",
   "network.sbml": "The whole reaction network as SBML Level 3 Version 1 with FBC v2 gene associations. Pathways are SBML groups.",
   "release.json": "What this download is: data version, date, counts, and a SHA-256 checksum of every file above, with a citation.",
@@ -92,7 +93,8 @@ async function buildRelease(siteUrl: string): Promise<string> {
         version,
         license: "CC BY 4.0 (data), MIT (code)",
         citation: citationFor(version, siteUrl),
-        cite_also: "Robinson JL, et al. An atlas of human metabolism. Sci Signal. 2020;13(624):eaaz1482. doi:10.1126/scisignal.aaz1482",
+        cite_also: ALWAYS_CITE.map(refWithDoi),
+        how_to_cite: `${siteUrl}/cite`,
         releases: `${REPO}/releases`,
         files,
       },
@@ -160,13 +162,14 @@ export async function buildExport(name: ExportName, siteUrl = ""): Promise<{ bod
     case "evidence.tsv": {
       const rows = await query(
         `SELECT c.id AS claim_id, c.predicate, c.reaction_id, g.symbol AS gene_symbol, c.gene_id, c.source_id AS source,
-                c.submission_id, e.kind AS evidence_kind, e.ref AS evidence_ref
+                c.submission_id, e.kind AS evidence_kind, e.ref AS evidence_ref, t.evidence_type, et.eco_id
          FROM claim c LEFT JOIN gene g ON g.id = c.gene_id LEFT JOIN evidence e ON e.claim_id = c.id
+         LEFT JOIN evidence_typed t ON t.evidence_id = e.id LEFT JOIN evidence_type et ON et.id = t.evidence_type
          WHERE c.status = 'accepted' ORDER BY c.reaction_id, c.id`,
       );
       return {
         type: "text/tab-separated-values",
-        body: tsv(["claim_id", "predicate", "reaction_id", "gene_symbol", "gene_id", "source", "submission_id", "evidence_kind", "evidence_ref"], rows),
+        body: tsv(["claim_id", "predicate", "reaction_id", "gene_symbol", "gene_id", "source", "submission_id", "evidence_kind", "evidence_ref", "evidence_type", "eco_id"], rows),
       };
     }
     case "contributions.tsv": {
