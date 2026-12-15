@@ -26,6 +26,7 @@ const PAGES = [
   "/guide",
   "/contribute/paper?ref=12345678&add=MAR04388",
   "/downloads",
+  "/cite",
   "/about",
   "/signin",
 ];

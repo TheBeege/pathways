@@ -1,5 +1,6 @@
 /** Bulk downloads: TSV tables and SBML (Level 3, with the fbc package for gene associations). */
 import { createHash } from "node:crypto";
+import { ALWAYS_CITE, refWithDoi } from "./citation";
 import { query } from "./db";
 
 export const EXPORTS = {
@@ -92,7 +93,8 @@ async function buildRelease(siteUrl: string): Promise<string> {
         version,
         license: "CC BY 4.0 (data), MIT (code)",
         citation: citationFor(version, siteUrl),
-        cite_also: "Robinson JL, et al. An atlas of human metabolism. Sci Signal. 2020;13(624):eaaz1482. doi:10.1126/scisignal.aaz1482",
+        cite_also: ALWAYS_CITE.map(refWithDoi),
+        how_to_cite: `${siteUrl}/cite`,
         releases: `${REPO}/releases`,
         files,
       },

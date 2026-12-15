@@ -2,7 +2,10 @@ import { ReportsSection } from "@/components/reports-section";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CiteThis } from "@/components/cite-this";
 import { Follow } from "@/components/follow";
+import { dataVersion } from "@/lib/export";
+import { siteUrl } from "@/lib/site";
 import { getUser } from "@/lib/auth";
 import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getGeneDiseases, getReaction } from "@/lib/data";
@@ -29,7 +32,7 @@ export async function generateMetadata({ params }: PageProps<"/reactions/[id]">)
 
 export default async function ReactionPage({ params }: PageProps<"/reactions/[id]">) {
   const { id } = await params;
-  const [r, user] = await Promise.all([getReaction(id), getUser()]);
+  const [r, user, version] = await Promise.all([getReaction(id), getUser(), dataVersion()]);
   if (!r) notFound();
   const [submissions, diseases] = await Promise.all([
     listSubmissions({ reactionId: id, viewerId: user?.id }),
@@ -236,6 +239,9 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
               <ExternalId label="BiGG" id={r.bigg_id} href={r.bigg_id ? `http://bigg.ucsd.edu/universal/reactions/${r.bigg_id}` : undefined} />
               <ExternalId label="KEGG" id={r.kegg_id} href={r.kegg_id ? `https://www.kegg.jp/entry/${r.kegg_id}` : undefined} />
             </dl>
+          </Section>
+          <Section title="Cite this reaction" id="cite">
+            <CiteThis target={{ kind: "reaction", name: title, id: r.id, url: `${siteUrl()}/reactions/${r.id}`, version: version.label }} />
           </Section>
           <p className="text-xs text-faint">
             <Link className="hover:underline" href={`/api/reactions/${r.id}`}>
