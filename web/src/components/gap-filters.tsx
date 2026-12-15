@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { DEFAULT_STATUS, gapQueryString, isDefaultStatus, type FacetOptions, type GapFacetId, type GapQuery } from "@/lib/gap-filters";
+import { tissueLabel } from "@/lib/tissue-scale";
 import { FacetChips } from "./facet-chips";
 
 /**
@@ -14,11 +15,14 @@ export function GapFilters({
   options,
   pathways,
   total,
+  tissues = [],
 }: {
   query: GapQuery;
   options: FacetOptions[];
   pathways: { id: string; name: string }[];
   total: number;
+  /** Tissues with expression data (Human Protein Atlas); the tissue filter is hidden without them. */
+  tissues?: string[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -40,6 +44,7 @@ export function GapFilters({
   const changed =
     !!query.q ||
     !!query.pathway ||
+    !!query.tissue ||
     options.some((f) => (f.id === "status" ? !isDefaultStatus(query.selected.status) : !!query.selected[f.id]?.length));
 
   const row = (f: FacetOptions) => (
@@ -96,6 +101,27 @@ export function GapFilters({
             ))}
           </select>
         </div>
+        {tissues.length > 0 && (
+          <div className="w-full sm:w-auto">
+            <label htmlFor="gap-tissue" className="mb-1 block text-sm font-medium">
+              Active in tissue
+            </label>
+            <select
+              id="gap-tissue"
+              value={query.tissue ?? ""}
+              onChange={(e) => go({ ...query, tissue: e.target.value || undefined })}
+              aria-describedby={query.tissue ? "gap-tissue-help" : undefined}
+              className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm sm:w-56"
+            >
+              <option value="">Any tissue</option>
+              {tissues.map((t) => (
+                <option key={t} value={t}>
+                  {tissueLabel(t)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <button className="sr-only">Search</button>
       </form>
 
@@ -111,6 +137,13 @@ export function GapFilters({
         )}
       </div>
 
+      {query.tissue && (
+        <p id="gap-tissue-help" className="mt-3 max-w-3xl text-sm text-muted">
+          Showing gaps in reactions {tissueLabel(query.tissue).toLowerCase()} can run: the enzymes, or a candidate
+          enzyme, are made there (Human Protein Atlas RNA, at least 1 nTPM), or for a dead end, a reaction that touches it
+          is. Gaps with no enzyme or candidate to check are left out.
+        </p>
+      )}
       <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
         <p className={`text-muted ${pending ? "opacity-60" : ""}`} aria-live="polite">
           {total.toLocaleString("en-US")} {total === 1 ? "gap" : "gaps"} match.

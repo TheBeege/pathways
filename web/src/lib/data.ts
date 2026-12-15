@@ -4,6 +4,7 @@ import { networkClusters } from "./grouping";
 import { getEvidenceTypes, withTrust, type Trust } from "./trust";
 import { categoryOf, isCurrency, type GapType, type Participant } from "./domain";
 import { applyGapQuery, type GapFact, type GapQuery } from "./gap-filters";
+import { genesExpressedIn, reactionsActiveIn } from "./tissue";
 
 export interface Stats {
   reactions: number;
@@ -606,6 +607,8 @@ export async function loadGapFacts(): Promise<{ facts: GapFact[]; loaded: GapCon
       papers: papers.length ? Math.max(...papers) : null,
       hint_genes: g.gap_type === "unsupported_reaction" && known.length ? known : null,
       hint_ec: g.hint_ec ?? null,
+      near_reactions: reactions,
+      gene_ids: [...genes.keys()],
     };
   });
   return { facts, loaded: ctx.loaded };
@@ -616,7 +619,19 @@ export async function listGaps(query: GapQuery, opts: { page?: number; pageSize?
   const pageSize = opts.pageSize ?? 25;
   const page = Math.max(1, opts.page ?? 1);
   const { facts, loaded } = await loadGapFacts();
-  const { rows, options } = applyGapQuery(facts, query, loaded);
+  let activeIn: ((g: GapFact) => boolean) | undefined;
+  if (query.tissue) {
+    const tissue = query.tissue;
+    const [reactions, genes] = await Promise.all([
+      reactionsActiveIn(tissue),
+      genesExpressedIn(tissue, [...new Set(facts.flatMap((g) => g.gene_ids))]),
+    ]);
+    // A reaction gap counts when the tissue makes its enzymes (by the gene rule) or one of its
+    // candidate enzymes; a dead end when the tissue runs a reaction that touches it.
+    activeIn = (g) =>
+      g.near_reactions.some((r) => reactions.has(r)) || (!!g.reaction_id && g.gene_ids.some((id) => genes.has(id)));
+  }
+  const { rows, options } = applyGapQuery(facts, query, loaded, activeIn);
   return {
     rows: rows.slice((page - 1) * pageSize, page * pageSize),
     total: rows.length,

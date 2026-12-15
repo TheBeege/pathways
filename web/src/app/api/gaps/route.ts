@@ -4,7 +4,7 @@ import { parseGapQuery, statusOf } from "@/lib/gap-filters";
 
 /**
  * Gaps with the same filters as the gaps page (type, status, ease, cands, mol, does, where,
- * disease, papers, pathway, q). Unlike the page, every status except dismissed is returned
+ * disease, papers, pathway, tissue, q). Unlike the page, every status except dismissed is returned
  * unless ?status= is given.
  */
 export async function GET(req: NextRequest) {
@@ -19,7 +19,11 @@ export async function GET(req: NextRequest) {
     pageSize: Math.min(200, Number(sp.get("pageSize")) || 50),
   });
   return NextResponse.json({
-    rows: rows.map((g) => ({ ...g, status: statusOf(g) })),
+        rows: rows.map((g) => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { near_reactions, gene_ids, ...rest } = g;
+      return { ...rest, status: statusOf(g) };
+    }),
     total,
     page,
     pageSize,

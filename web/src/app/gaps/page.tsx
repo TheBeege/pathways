@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { listGaps, listPathways } from "@/lib/data";
+import { listTissues } from "@/lib/tissue";
 import { COMPARTMENT_NAMES, DISMISS_REASONS, GAP_TYPES, isDismissReason } from "@/lib/domain";
 import { gapQueryString, parseGapQuery, statusOf } from "@/lib/gap-filters";
 import { Container, Pagination } from "@/components/ui";
@@ -13,7 +14,7 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
   const sp = await searchParams;
   const query = parseGapQuery((k) => sp[k]);
   const page = Number(sp.page) || 1;
-  const [gaps, pathways] = await Promise.all([listGaps(query, { page }), listPathways()]);
+  const [gaps, pathways, tissues] = await Promise.all([listGaps(query, { page }), listPathways(), listTissues()]);
   const notes = await gapNotes(gaps.rows.map((g) => g.reaction_id).filter((id): id is string => !!id));
   const typeSel = query.selected.type ?? [];
   const oneType = typeSel.length === 1 && typeSel[0] in GAP_TYPES ? GAP_TYPES[typeSel[0] as keyof typeof GAP_TYPES] : null;
@@ -46,6 +47,7 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
         options={gaps.options}
         pathways={pathways.filter((p) => p.anyGapReactions > 0).map((p) => ({ id: p.id, name: p.name }))}
         total={gaps.total}
+        tissues={tissues}
       />
       {oneType && <p className="mt-4 max-w-3xl text-sm text-muted">{oneType.description} {oneType.help}</p>}
       {goodOnly && (

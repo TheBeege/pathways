@@ -39,6 +39,19 @@ export function GET(req: NextRequest) {
           responses: { 200: json("Pathway (or a TSV / SBML file)"), 404: notFound },
         },
       },
+      "/api/pathways/{id}/tissue": {
+        get: {
+          summary: "How strongly each reaction's enzymes are made in a tissue (Human Protein Atlas RNA, nTPM)",
+          description:
+            "A reaction's level follows its gene rule: the lowest subunit of a complex, the highest of alternative enzymes. Below 1 nTPM, HPA counts a gene as not detected. Without tissue, lists the tissues.",
+          parameters: [
+            idParam("id", "glycolysis-gluconeogenesis"),
+            { name: "tissue", in: "query", schema: { type: "string" }, example: "liver" },
+            { name: "vs", in: "query", schema: { type: "string" }, description: "A second tissue to compare with", example: "skeletal muscle" },
+          ],
+          responses: { 200: json("{levels: {tissue: {reactionId: {ntpm, gene}}}} or {tissues}"), 400: json("Unknown tissue"), 404: notFound },
+        },
+      },
       "/api/reactions/{id}": {
         get: { summary: "One reaction with enzymes, evidence, identifiers and gaps", parameters: [idParam("id", "MAR04394")], responses: { 200: json("Reaction"), 404: notFound } },
       },
@@ -68,6 +81,7 @@ export function GET(req: NextRequest) {
             { name: "papers", in: "query", schema: { type: "string" }, description: "few (<25), some (25–249), many (250+), nogene" },
             { name: "q", in: "query", schema: { type: "string" }, description: "Name or id contains" },
             { name: "pathway", in: "query", schema: { type: "string" } },
+            { name: "tissue", in: "query", schema: { type: "string" }, description: "Only gaps in reactions this tissue runs (HPA RNA ≥ 1 nTPM), e.g. liver" },
             { name: "page", in: "query", schema: { type: "integer", default: 1 } },
             { name: "pageSize", in: "query", schema: { type: "integer", maximum: 200, default: 50 } },
           ],

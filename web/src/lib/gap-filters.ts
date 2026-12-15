@@ -38,6 +38,10 @@ export interface GapFact {
   papers: number | null;
   hint_genes: string[] | null;
   hint_ec: string[] | null;
+  /** Reactions the tissue filter checks: the gap's own reaction, or those around a dead end. */
+  near_reactions: string[];
+  /** Known and candidate enzyme genes of those reactions. */
+  gene_ids: string[];
 }
 
 export type GapFacetId = "status" | "type" | "ease" | "cands" | "class" | "process" | "where" | "disease" | "papers";
@@ -134,6 +138,8 @@ export interface GapQuery {
   selected: GapSelection;
   pathway?: string;
   q?: string;
+  /** Only gaps in reactions this tissue runs (HPA RNA, nTPM ≥ 1). */
+  tissue?: string;
 }
 
 export function statusOf(g: GapFact): GapStatus {
@@ -219,7 +225,8 @@ export function parseGapQuery(get: (param: string) => string | string[] | undefi
   if (one(get("good")) === "1" && !selected.ease) selected.ease = ["good"];
   const pathway = one(get("pathway")) || undefined;
   const q = one(get("q"))?.trim() || undefined;
-  return { selected, pathway, q };
+  const tissue = one(get("tissue"))?.trim() || undefined;
+  return { selected, pathway, q, tissue };
 }
 
 export function isDefaultStatus(v: string[] | undefined): boolean {
@@ -240,6 +247,7 @@ export function gapQueryString(q: GapQuery, page = 1): string {
   }
   if (q.pathway) p.set("pathway", q.pathway);
   if (q.q) p.set("q", q.q);
+  if (q.tissue) p.set("tissue", q.tissue);
   if (page > 1) p.set("page", String(page));
   const s = p.toString().replace(/%2C/g, ",");
   return s ? `?${s}` : "";
@@ -259,12 +267,15 @@ export function applyGapQuery(
   facts: GapFact[],
   query: GapQuery,
   loaded: { diseases: boolean; publications: boolean },
+  /** With a tissue picked: whether a gap is in a reaction that tissue runs. */
+  activeIn?: (g: GapFact) => boolean,
 ): { rows: GapFact[]; options: FacetOptions[] } {
   const facets = GAP_FACETS.filter((f) => !f.needs || loaded[f.needs]);
   const term = query.q?.toLowerCase();
   const tagged = facts
     .filter(
       (g) =>
+        (!activeIn || activeIn(g)) &&
         (!query.pathway || g.pathway_id === query.pathway) &&
         (!term ||
           [g.reaction_name, g.reaction_id, g.molecule_name, g.molecule_id].some((s) => s?.toLowerCase().includes(term))),
