@@ -176,11 +176,47 @@ export async function markReadAction() {
 }
 
 export async function overlayAction(text: string, opts: { background?: string; excludeHubs?: boolean } = {}) {
-  const { parseOverlay, resolveOverlay } = await import("@/lib/overlay");
-  return resolveOverlay(parseOverlay(String(text ?? "").slice(0, 400_000)), {
+  const { parseOverlayTable, resolveOverlay } = await import("@/lib/overlay");
+  const { items, columns } = parseOverlayTable(String(text ?? "").slice(0, 400_000));
+  return resolveOverlay(items, {
     background: typeof opts.background === "string" ? opts.background.slice(0, 400_000) : undefined,
     excludeHubs: opts.excludeHubs !== false,
+    columns,
   });
+}
+
+/** Two pasted lists compared: only in one, only in the other, in both. */
+export async function compareOverlayAction(
+  text1: string,
+  text2: string,
+  opts: { background?: string; excludeHubs?: boolean; names?: [string, string] } = {},
+) {
+  const { parseOverlay, compareOverlay } = await import("@/lib/overlay");
+  const name = (v: unknown, d: string) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 60) : d);
+  return compareOverlay(parseOverlay(String(text1 ?? "").slice(0, 400_000)), parseOverlay(String(text2 ?? "").slice(0, 400_000)), {
+    background: typeof opts.background === "string" ? opts.background.slice(0, 400_000) : undefined,
+    excludeHubs: opts.excludeHubs !== false,
+    names: [name(opts.names?.[0], "List 1"), name(opts.names?.[1], "List 2")],
+  });
+}
+
+/** Store the pasted lists under a random link, only when the user asks for one. */
+export async function createOverlayShareAction(
+  payload: unknown,
+): Promise<{ token: string; deleteKey: string; expiresAt: string } | { error: string }> {
+  const { cleanShare, createShare } = await import("@/lib/overlay-share");
+  const clean = cleanShare(payload);
+  if (!clean) return { error: "There's nothing to share, or the list is too long to share." };
+  try {
+    return await createShare(clean);
+  } catch {
+    return { error: "Couldn't create a link. Please try again." };
+  }
+}
+
+export async function deleteOverlayShareAction(token: string, deleteKey: string): Promise<boolean> {
+  const { deleteShare } = await import("@/lib/overlay-share");
+  return deleteShare(String(token), String(deleteKey));
 }
 
 export async function saveLayoutAction(pathwayId: string, positions: Record<string, [number, number]> | null): Promise<ActionState> {
