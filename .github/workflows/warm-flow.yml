@@ -1,0 +1,46 @@
+name: Warm the flow map
+
+# Laying out the flow map (/map/flow) takes a few seconds. The site saves each layout in a shared
+# cache, but the first visitor after a deploy or a data sync would still wait for it. This loads
+# every layout once, right after a production deploy finishes and after each Sync data run, so
+# real visitors always get a saved copy.
+on:
+  status:
+  workflow_run:
+    workflows: ["Sync data"]
+    types: [completed]
+  workflow_dispatch:
+
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    # Vercel reports each deploy as a commit status; only warm when a deploy of main succeeds.
+    if: >-
+      github.repository == 'TheBeege/pathways' && (
+        github.event_name != 'status' || (
+          github.event.context == 'Vercel' && github.event.state == 'success' &&
+          contains(github.event.branches.*.name, 'main')))
+    env:
+      SITE: ${{ vars.PATHWAYS_URL || 'https://pathways.beege.works' }}
+    steps:
+      - name: Wait for the site to notice the new data
+        # The site checks the data version at most every 5 minutes, and the first request after
+        # that still gets the old one while it refreshes, so wait, then poke it once.
+        if: github.event_name == 'workflow_run'
+        run: |
+          sleep 330
+          curl -fsS -o /dev/null --max-time 120 "$SITE/map/flow" || true
+          sleep 15
+      - name: Load every flow layout
+        run: |
+          set -u
+          failed=0
+          for links in "" "links=more"; do
+            for layout in "" "layout=class" "layout=process" "layout=neighborhood"; do
+              q=$(printf '%s&%s' "$links" "$layout" | sed 's/^&//; s/&$//')
+              url="$SITE/map/flow${q:+?$q}"
+              if curl -fsS -o /dev/null --retry 3 --retry-delay 10 --retry-all-errors --max-time 120 \
+                   -w "%{http_code} %{time_total}s $url\n" "$url"; then :; else failed=1; fi
+            done
+          done
+          exit $failed

@@ -177,22 +177,38 @@ const TTL = 10 * 60 * 1000;
  * Laying out the flow map takes one to three seconds (the database query, then ELK), which made the
  * Flow tab feel stuck. Each layout is kept in Next's shared data cache, so it survives cold starts
  * and is shared by every server instance; after a day the old copy is still served while a fresh
- * one is built in the background. The in-memory map in front saves the cache read on a warm server.
+ * one is built in the background. The cache key includes when the data was last imported, so a
+ * Sync data run starts fresh layouts (the "Warm the flow map" workflow then builds them). The
+ * in-memory map in front saves the cache read on a warm server.
  */
-const sharedFlow = unstable_cache((detail: FlowDetail, layout: FlowLayout) => buildFlow(detail, layout), ["flow-map-v1"], {
-  revalidate: 24 * 60 * 60,
-  tags: ["flow"],
-});
+const sharedFlow = (version: string) =>
+  unstable_cache((detail: FlowDetail, layout: FlowLayout) => buildFlow(detail, layout), ["flow-map-v2", version], {
+    revalidate: 24 * 60 * 60,
+    tags: ["flow"],
+  });
+
+/** When the data was last imported. Also cached (checked again at most every 5 minutes, in the background) so a saved map needs no database call. */
+const VERSION_TTL = 5 * 60;
+const dataVersion = unstable_cache(
+  async (): Promise<string> => {
+    const rows = (await query(`SELECT max(imported_at)::text AS v FROM source`)) as { v: string | null }[];
+    return rows[0]?.v ?? "none";
+  },
+  ["flow-data-version"],
+  { revalidate: VERSION_TTL, tags: ["flow"] },
+);
 
 export function getFlow(detail: FlowDetail = "backbone", layout: FlowLayout = "flat"): Promise<Flow> {
   const key = `${detail}:${layout}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.flow;
-  // Outside a Next server (scripts, tests) there is no data cache: build directly.
-  const flow = sharedFlow(detail, layout).catch((e: unknown) => {
-    if (e instanceof Error && /incrementalCache|static generation store/i.test(e.message)) return buildFlow(detail, layout);
-    throw e;
-  });
+  const flow = dataVersion()
+    .then((version) => sharedFlow(version)(detail, layout))
+    .catch((e: unknown) => {
+      // Outside a Next server (scripts, tests) there is no data cache: build directly.
+      if (e instanceof Error && /incrementalCache|static generation store/i.test(e.message)) return buildFlow(detail, layout);
+      throw e;
+    });
   cache.set(key, { at: Date.now(), flow });
   flow.catch(() => cache.delete(key));
   return flow;
