@@ -28,3 +28,13 @@ uv run pathways-import checks       # gap quality, after human-gem (and ideally 
   HGNC plus a short list of well-known losses, each still confirmed by HGNC.
 
 `--only qc,upstream,enzymes` runs a subset.
+
+## Pathway summaries and main routes
+
+`enrich` has a `summaries` step (after `reactome`; run it alone with `enrich --only summaries`).
+For each Human-GEM pathway it picks the Reactome pathway that shares the most enzyme genes (Dice
+overlap, at least 3 shared genes), stores that pathway's Reactome summation (CC0) in
+`pathway_summary` with a link back, and seeds `pathway_route_step`, the "main route" the map draws:
+reactions whose enzymes are in the Reactome pathway and whose main metabolites (cofactors left out)
+mostly appear in it too. Curator edits to the route (origin `curator`) are kept on every re-run.
+The log lists each match, so a bad one is easy to spot.

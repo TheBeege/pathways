@@ -529,7 +529,7 @@ def run_all(
     source downloads first and only then touches the database, reconnecting (with `reconnect`) if
     the connection was dropped in the meantime.
     """
-    want = only or {"uniprot", "hpa", "reactome", "publications", "papers"}
+    want = only or {"uniprot", "hpa", "reactome", "summaries", "publications", "papers"}
     current = [conn]
     opened: list[psycopg.Connection] = []
 
@@ -562,6 +562,11 @@ def run_all(
         chebi = parse_reactome(download(REACTOME_CHEBI_URL, cache / "ChEBI2Reactome.txt", refresh), r"\d+")
         load_reactome(live(), genes, chebi)
 
+    def summaries() -> None:
+        from pathways_import import summaries as summ
+
+        summ.run(live(), cache / "reactome-pathways", refresh, live=live)
+
     def publications() -> None:
         counts = parse_gene2pubmed(download(GENE2PUBMED_URL, cache / "gene2pubmed.gz", refresh))
         load_publications(live(), counts)
@@ -576,7 +581,14 @@ def run_all(
             batch = fetch_europepmc(pmids[i : i + PAPER_CHUNK])
             load_papers(live(), batch)
 
-    steps = {"uniprot": uniprot, "hpa": hpa, "reactome": reactome, "publications": publications, "papers": papers}
+    steps = {
+        "uniprot": uniprot,
+        "hpa": hpa,
+        "reactome": reactome,
+        "summaries": summaries,
+        "publications": publications,
+        "papers": papers,
+    }
     failed = []
     try:
         for name, step in steps.items():

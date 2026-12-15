@@ -1,0 +1,14 @@
+{
+  "dbId": 70171,
+  "stId": "R-HSA-70171",
+  "displayName": "Glycolysis",
+  "schemaClass": "Pathway",
+  "summation": [
+    {
+      "dbId": 70172,
+      "displayName": "The reactions of glycolysis convert glucose ...",
+      "text": "The reactions of <i>glycolysis</i> (e.g., van Wijk &amp; van Solinge 2005) convert glucose 6-phosphate to pyruvate.<br><br>  The process yields   ATP and NADH.",
+      "schemaClass": "Summation"
+    }
+  ]
+}

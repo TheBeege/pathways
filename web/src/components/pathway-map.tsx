@@ -4,6 +4,7 @@ import cytoscape, { type Core, type ElementDefinition } from "cytoscape";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { saveLayoutAction } from "@/app/actions";
+import { setRouteStepAction } from "@/app/summary-actions";
 import type { ReactionRow } from "@/lib/data";
 import { COMPARTMENT_COLORS, COMPARTMENT_NAMES, GAP_TYPES, reactionTitle } from "@/lib/domain";
 import { buildGraph, elkPositions } from "@/lib/map-layout";
@@ -21,17 +22,50 @@ interface Props {
   layout?: Record<string, [number, number]> | null;
   layoutBy?: string | null;
   canEditLayout?: boolean;
+  /** Reaction ids on the pathway's main route (backbone); empty when none is set. */
+  mainRoute?: string[];
+  /** Curators can add reactions to or take them off the main route. */
+  canEditRoute?: boolean;
 }
+
+/** How much of the pathway the map draws. */
+export type Detail = "main" | "all" | "cofactors";
+const DETAIL_LABEL: Record<Detail, string> = { main: "Main route", all: "All reactions", cofactors: "With cofactors" };
+/** Fewer steps than this isn't worth a "main route" view. */
+export const MIN_ROUTE_STEPS = 3;
 
 type Selection =
   | { kind: "reaction"; id: string }
   | { kind: "molecule"; id: string; compartment: string; name: string; copies: number }
   | null;
 
-export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, canEditLayout }: Props) {
+export function PathwayMap({ pathwayId, reactions: allReactions, deadEnds, layout, layoutBy, canEditLayout, mainRoute = [], canEditRoute }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
-  const [showCofactors, setShowCofactors] = useState(false);
+  const routeSet = useMemo(() => new Set(mainRoute), [mainRoute]);
+  const routeCount = useMemo(() => allReactions.filter((r) => routeSet.has(r.id)).length, [allReactions, routeSet]);
+  const hasRoute = routeCount >= MIN_ROUTE_STEPS;
+  const [chosenDetail, setDetail] = useState<Detail | null>(null);
+  // Open on the main route, unless a curator arranged the full map by hand.
+  const detail: Detail = chosenDetail === "main" && !hasRoute ? "all" : (chosenDetail ?? (hasRoute && !layout ? "main" : "all"));
+  const showCofactors = detail === "cofactors";
+  const reactions = useMemo(
+    () => (detail === "main" ? allReactions.filter((r) => routeSet.has(r.id)) : allReactions),
+    [detail, allReactions, routeSet],
+  );
+  const hidden = allReactions.length - reactions.length;
+  const [routeMsg, setRouteMsg] = useState<string | null>(null);
+  const [routeSaving, startRouteSaving] = useTransition();
+  const toggleRoute = (reactionId: string, on: boolean) => {
+    startRouteSaving(async () => {
+      const res = await setRouteStepAction(pathwayId, reactionId, on);
+      if (res.error) {
+        setRouteMsg(res.error);
+        return;
+      }
+      setRouteMsg(on ? "Added to the main route." : "Taken off the main route.");
+    });
+  };
   const [highlightGaps, setHighlightGaps] = useState(false);
   const [force, setForce] = useState(false);
   const [selected, setSelected] = useState<Selection>(null);
@@ -44,7 +78,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
 
   const tooBig = reactions.length > MAX_REACTIONS && !force;
   const deadEndKeys = useMemo(() => new Set(deadEnds.map((d) => `${d.molecule_id}@${d.compartment_id}`)), [deadEnds]);
-  const byId = useMemo(() => new Map(reactions.map((r) => [r.id, r])), [reactions]);
+  const byId = useMemo(() => new Map(allReactions.map((r) => [r.id, r])), [allReactions]);
 
   const graph = useMemo(() => buildGraph(reactions, { showCofactors, splitHubs: true }), [reactions, showCofactors]);
   const elements = useMemo(() => {
@@ -107,11 +141,12 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
   const autoPositions = positions?.graph === graph ? positions.pos : null;
 
   const usePreset = useMemo(() => {
-    if (!layout || showCofactors) return false;
+    // A saved layout is arranged for all reactions; the main route gets its own compact drawing.
+    if (!layout || detail !== "all") return false;
     const nodes = elements.filter((e) => !e.data.source);
     const covered = nodes.filter((n) => layout[n.data.id as string]).length;
     return covered >= nodes.length * 0.5;
-  }, [layout, showCofactors, elements]);
+  }, [layout, detail, elements]);
 
   useEffect(() => {
     if (tooBig || !box.current || (!usePreset && !autoPositions)) return;
@@ -367,7 +402,13 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
         <p className="font-medium">This pathway has {reactions.length.toLocaleString("en-US")} reactions.</p>
         <p className="text-sm text-muted">
           A map this size is hard to read, so the reaction table below is usually the better view.
+          {hasRoute && " Its main route is much smaller."}
         </p>
+        {hasRoute && (
+          <button onClick={() => setDetail("main")} className="rounded-lg bg-accent px-3 py-2 text-sm font-medium text-white hover:bg-accent-strong">
+            Draw the main route ({routeCount} steps)
+          </button>
+        )}
         <button onClick={() => setForce(true)} className="rounded-lg border border-line bg-white px-3 py-2 text-sm hover:bg-white/60">
           Draw the map anyway
         </button>
@@ -382,10 +423,40 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
           <input type="checkbox" checked={highlightGaps} onChange={(e) => setHighlightGaps(e.target.checked)} className="h-4 w-4 accent-[#b45309]" />
           Highlight gaps
         </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={showCofactors} onChange={(e) => setShowCofactors(e.target.checked)} className="h-4 w-4 accent-[#0f766e]" />
-          Show cofactors (ATP, NADH, water…)
-        </label>
+        <fieldset className="flex items-center gap-2">
+          <legend className="sr-only">How much to draw</legend>
+          <span aria-hidden="true" className="text-muted">Show:</span>
+          <span className="inline-flex overflow-hidden rounded-lg border border-line bg-white">
+            {(["main", "all", "cofactors"] as Detail[])
+              .filter((d) => d !== "main" || hasRoute)
+              .map((d) => (
+                <label
+                  key={d}
+                  title={
+                    d === "main"
+                      ? "Only the backbone steps, without side reactions"
+                      : d === "all"
+                        ? "Every reaction in the pathway"
+                        : "Every reaction, with ATP, NADH, water and other helper molecules drawn as their own boxes"
+                  }
+                  className={`cursor-pointer border-l border-line px-2.5 py-1 first:border-l-0 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${detail === d ? "bg-ink text-white" : "hover:bg-surface"}`}
+                >
+                  <input
+                    type="radio"
+                    name={`detail-${pathwayId}`}
+                    value={d}
+                    checked={detail === d}
+                    onChange={() => {
+                      setDetail(d);
+                      setSelected(null);
+                    }}
+                    className="sr-only"
+                  />
+                  {DETAIL_LABEL[d]}
+                </label>
+              ))}
+          </span>
+        </fieldset>
         {overlay && (
           <span className="flex items-center gap-2 rounded-full bg-violet-50 px-2.5 py-0.5 text-violet-900 ring-1 ring-violet-200">
             <label className="flex items-center gap-1.5">
@@ -398,7 +469,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
-          {canEditLayout && !showCofactors && (
+          {canEditLayout && detail === "all" && (
             <span className="mr-2 flex items-center gap-2 text-xs">
               {layoutMsg && <span role="status" className="text-muted">{layoutMsg}</span>}
               {moved && (
@@ -427,6 +498,20 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
           </button>
         </div>
       </div>
+      {detail === "main" && hidden > 0 && (
+        <p role="status" className="border-b border-line bg-accent-soft/40 px-4 py-2 text-sm text-ink">
+          Showing the main route: {reactions.length} of {allReactions.length} reactions. {hidden} side{" "}
+          {hidden === 1 ? "reaction isn't" : "reactions aren't"} drawn;{" "}
+          <button type="button" onClick={() => setDetail("all")} className="link">
+            draw all reactions
+          </button>{" "}
+          or see them in the{" "}
+          <a className="link" href="#reactions">
+            reaction list
+          </a>
+          .
+        </p>
+      )}
       <div className="flex flex-col lg:flex-row">
         <div className="relative min-w-0 flex-1">
           <MapGestures onZoom={(f, x, y) => zoomCytoscape(cy.current, f, x, y)}>
@@ -514,6 +599,28 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
               <Link href={`/reactions/${sel.id}`} className="inline-flex rounded-lg bg-accent px-3 py-2 text-sm font-medium text-white hover:bg-accent-strong">
                 {sel.gaps.length ? "Open reaction and contribute" : "Open reaction"}
               </Link>
+              {(canEditRoute || routeSet.has(sel.id)) && (
+                <div className="border-t border-line pt-3 text-sm">
+                  <p className="text-muted">
+                    {routeSet.has(sel.id) ? "On the main route of this pathway." : "Not on the main route (a side reaction)."}
+                  </p>
+                  {canEditRoute && (
+                    <button
+                      type="button"
+                      disabled={routeSaving}
+                      onClick={() => toggleRoute(sel.id, !routeSet.has(sel.id))}
+                      className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                    >
+                      {routeSaving ? "Saving…" : routeSet.has(sel.id) ? "Take off the main route" : "Add to the main route"}
+                    </button>
+                  )}
+                  {routeMsg && (
+                    <p role="status" className="mt-1 text-xs text-muted">
+                      {routeMsg}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {selected?.kind === "molecule" && (

@@ -4,7 +4,13 @@ import { demoUser } from "./helpers";
 test("a curator saves a hand-arranged layout that everyone sees", async ({ browser }) => {
   const cora = await demoUser(browser, "Cora", { curator: true });
   await cora.goto("/pathways/glycolysis-gluconeogenesis");
-  await cora.waitForFunction(() => !!(window as never as { __pathwayMap?: unknown }).__pathwayMap);
+  // Layouts are arranged for the full map, not the main route.
+  await cora.getByRole("group", { name: "How much to draw" }).getByText("All reactions").click();
+  await cora.waitForFunction(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const cy = (window as any).__pathwayMap;
+    return !!cy && cy.nodes("[kind='reaction']").length > 10;
+  });
   const moved = await cora.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const cy = (window as any).__pathwayMap;
