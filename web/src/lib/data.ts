@@ -1,6 +1,7 @@
 import { goodGapSql, hasQualityTables } from "./quality";
 import { query, queryOne, type Row } from "./db";
 import { networkClusters } from "./grouping";
+import { getEvidenceTypes, withTrust, type Trust } from "./trust";
 import { categoryOf, isCurrency, type GapType, type Participant } from "./domain";
 
 export interface Stats {
@@ -80,6 +81,8 @@ export interface ReactionRow {
   genes: { id: string; symbol: string }[];
   gaps: GapType[];
   evidence: number;
+  /** How sure we are (null on a database without migration 012). */
+  trust?: Trust | null;
 }
 
 const REACTION_ROW_SQL = `
@@ -115,7 +118,7 @@ export async function getPathwayReactions(pathwayId: string): Promise<ReactionRo
     `${REACTION_ROW_SQL} JOIN pathway_reaction pr ON pr.reaction_id = r.id WHERE pr.pathway_id = $1 ORDER BY r.id`,
     [pathwayId],
   );
-  return rows.map(toReactionRow);
+  return withTrust(rows.map(toReactionRow));
 }
 
 export async function getPathwayDeadEnds(pathwayId: string) {
@@ -159,10 +162,13 @@ export async function getReaction(id: string) {
   );
   const pubs = await getPublications(evidence.filter((e) => e.kind === "pmid").map((e) => e.ref as string));
   for (const e of evidence) if (e.kind === "pmid") e.publication = pubs.get(e.ref as string) ?? null;
+  const types = await getEvidenceTypes(id);
+  for (const e of evidence) e.evidence_type = types.get(`${e.kind}:${e.ref}`) ?? null;
   // Newest papers first; ones without details (not fetched yet, DOIs, links) after.
   evidence.sort((a, b) => (b.publication?.year ?? 0) - (a.publication?.year ?? 0));
+  const [withLevel] = await withTrust([toReactionRow(row)]);
   const kinetics = await getEnzymeKinetics(geneClaims.map((g) => g.id as string));
-  return { ...detail, ...toReactionRow(row), pathways, geneClaims, evidence, kinetics } as Row & ReactionRow & {
+  return { ...detail, ...withLevel, pathways, geneClaims, evidence, kinetics } as Row & ReactionRow & {
     pathways: Row[];
     geneClaims: Row[];
     evidence: Row[];
@@ -252,7 +258,7 @@ export async function getGene(id: string) {
      ORDER BY r.id LIMIT 300`,
     [g.id],
   );
-  return { ...g, reactions: reactions.map(toReactionRow) } as Row & { reactions: ReactionRow[] };
+  return { ...g, reactions: await withTrust(reactions.map(toReactionRow)) } as Row & { reactions: ReactionRow[] };
 }
 
 export interface SearchHit {
@@ -348,6 +354,23 @@ export async function search(q: string, limit = 6): Promise<SearchHit[]> {
       [likes, prefixes, limit, ids, term, lower],
     ),
   ]);
+  // A gene symbol search ("LDHA") also lists the reactions that gene's enzyme catalyses.
+  const exactGenes = genes.filter((g) => g.exact).slice(0, 2);
+  const seen = new Set(reactions.map((r) => r.id as string));
+  const geneReactions = exactGenes.length
+    ? (
+        await query(
+          `SELECT r.id, r.name, r.ec_codes, g.symbol,
+                  (SELECT string_agg(DISTINCT c.name, ', ')
+                     FROM reaction_participant rp JOIN compartment c ON c.id = rp.compartment_id
+                    WHERE rp.reaction_id = r.id) AS compartments
+             FROM claim cl JOIN reaction r ON r.id = cl.reaction_id JOIN gene g ON g.id = cl.gene_id
+            WHERE cl.gene_id = ANY($1::text[]) AND cl.predicate = 'catalyzed_by' AND cl.status = 'accepted'
+            ORDER BY g.symbol, length(r.name), r.id LIMIT $2`,
+          [exactGenes.map((g) => g.id), limit],
+        )
+      ).filter((r) => !seen.has(r.id as string))
+    : [];
   const hits: SearchHit[] = [
     ...pathways.map((p) => ({
       type: "pathway" as const,
@@ -380,6 +403,15 @@ export async function search(q: string, limit = 6): Promise<SearchHit[]> {
       detail: [r.ec_codes?.length ? `EC ${r.ec_codes[0]}` : r.id, r.compartments].filter(Boolean).join(" · "),
       href: `/reactions/${r.id}`,
       exact: !!r.exact,
+    })),
+    ...geneReactions.map((r) => ({
+      type: "reaction" as const,
+      id: r.id,
+      label: r.name,
+      detail: [`Catalysed by ${r.symbol}`, r.ec_codes?.length ? `EC ${r.ec_codes[0]}` : null, r.compartments]
+        .filter(Boolean)
+        .join(" · "),
+      href: `/reactions/${r.id}`,
     })),
   ];
   // Kinds with an exact match come first, so "lactate" leads with the metabolite, not LDHA.
@@ -605,7 +637,7 @@ export interface EnzymeKinetics {
 /**
  * Speed (Km, Vmax, kcat, pH and temperature optimum), regulation and subunits for enzyme genes,
  * from UniProt (importers: enrich "uniprot"). Only genes with some data are returned. Empty when
- * the database hasn't had migration 012 yet.
+ * the database hasn't had migration 013 yet.
  */
 export async function getEnzymeKinetics(geneIds: string[]): Promise<EnzymeKinetics[]> {
   if (!geneIds.length) return [];
