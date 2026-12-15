@@ -19,7 +19,7 @@ def main() -> None:
     hg.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
 
     en = sub.add_parser("enrich", help="Add UniProt, Human Protein Atlas and Reactome data (after human-gem)")
-    en.add_argument("--only", help="Comma-separated subset: uniprot,hpa,reactome,publications,papers")
+    en.add_argument("--only", help="Comma-separated subset: uniprot,hpa,reactome,summaries,publications,papers")
     en.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
     en.add_argument("--refresh", action="store_true", help="Download again even if cached")
 

@@ -13,13 +13,19 @@ import { getLayout } from "@/lib/layouts";
 import { pathwayFlowNeighbours, type FlowNeighbour } from "@/lib/flow";
 import { isCurator } from "@/lib/domain";
 import { ReactionTable } from "@/components/reaction-table";
+import { PathwaySummaryBlock } from "@/components/pathway-summary";
+import { getMainRoute, getPathwaySummaries, listSummaryProposals } from "@/lib/summaries";
 import { TrustSummary } from "@/components/trust";
 import { Breadcrumbs, Completeness, Container, GapBadge, Section, Stat } from "@/components/ui";
 
 export async function generateMetadata({ params }: PageProps<"/pathways/[id]">): Promise<Metadata> {
   const p = await getPathway((await params).id);
   if (!p) return { title: "Pathway not found" };
-  const description = `${p.name} in human metabolism: every reaction, enzyme and metabolite on an interactive map, with the evidence and the open gaps.`;
+  const summary = (await getPathwaySummaries(p.id))[0]?.text.split(/\n\n/)[0];
+  const description =
+    summary && summary.length <= 300
+      ? summary
+      : `${p.name} in human metabolism: every reaction, enzyme and metabolite on an interactive map, with the evidence and the open gaps.`;
   return { title: p.name, description, openGraph: { title: p.name, description }, alternates: { canonical: `/pathways/${p.id}` } };
 }
 
@@ -27,7 +33,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
   const { id } = await params;
   const pathway = await getPathway(id);
   if (!pathway) notFound();
-  const [reactions, deadEnds, layout, user, flow, credit, version] = await Promise.all([
+  const [reactions, deadEnds, layout, user, flow, credit, version, summaries, mainRoute, proposals] = await Promise.all([
     getPathwayReactions(id),
     getPathwayDeadEnds(id),
     getLayout(id),
@@ -35,6 +41,9 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
     pathway.kind === "metabolic" ? pathwayFlowNeighbours(id).catch(() => null) : null,
     getPathwayCredit(id),
     dataVersion(),
+    getPathwaySummaries(id),
+    getMainRoute(id),
+    listSummaryProposals({ status: "open", pathwayId: id, limit: 50 }),
   ]);
 
   const genes = new Set(reactions.flatMap((r) => r.genes.map((g) => g.id)));
@@ -110,6 +119,16 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
         </div>
       </div>
 
+      <div className="mt-6">
+        <PathwaySummaryBlock
+          pathwayId={id}
+          pathwayName={pathway.name}
+          summaries={summaries}
+          signedIn={!!user}
+          pendingProposals={proposals.length}
+        />
+      </div>
+
       <div className="mt-8">
         <PathwayMap
           pathwayId={id}
@@ -118,6 +137,8 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
           layout={layout?.positions ?? null}
           layoutBy={layout?.updated_by_name ?? null}
           canEditLayout={isCurator(user?.role)}
+          mainRoute={mainRoute}
+          canEditRoute={isCurator(user?.role)}
           diseaseReactionIds={diseaseReactions.map((r) => r.id)}
         />
       </div>

@@ -1,0 +1,77 @@
+import json
+from pathlib import Path
+
+from pathways_import import summaries as s
+
+from .test_literature import conn  # noqa: F401  (database fixture)
+
+FIX = Path(__file__).parent / "fixtures" / "summaries"
+
+
+def test_best_match_prefers_the_closest_gene_set():
+    pathway = {"glycolysis-gluconeogenesis": {"HK1", "GPI", "PFKM", "ALDOA", "TPI1", "ADH1A", "ALDH2"}, "empty": set()}
+    reactome = {
+        "R-HSA-70171": {"HK1", "GPI", "PFKM", "ALDOA", "TPI1", "PKM"},
+        "R-HSA-70263": {"ALDOA", "TPI1", "FBP1", "PCK1", "PC", "G6PC1"},
+        "R-HSA-71384": {"ADH1A", "ALDH2"},  # too few shared genes
+    }
+    names = {"R-HSA-70171": "Glycolysis"}
+    m = s.best_matches(pathway, reactome, names)
+    assert list(m) == ["glycolysis-gluconeogenesis"]
+    g = m["glycolysis-gluconeogenesis"]
+    assert (g.reactome_id, g.reactome_name, g.shared) == ("R-HSA-70171", "Glycolysis", 5)
+    assert g.dice == round(10 / 13, 3)
+
+
+def test_main_route_drops_side_reactions():
+    reactions = {
+        "PFK": ({"PFKM"}, {"f6p", "fbp"}),
+        "ALDO": ({"ALDOA"}, {"fbp", "dhap", "g3p"}),
+        "ALDO_SIDE": ({"ALDOA"}, {"s17bp", "dhap", "e4p"}),  # same enzyme, other sugar
+        "ADH": ({"ADH1A"}, {"ethanol", "acetaldehyde"}),  # enzyme not in the Reactome pathway
+        "NO_GENE": (set(), {"f6p"}),
+    }
+    genes = {"PFKM", "ALDOA"}
+    assert s.main_route(reactions, genes, {"f6p", "fbp", "dhap", "g3p"}) == ["ALDO", "PFK"]
+    # Without metabolite links, the enzyme alone decides.
+    assert s.main_route(reactions, genes, set()) == ["ALDO", "ALDO_SIDE", "PFK"]
+
+
+def test_parse_summation_strips_html():
+    payload = json.loads((FIX / "R-HSA-70171.json").read_text())
+    assert s.parse_summation(payload) == (
+        "The reactions of glycolysis (e.g., van Wijk & van Solinge 2005) convert glucose 6-phosphate to pyruvate."
+        "\n\nThe process yields ATP and NADH."
+    )
+    assert s.parse_summation({"summation": []}) is None
+
+
+def test_run_stores_summary_and_route_and_keeps_curator_edits(conn, monkeypatch, tmp_path):  # noqa: F811
+    monkeypatch.setattr(s, "MIN_SHARED_GENES", 1)
+    monkeypatch.setattr(s, "MIN_ROUTE_STEPS", 1)
+    conn.execute("INSERT INTO source (id, name) VALUES ('reactome', 'Reactome') ON CONFLICT DO NOTHING")
+    for g in ("ENSG00000156515", "ENSG00000159399"):
+        conn.execute(
+            "INSERT INTO xref_pathway (entity_kind, entity_id, source_id, pathway_id, name, url) "
+            "VALUES ('gene', %s, 'reactome', 'R-HSA-70171', 'Glycolysis', 'https://x')",
+            (g,),
+        )
+    pid = conn.execute("SELECT pathway_id FROM pathway_reaction WHERE reaction_id = 'MAR04394'").fetchone()[0]
+    conn.commit()
+
+    def fake_fetch(stid, cache, refresh):
+        return json.loads((FIX / f"{stid}.json").read_text())
+
+    assert s.run(conn, tmp_path, fetch=fake_fetch) == (1, 1)
+    text, url = conn.execute(
+        "SELECT text, url FROM pathway_summary WHERE pathway_id = %s AND source_id = 'reactome'", (pid,)
+    ).fetchone()
+    assert text.startswith("The reactions of glycolysis") and url == "https://reactome.org/content/detail/R-HSA-70171"
+    assert conn.execute("SELECT reaction_id, origin FROM pathway_route_step").fetchall() == [("MAR04394", "reactome")]
+
+    # A curator takes the step off the route; the next sync keeps that.
+    conn.execute("UPDATE pathway_route_step SET on_route = false, origin = 'curator'")
+    conn.commit()
+    s.run(conn, tmp_path, fetch=fake_fetch)
+    assert conn.execute("SELECT on_route, origin FROM pathway_route_step").fetchall() == [(False, "curator")]
+    assert conn.execute("SELECT count(*) FROM pathway_summary").fetchone()[0] == 1

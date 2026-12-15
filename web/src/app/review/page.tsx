@@ -8,6 +8,8 @@ import { ResolveFlagForm } from "@/components/moderation-controls";
 import { Container } from "@/components/ui";
 import { ReportList } from "@/components/report-list";
 import { listReports, openReportCount } from "@/lib/reports";
+import { listSummaryProposals, openSummaryProposalCount } from "@/lib/summaries";
+import { SummaryReviewList } from "@/components/summary-review";
 
 export const metadata: Metadata = { title: "Review queue" };
 
@@ -23,21 +25,27 @@ const LOG_LABEL: Record<string, string> = {
   reset_layout: "reset the map layout of",
   resolve_report: "marked fixed",
   dismiss_report: "dismissed",
+  accept_summary: "accepted a summary of",
+  reject_summary: "rejected a summary of",
+  add_route_step: "added a main-route step to",
+  remove_route_step: "took a main-route step off",
 };
+/** Log entries whose note names a pathway (optionally "pathway:reaction"). */
+const PATHWAY_ACTIONS = new Set(["save_layout", "reset_layout", "accept_summary", "reject_summary", "add_route_step", "remove_route_step"]);
 
 export default async function ReviewPage({ searchParams }: PageProps<"/review">) {
   const sp = await searchParams;
   const user = await getUser();
   const curator = isCurator(user?.role);
   const tab =
-    sp.tab === "reports"
-      ? "reports"
+    sp.tab === "reports" || sp.tab === "summaries"
+      ? sp.tab
       : curator && (sp.tab === "flags" || sp.tab === "log")
         ? sp.tab
         : (STATUSES as readonly string[]).includes(String(sp.status))
           ? String(sp.status)
           : "open";
-  const [viewer, openReports] = await Promise.all([viewerInfo(user), openReportCount()]);
+  const [viewer, openReports, openSummaries] = await Promise.all([viewerInfo(user), openReportCount(), openSummaryProposalCount()]);
   const single = Number(sp.id) > 0 ? Number(sp.id) : null;
   const origin = sp.origin === "literature" || sp.origin === "database" ? sp.origin : undefined;
   const tabs: [string, string, string][] = [
@@ -46,6 +54,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
     ["rejected", "Rejected", "/review?status=rejected"],
     ["reverted", "Reverted", "/review?status=reverted"],
     ["reports", `Problem reports${openReports ? ` (${openReports})` : ""}`, "/review?tab=reports"],
+    ["summaries", `Summaries${openSummaries ? ` (${openSummaries})` : ""}`, "/review?tab=summaries"],
   ];
   if (curator) {
     tabs.push(["flags", "Flags", "/review?tab=flags"], ["log", "Moderation log", "/review?tab=log"]);
@@ -102,6 +111,8 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
           <ModerationLog />
         ) : tab === "reports" ? (
           <ReportQueue curator={curator} closed={sp.closed === "1"} />
+        ) : tab === "summaries" ? (
+          <SummaryQueue curator={curator} closed={sp.closed === "1"} />
         ) : (
           <>
             {tab === "open" && (
@@ -207,12 +218,12 @@ async function ModerationLog() {
             <Link className="link" href={`/contributors/${encodeURIComponent(l.target_user_id)}`}>
               {l.target_name}
             </Link>
-          ) : l.action.endsWith("_layout") && l.note ? (
-            <Link className="link" href={`/pathways/${l.note}`}>
-              {l.note}
+          ) : PATHWAY_ACTIONS.has(l.action) && l.note ? (
+            <Link className="link" href={`/pathways/${l.note.split(":")[0]}`}>
+              {l.note.replace(":", ", reaction ")}
             </Link>
           ) : null}
-          {l.note && !l.action.endsWith("_layout") && <span className="text-muted"> · {l.note}</span>}
+          {l.note && !PATHWAY_ACTIONS.has(l.action) && <span className="text-muted"> · {l.note}</span>}
           <span className="block text-xs text-faint">{new Date(l.created_at).toLocaleString("en-US")}</span>
         </li>
       ))}
@@ -235,6 +246,26 @@ async function ReportQueue({ curator, closed }: { curator: boolean; closed: bool
         <ReportList reports={reports} curator={curator} showTarget />
       ) : (
         <p className="text-sm text-muted">{closed ? "No closed reports yet." : "No open problem reports."}</p>
+      )}
+    </>
+  );
+}
+
+async function SummaryQueue({ curator, closed }: { curator: boolean; closed: boolean }) {
+  const proposals = await listSummaryProposals({ status: closed ? "closed" : "open", limit: 200 });
+  return (
+    <>
+      <p className="mb-4 text-sm text-muted">
+        Plain-language pathway summaries written by contributors.{" "}
+        {curator ? "Check the facts and the wording, then accept or reject." : "Curators review these."}{" "}
+        <Link className="link" href={closed ? "/review?tab=summaries" : "/review?tab=summaries&closed=1"}>
+          {closed ? "Show waiting summaries" : "Show reviewed summaries"}
+        </Link>
+      </p>
+      {proposals.length ? (
+        <SummaryReviewList proposals={proposals} curator={curator} />
+      ) : (
+        <p className="text-sm text-muted">{closed ? "No reviewed summaries yet." : "No summaries waiting for review."}</p>
       )}
     </>
   );
