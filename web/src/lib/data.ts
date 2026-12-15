@@ -635,6 +635,7 @@ export async function getEnzymeKinetics(geneIds: string[]): Promise<EnzymeKineti
     if (code === "42P01" || code === "42703" || /does not exist/.test(String(err))) return [];
     throw err;
   }
+}
 
 export interface PathwayCredit {
   contributors: { id: string; name: string; accepted: number; last: string }[];
