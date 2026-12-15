@@ -6,7 +6,7 @@ import { COMPARTMENT_NAMES, DISMISS_REASONS, GAP_TYPES, isDismissReason } from "
 import { gapQueryString, parseGapQuery, statusOf } from "@/lib/gap-filters";
 import { Container, Pagination } from "@/components/ui";
 import { GapFilters } from "@/components/gap-filters";
-import { gapNotes, upstreamLabel } from "@/lib/quality";
+import { countLeftOut, gapNotes, upstreamLabel } from "@/lib/quality";
 
 export const metadata: Metadata = { title: "Open gaps" };
 
@@ -14,7 +14,12 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
   const sp = await searchParams;
   const query = parseGapQuery((k) => sp[k]);
   const page = Number(sp.page) || 1;
-  const [gaps, pathways, tissues] = await Promise.all([listGaps(query, { page }), listPathways(), listTissues()]);
+  const [gaps, pathways, tissues, leftOut] = await Promise.all([
+    listGaps(query, { page }),
+    listPathways(),
+    listTissues(),
+    countLeftOut(),
+  ]);
   const notes = await gapNotes(gaps.rows.map((g) => g.reaction_id).filter((id): id is string => !!id));
   const typeSel = query.selected.type ?? [];
   const oneType = typeSel.length === 1 && typeSel[0] in GAP_TYPES ? GAP_TYPES[typeSel[0] as keyof typeof GAP_TYPES] : null;
@@ -30,7 +35,17 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
       <p className="mt-2 max-w-2xl text-sm text-muted">
         Each gap is checked against Human-GEM&apos;s own quality control, its development version, UniProt and HGNC, so you
         can see when a gap is already fixed, when humans simply lack the enzyme, and which human proteins could fill it.
-        Gaps already fixed in Human-GEM&apos;s next version are hidden unless you tick them under Status.{" "}
+        Gaps already fixed in Human-GEM&apos;s next version are hidden unless you tick them under Status.
+        {leftOut > 0 && (
+          <>
+            {" "}
+            {leftOut.toLocaleString("en-US")} model artifacts, such as drug transport steps and lumped protein reactions, are{" "}
+            <Link className="link" href="/gaps/checks#left-out">
+              left off the list
+            </Link>
+            .
+          </>
+        )}{" "}
         <Link className="link" href="/gaps/checks">
           Dead ends grouped by pathway
         </Link>

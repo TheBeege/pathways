@@ -28,6 +28,10 @@ PATHWAY_KIND = {
     "Isolated": "other",
     "Miscellaneous": "other",
     "Pool reactions": "other",
+    # Lumped pseudo-reactions: no single enzyme does these, so they aren't gaps (migration 017).
+    "Protein assembly": "other",
+    "Protein degradation": "other",
+    "Dietary fiber binding": "other",
 }
 
 GENE_ID = re.compile(r"ENSG\d+")
@@ -298,4 +302,7 @@ def load(conn: psycopg.Connection, model: Model) -> None:
             (SOURCE_ID,),
         )
         cur.execute("REFRESH MATERIALIZED VIEW gap")
+        cur.execute("SELECT to_regclass('public.gap_left_out') IS NOT NULL")
+        if cur.fetchone()[0]:
+            cur.execute("REFRESH MATERIALIZED VIEW gap_left_out")
     log.info("Loaded Human-GEM %s", model.version)

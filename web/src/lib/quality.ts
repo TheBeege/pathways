@@ -82,9 +82,11 @@ export interface ReactionQuality {
   hints: EnzymeHint[];
   absence: { kind: string; symbol: string | null; detail: string } | null;
   dismissals: Dismissal[];
+  /** Why this reaction's gaps are kept off the gap list, if they are (migration 017). */
+  leftOut: { reason: LeftOutReason; gap_types: string[]; detail: string; detail_name: string | null } | null;
 }
 
-const EMPTY: ReactionQuality = { checks: [], upstream: null, hints: [], absence: null, dismissals: [] };
+const EMPTY: ReactionQuality = { checks: [], upstream: null, hints: [], absence: null, dismissals: [], leftOut: null };
 
 export async function getReactionQuality(reactionId: string): Promise<ReactionQuality> {
   if (!(await hasQualityTables())) return EMPTY;
@@ -104,6 +106,7 @@ export async function getReactionQuality(reactionId: string): Promise<ReactionQu
     queryOne(`SELECT kind, symbol, detail FROM human_absence WHERE reaction_id = $1`, [reactionId]),
     listDismissals({ reactionId }),
   ]);
+  const leftOut = await getLeftOut(reactionId);
   // Turn "MAM01968c;MAM02039c" and "MAR11433" into links with names.
   const metIds = new Set<string>();
   const rxnIds = new Set<string>();
@@ -121,6 +124,7 @@ export async function getReactionQuality(reactionId: string): Promise<ReactionQu
     for (const r of await query(`SELECT id, name FROM reaction WHERE id = ANY($1)`, [[...rxnIds]])) names.set(r.id, r.name);
   }
   return {
+    leftOut,
     checks: checks.map((c) => ({
       check_name: c.check_name,
       detail: c.detail,
@@ -416,4 +420,105 @@ export function humanGemIssueUrl(opts: {
   const url = `${HUMAN_GEM_ISSUES}?${new URLSearchParams({ template: "CURATION_PROPOSAL.md", title: opts.title, body })}`;
   // Browsers and GitHub cope with long URLs, but keep well under the ~8 KB limit some proxies have.
   return url.length > 7000 ? `${HUMAN_GEM_ISSUES}?${new URLSearchParams({ title: opts.title, body: body.slice(0, 5000) })}` : url;
+}
+
+// ------------------------------------------------------------------ left off the gap list
+
+export type LeftOutReason = "transport" | "pseudo" | "enzyme_elsewhere" | "placeholder";
+
+export const LEFT_OUT_REASONS: Record<LeftOutReason, { label: string; help: string }> = {
+  transport: {
+    label: "Transport steps filed under a metabolic pathway",
+    help: "They only move a molecule from one compartment to another (sometimes spending ATP), like the reactions under \"Transport reactions\". Most are drug transport steps in Human-GEM's \"Drug metabolism\". A missing transporter is a real question, but not a missing enzyme, so these count as transport like every other transport reaction.",
+  },
+  pseudo: {
+    label: "Lumped pseudo-reactions",
+    help: "\"Protein assembly\" (charged tRNAs to a whole protein), \"Protein degradation\" (a whole protein to amino acids) and \"Dietary fiber binding\" (bile acids sticking to fibre in the gut). The model uses them as bookkeeping; no single enzyme does them.",
+  },
+  enzyme_elsewhere: {
+    label: "Enzyme known for the same chemistry in another compartment",
+    help: "Human-GEM has no gene for this copy of the reaction, but the identical reaction in another compartment has one. The enzyme is known; at most where it works is uncertain.",
+  },
+  placeholder: {
+    label: "Dead ends on placeholder molecules",
+    help: "Lipid pools, generic macromolecules ([protein], DNA, tRNA, ACP, lipoproteins, receptors) and molecules with no defined formula. The model deliberately stops following these.",
+  },
+};
+
+async function hasLeftOut(): Promise<boolean> {
+  const row = await queryOne(`SELECT to_regclass('public.gap_left_out') IS NOT NULL AS ok`);
+  return !!row?.ok;
+}
+
+async function getLeftOut(reactionId: string): Promise<ReactionQuality["leftOut"]> {
+  if (!(await hasLeftOut())) return null;
+  const rows = await query(
+    `SELECT l.reason, l.gap_type, l.detail, r.name AS detail_name
+     FROM gap_left_out l LEFT JOIN reaction r ON r.id = l.detail
+     WHERE l.reaction_id = $1 ORDER BY l.gap_type`,
+    [reactionId],
+  );
+  if (!rows.length) return null;
+  return {
+    reason: rows[0].reason as LeftOutReason,
+    gap_types: rows.map((r) => r.gap_type as string),
+    detail: rows[0].detail as string,
+    detail_name: (rows[0].detail_name as string | null) ?? null,
+  };
+}
+
+export interface LeftOutSummary {
+  reason: LeftOutReason;
+  total: number;
+  byType: Record<string, number>;
+  examples: { gap_type: string; reaction_id: string | null; molecule_id: string | null; compartment_id: string | null; name: string }[];
+}
+
+/** What the gap rules keep off the list, grouped by reason, with a few examples each. */
+export async function listLeftOut(): Promise<LeftOutSummary[]> {
+  if (!(await hasLeftOut())) return [];
+  const [counts, examples] = await Promise.all([
+    query(`SELECT reason, gap_type, count(*)::int AS n FROM gap_left_out GROUP BY 1, 2`),
+    query(
+      // Six examples per reason with different names, spread over the list (not just the first ids).
+      `SELECT * FROM (
+         SELECT y.*, row_number() OVER (PARTITION BY y.reason ORDER BY md5(y.name)) AS n
+         FROM (
+           SELECT DISTINCT ON (l.reason, COALESCE(r.name, m.name))
+                  l.reason, l.gap_type, l.reaction_id, l.molecule_id, l.compartment_id, COALESCE(r.name, m.name) AS name
+           FROM gap_left_out l
+           LEFT JOIN reaction r ON r.id = l.reaction_id
+           LEFT JOIN molecule m ON m.id = l.molecule_id
+           WHERE l.gap_type IN ('orphan_reaction', 'dead_end_metabolite')
+           ORDER BY l.reason, COALESCE(r.name, m.name), COALESCE(l.reaction_id, l.molecule_id)
+         ) y
+       ) x WHERE n <= 6`,
+    ),
+  ]);
+  const order: LeftOutReason[] = ["transport", "pseudo", "enzyme_elsewhere", "placeholder"];
+  return order
+    .map((reason) => {
+      const mine = counts.filter((c) => c.reason === reason);
+      return {
+        reason,
+        total: mine.reduce((a, c) => a + (c.n as number), 0),
+        byType: Object.fromEntries(mine.map((c) => [c.gap_type as string, c.n as number])),
+        examples: examples
+          .filter((e) => e.reason === reason)
+          .map((e) => ({
+            gap_type: e.gap_type,
+            reaction_id: e.reaction_id,
+            molecule_id: e.molecule_id,
+            compartment_id: e.compartment_id,
+            name: e.name ?? e.reaction_id ?? e.molecule_id,
+          })),
+      };
+    })
+    .filter((s) => s.total > 0);
+}
+
+export async function countLeftOut(): Promise<number> {
+  if (!(await hasLeftOut())) return 0;
+  const row = await queryOne(`SELECT count(*)::int AS n FROM gap_left_out`);
+  return (row?.n as number) ?? 0;
 }

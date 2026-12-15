@@ -1,8 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Breadcrumbs, Card, Container } from "@/components/ui";
-import { COMPARTMENT_NAMES } from "@/lib/domain";
-import { CHECK_LABELS, countByCheck, listDeadEndClusters, type DeadEndCluster } from "@/lib/quality";
+import { COMPARTMENT_NAMES, GAP_TYPES, type GapType } from "@/lib/domain";
+import {
+  CHECK_LABELS,
+  LEFT_OUT_REASONS,
+  countByCheck,
+  listDeadEndClusters,
+  listLeftOut,
+  type DeadEndCluster,
+  type LeftOutSummary,
+} from "@/lib/quality";
 
 export const metadata: Metadata = {
   title: "Model checks",
@@ -10,9 +18,10 @@ export const metadata: Metadata = {
 };
 
 export default async function ChecksPage() {
-  const [{ clusters, totalReactions, totalClusters, version }, counts] = await Promise.all([
+  const [{ clusters, totalReactions, totalClusters, version }, counts, leftOut] = await Promise.all([
     listDeadEndClusters({ minSize: 2, limit: 40 }),
     countByCheck(),
+    listLeftOut(),
   ]);
   const singles = totalClusters - clusters.length;
 
@@ -78,7 +87,56 @@ export default async function ChecksPage() {
           )}
         </>
       )}
+
+      {leftOut.length > 0 && <LeftOut groups={leftOut} />}
     </Container>
+  );
+}
+
+function LeftOut({ groups }: { groups: LeftOutSummary[] }) {
+  const total = groups.reduce((a, g) => a + g.total, 0);
+  return (
+    <section id="left-out" className="mt-12 scroll-mt-24">
+      <h2 className="text-2xl font-semibold tracking-tight">Left off the gap list</h2>
+      <p className="mt-2 max-w-3xl text-muted">
+        Some things the gap rules would flag are quirks of how the model is built, not missing knowledge. We keep{" "}
+        {total.toLocaleString("en-US")} of them off the gap list so contributors don&apos;t spend time on them. Each
+        reaction&apos;s page still says why. If one of these is a real gap, use &ldquo;Report a problem&rdquo; on its page.
+      </p>
+      <ul className="mt-6 space-y-4">
+        {groups.map((g) => (
+          <li key={g.reason}>
+            <Card className="p-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-lg font-semibold">{LEFT_OUT_REASONS[g.reason].label}</h3>
+                <span className="text-sm text-muted">
+                  {Object.entries(g.byType)
+                    .map(([t, n]) => `${n.toLocaleString("en-US")} ${(GAP_TYPES[t as GapType]?.label ?? t).toLowerCase()}`)
+                    .join(" · ")}
+                </span>
+              </div>
+              <p className="mt-2 max-w-3xl text-sm">{LEFT_OUT_REASONS[g.reason].help}</p>
+              {g.examples.length > 0 && (
+                <p className="mt-2 text-sm">
+                  <span className="text-muted">For example: </span>
+                  {g.examples.map((e, i) => (
+                    <span key={`${e.reaction_id}${e.molecule_id}${e.compartment_id}`}>
+                      {i > 0 && ", "}
+                      <Link className="link" href={e.reaction_id ? `/reactions/${e.reaction_id}` : `/molecules/${e.molecule_id}`}>
+                        {e.reaction_id && /^MAR\d+$/.test(e.name) ? e.reaction_id : e.name}
+                      </Link>
+                      {e.compartment_id && (
+                        <span className="text-faint"> ({(COMPARTMENT_NAMES[e.compartment_id] ?? e.compartment_id).toLowerCase()})</span>
+                      )}
+                    </span>
+                  ))}
+                </p>
+              )}
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
