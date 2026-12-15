@@ -47,7 +47,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
             <h1 className="text-3xl font-semibold tracking-tight">{pathway.name}</h1>
             <Follow kind="pathway" id={pathway.id} path={`/pathways/${pathway.id}`} />
           </div>
-          <div className="mt-2 flex items-center gap-3 text-sm text-muted">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
             <Completeness total={reactions.length} gaps={incomplete.length} />
             <span>·</span>
             <span>
@@ -113,7 +113,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
                   ["unsupported_reaction", unsupported.map((r) => ({ key: r.id, label: reactionTitle(r.name, r.id, r.participants), href: `/reactions/${r.id}#contribute` }))],
                 ] as const
               ).map(([t, list]) => (
-                <div key={t} className={`rounded-xl border p-4 ${list.length ? "border-gap/30 bg-gap-soft/30" : "border-line"}`}>
+                <div key={t} className={`min-w-0 rounded-xl border p-4 ${list.length ? "border-gap/30 bg-gap-soft/30" : "border-line"}`}>
                   <div className="flex items-center justify-between gap-2">
                     <GapBadge type={t} size="md" />
                     <span className="text-lg font-semibold tabular-nums">{list.length}</span>
