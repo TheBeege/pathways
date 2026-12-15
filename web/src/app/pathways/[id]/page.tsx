@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Follow } from "@/components/follow";
-import { getPathway, getPathwayDeadEnds, getPathwayReactions } from "@/lib/data";
+import { getPathway, getPathwayCredit, getPathwayDeadEnds, getPathwayReactions } from "@/lib/data";
 import { GAP_TYPES, blocksCompleteness, reactionTitle, type GapType } from "@/lib/domain";
 import { PathwayMap } from "@/components/pathway-map";
-import { getUser } from "@/lib/auth";
+import { getUser, isOrcid } from "@/lib/auth";
 import { getLayout } from "@/lib/layouts";
 import { isCurator } from "@/lib/domain";
 import { ReactionTable } from "@/components/reaction-table";
@@ -22,11 +22,12 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
   const { id } = await params;
   const pathway = await getPathway(id);
   if (!pathway) notFound();
-  const [reactions, deadEnds, layout, user] = await Promise.all([
+  const [reactions, deadEnds, layout, user, credit] = await Promise.all([
     getPathwayReactions(id),
     getPathwayDeadEnds(id),
     getLayout(id),
     getUser(),
+    getPathwayCredit(id),
   ]);
 
   const genes = new Set(reactions.flatMap((r) => r.genes.map((g) => g.id)));
@@ -69,6 +70,15 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
                 JSON
               </a>
             </span>
+            {credit.lastChanged && (
+              <>
+                <span>·</span>
+                <span data-testid="last-changed">
+                  Last changed <time dateTime={credit.lastChanged}>{formatDate(credit.lastChanged)}</time>
+                  {credit.lastChangedBy && <> by {credit.lastChangedBy}</>}
+                </span>
+              </>
+            )}
           </div>
         </div>
         <div className="grid grid-cols-4 gap-6">
@@ -145,10 +155,51 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
       </div>
 
       <div className="mt-12">
+        <Section
+          title="People who improved this pathway"
+          count={credit.contributors.length}
+          id="credit"
+          action={
+            <Link className="link text-sm" href="/leaderboard">
+              All contributors
+            </Link>
+          }
+        >
+          {credit.contributors.length === 0 ? (
+            <p className="text-sm text-muted">
+              Nobody has improved this pathway yet. Fill one of its gaps above and your name shows up here.
+            </p>
+          ) : (
+            <ul className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              {credit.contributors.map((c) => (
+                <li key={c.id} className="min-w-0">
+                  <Link className="link font-medium" href={`/contributors/${encodeURIComponent(c.id)}`}>
+                    {c.name}
+                  </Link>
+                  {isOrcid(c.id) && (
+                    <a className="ml-2 text-xs text-muted hover:underline" href={`https://orcid.org/${c.id}`} aria-label={`${c.name} on ORCID`}>
+                      ORCID {c.id}
+                    </a>
+                  )}
+                  <div className="text-xs text-muted">
+                    {c.accepted} accepted {c.accepted === 1 ? "change" : "changes"}, latest {formatDate(c.last)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      </div>
+
+      <div className="mt-12">
         <Section title="Reactions" count={reactions.length} id="reactions">
           <ReactionTable reactions={reactions} />
         </Section>
       </div>
     </Container>
   );
+}
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 }
