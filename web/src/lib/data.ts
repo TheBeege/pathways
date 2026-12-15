@@ -635,4 +635,34 @@ export async function getEnzymeKinetics(geneIds: string[]): Promise<EnzymeKineti
     if (code === "42P01" || code === "42703" || /does not exist/.test(String(err))) return [];
     throw err;
   }
+
+export interface PathwayCredit {
+  contributors: { id: string; name: string; accepted: number; last: string }[];
+  lastChanged: string | null;
+  lastChangedBy: string | null;
+}
+
+/** People whose accepted contributions improved this pathway's reactions, and when it last changed. */
+export async function getPathwayCredit(id: string): Promise<PathwayCredit> {
+  const contributors = (await query(
+    `SELECT u.id, u.name, count(*)::int AS accepted, max(coalesce(s.resolved_at, s.created_at))::text AS last
+       FROM submission s
+       JOIN pathway_reaction pr ON pr.reaction_id = s.reaction_id AND pr.pathway_id = $1
+       JOIN app_user u ON u.id = s.user_id
+      WHERE s.status = 'accepted'
+      GROUP BY u.id, u.name
+      ORDER BY accepted DESC, last DESC, u.name`,
+    [id],
+  )) as PathwayCredit["contributors"];
+  const layout = await queryOne(
+    `SELECT l.updated_at::text AS at, u.name FROM pathway_layout l LEFT JOIN app_user u ON u.id = l.updated_by WHERE l.pathway_id = $1`,
+    [id],
+  );
+  const latest = contributors.reduce<{ at: string; name: string } | null>(
+    (best, c) => (!best || new Date(c.last) > new Date(best.at) ? { at: c.last, name: c.name } : best),
+    null,
+  );
+  let last = latest;
+  if (layout && (!last || new Date(layout.at as string) > new Date(last.at))) last = { at: layout.at as string, name: (layout.name as string) ?? null };
+  return { contributors, lastChanged: last?.at ?? null, lastChangedBy: last?.name ?? null };
 }
