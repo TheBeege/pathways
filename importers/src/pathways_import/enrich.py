@@ -3,7 +3,7 @@
 - UniProt (CC BY 4.0): protein names and function text for every enzyme gene, and catalytic
   activities. When UniProt says a human protein catalyzes a Rhea reaction that our map has but
   with no known enzyme, that is filed as a suggestion for review.
-- Human Protein Atlas (CC BY-SA 3.0): RNA expression per tissue.
+- Human Protein Atlas (CC BY 4.0): RNA expression per tissue.
 - Reactome (CC0): which Reactome pathways each gene and metabolite belongs to.
 - NCBI gene2pubmed (public domain): how many papers each gene has, a measure of research attention.
 - Europe PMC: title, year and authors of every cited paper, so we can show who works near a gap.
@@ -53,7 +53,7 @@ DB_BOT = "bot:databases"
 
 SOURCES = {
     "uniprot": ("UniProt", "https://www.uniprot.org", "CC BY 4.0"),
-    "hpa": ("Human Protein Atlas", "https://www.proteinatlas.org", "CC BY-SA 3.0"),
+    "hpa": ("Human Protein Atlas", "https://www.proteinatlas.org", "CC BY 4.0"),
     "reactome": ("Reactome", "https://reactome.org", "CC0"),
     "ncbi-gene": ("NCBI Gene", "https://www.ncbi.nlm.nih.gov/gene", "Public domain"),
     "europepmc": ("Europe PMC", "https://europepmc.org", "Metadata: CC0"),
@@ -88,7 +88,8 @@ def _source(cur: psycopg.Cursor, key: str) -> None:
     name, url, license_ = SOURCES[key]
     cur.execute(
         "INSERT INTO source (id, name, url, license, imported_at) VALUES (%s, %s, %s, %s, now()) "
-        "ON CONFLICT (id) DO UPDATE SET imported_at = now()",
+        "ON CONFLICT (id) DO UPDATE SET imported_at = now(), "
+        "name = EXCLUDED.name, url = EXCLUDED.url, license = EXCLUDED.license",
         (key, name, url, license_),
     )
 

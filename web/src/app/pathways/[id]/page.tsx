@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CiteThis } from "@/components/cite-this";
 import { Follow } from "@/components/follow";
+import { dataVersion } from "@/lib/export";
+import { siteUrl } from "@/lib/site";
 import { getPathway, getPathwayCredit, getPathwayDeadEnds, getPathwayReactions } from "@/lib/data";
 import { GAP_TYPES, blocksCompleteness, reactionTitle, type GapType } from "@/lib/domain";
 import { PathwayMap } from "@/components/pathway-map";
@@ -24,13 +27,14 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
   const { id } = await params;
   const pathway = await getPathway(id);
   if (!pathway) notFound();
-  const [reactions, deadEnds, layout, user, flow, credit] = await Promise.all([
+  const [reactions, deadEnds, layout, user, flow, credit, version] = await Promise.all([
     getPathwayReactions(id),
     getPathwayDeadEnds(id),
     getLayout(id),
     getUser(),
     pathway.kind === "metabolic" ? pathwayFlowNeighbours(id).catch(() => null) : null,
     getPathwayCredit(id),
+    dataVersion(),
   ]);
 
   const genes = new Set(reactions.flatMap((r) => r.genes.map((g) => g.id)));
@@ -73,6 +77,10 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
                 JSON
               </a>
             </span>
+            <span>·</span>
+            <a className="link" href="#cite">
+              Cite
+            </a>
             {credit.lastChanged && (
               <>
                 <span>·</span>
@@ -228,6 +236,14 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
       <div className="mt-12">
         <Section title="Reactions" count={reactions.length} id="reactions">
           <ReactionTable reactions={reactions} />
+        </Section>
+      </div>
+
+      <div className="mt-12 max-w-3xl">
+        <Section title="Cite this pathway" id="cite">
+          <CiteThis
+            target={{ kind: "pathway", name: pathway.name, id: pathway.id, url: `${siteUrl()}/pathways/${pathway.id}`, version: version.label }}
+          />
         </Section>
       </div>
     </Container>

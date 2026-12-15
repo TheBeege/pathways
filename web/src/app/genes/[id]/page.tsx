@@ -76,7 +76,11 @@ export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
                 <a className="underline" href={`https://www.proteinatlas.org/${g.id}/tissue`}>
                   Human Protein Atlas
                 </a>{" "}
-                (CC BY-SA 3.0).
+                (CC BY 4.0,{" "}
+                <Link className="underline" href="/cite#hpa">
+                  how to cite
+                </Link>
+                ).
               </p>
             </Section>
           )}
