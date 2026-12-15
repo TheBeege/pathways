@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getGapCounts, getStats, listPathways } from "@/lib/data";
 import { GAP_ORDER, GAP_TYPES } from "@/lib/domain";
 import { SearchBox } from "@/components/search-box";
+import { TourStart } from "@/components/tour";
 import { Completeness, Container, GapIcon, Stat } from "@/components/ui";
 
 const FEATURED = [
@@ -39,6 +40,7 @@ export default async function Home() {
                 Overlay your own gene or metabolite list
               </Link>
             </p>
+            <TourStart invite className="mt-6" />
           </div>
           <div className="relative mt-12 grid max-w-3xl grid-cols-2 gap-6 sm:grid-cols-4">
             <Stat value={stats.reactions} label="reactions" />
