@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getPathway, getPathwayDeadEnds, getPathwayReactions } from "@/lib/data";
-import { buildSbml } from "@/lib/export";
+import { buildSbml, dataVersion } from "@/lib/export";
 import { reactionTitle } from "@/lib/domain";
 
 /** One pathway as JSON (default), ?format=tsv or ?format=sbml. */
@@ -9,11 +9,14 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/pathways/[id
   const pathway = await getPathway(id);
   if (!pathway) return NextResponse.json({ error: "not found" }, { status: 404 });
   const format = req.nextUrl.searchParams.get("format");
+  const version = await dataVersion();
+  const date = version.generatedAt.slice(0, 10);
   if (format === "sbml") {
     return new Response(await buildSbml(id), {
       headers: {
         "Content-Type": "application/sbml+xml; charset=utf-8",
-        "Content-Disposition": `attachment; filename="pathways-${id}.sbml"`,
+        "Content-Disposition": `attachment; filename="pathways-${date}-${id}.sbml"`,
+        "X-Pathways-Data-Version": version.label,
       },
     });
   }
@@ -43,9 +46,13 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/pathways/[id
     return new Response(lines.join("\n") + "\n", {
       headers: {
         "Content-Type": "text/tab-separated-values; charset=utf-8",
-        "Content-Disposition": `attachment; filename="pathways-${id}.tsv"`,
+        "Content-Disposition": `attachment; filename="pathways-${date}-${id}.tsv"`,
+        "X-Pathways-Data-Version": version.label,
       },
     });
   }
-  return NextResponse.json({ ...pathway, reactions, deadEndMetabolites: deadEnds });
+  return NextResponse.json(
+    { ...pathway, dataVersion: version, reactions, deadEndMetabolites: deadEnds },
+    { headers: { "X-Pathways-Data-Version": version.label } },
+  );
 }

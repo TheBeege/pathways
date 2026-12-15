@@ -36,6 +36,12 @@ missing pieces. Missing = can't be done.
   enzyme") for review. Its link can be sent to a co-author. Inviting authors when a paper
   appears is still open.
 
+- Recommendation 8 (versioned downloads): done. Downloads carry the date in their file name
+  and an X-Pathways-Data-Version header, SBML notes state the data version, and a new
+  release.json lists the version, row counts and SHA-256 checksums with a citation. A monthly
+  "Data release" workflow publishes every file as a dated GitHub release (data-YYYY-MM-DD).
+  Switching on Zenodo's GitHub integration would give each release a DOI.
+
 - Recommendation 7 (gap quality): done. Curators can mark "not a gap, because…" with a reason.
   Good first gaps now need a few specific human candidate enzymes (or a complete EC number), and
   leave out gaps already fixed in Human-GEM's development version and enzymes humans lost
