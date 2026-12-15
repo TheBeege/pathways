@@ -17,6 +17,8 @@ const PAGES = [
   "/gaps/checks",
   "/reactions/MAR04533",
   "/overlay",
+  "/route",
+  "/route?from=glucose&to=L-lactate",
   "/landscape",
   "/landscape/lipid",
   "/landscape/brief",

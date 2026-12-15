@@ -28,6 +28,17 @@ export function GET(req: NextRequest) {
           responses: { 200: json("Matches grouped by kind") },
         },
       },
+      "/api/route": {
+        get: {
+          summary: "Shortest routes between two molecules, step by step with enzymes (as on /route)",
+          parameters: [
+            { name: "from", in: "query", required: true, schema: { type: "string" }, example: "glucose" },
+            { name: "to", in: "query", required: true, schema: { type: "string" }, example: "L-lactate" },
+            { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 5, default: 3 } },
+          ],
+          responses: { 200: json("Routes, cheapest first, or a problem explaining why there are none"), 404: notFound },
+        },
+      },
       "/api/pathways": { get: { summary: "All pathways with reaction and gap counts", responses: { 200: json("Pathway list") } } },
       "/api/pathways/{id}": {
         get: {
