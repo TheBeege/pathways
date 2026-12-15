@@ -147,12 +147,14 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
         </Section>
       </div>
 
-<<<<<<< HEAD
       {reactions.some((r) => r.trust) && (
         <div className="mt-12">
           <Section title="How sure are we?" id="trust">
             <TrustSummary reactions={reactions} />
-=======
+          </Section>
+        </div>
+      )}
+
       {flow && (flow.fedBy.length > 0 || flow.feeds.length > 0) && (
         <div className="mt-12">
           <Section
@@ -172,7 +174,6 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
               <NeighbourList title="Fed by" items={flow.fedBy} empty="No strong inputs from other pathways." />
               <NeighbourList title="Feeds" items={flow.feeds} empty="No strong outputs to other pathways." />
             </div>
->>>>>>> origin/main
           </Section>
         </div>
       )}
