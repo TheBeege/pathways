@@ -6,6 +6,7 @@ import { signOutAction } from "@/app/actions";
 import { unreadCount } from "@/lib/notify";
 import { BellIcon } from "./moderation-controls";
 import { MobileMenu } from "./mobile-menu";
+import { TextSize } from "./text-size";
 
 const NAV = [
   { href: "/map", label: "Map" },
@@ -63,6 +64,10 @@ export async function SiteHeader() {
                 {n.label}
               </Link>
             ))}
+            <div className="flex items-center justify-between px-3 py-1 text-muted">
+              Text size
+              <TextSize />
+            </div>
             {user ? (
               <>
                 <Link href={`/contributors/${encodeURIComponent(user.id)}`} className="rounded-md px-3 py-2.5 font-medium hover:bg-surface">
@@ -85,6 +90,7 @@ export async function SiteHeader() {
               {n.label}
             </Link>
           ))}
+          <TextSize className="ml-1" />
           {user ? (
             <div className="ml-2 flex items-center gap-1">
               {bell}
