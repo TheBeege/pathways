@@ -51,6 +51,11 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
         <Link className="link" href="/gaps/checks">
           Dead ends grouped by pathway
         </Link>
+        . Have a paper that settles one?{" "}
+        <Link className="link" href="/contribute/paper">
+          Add evidence from a paper
+        </Link>
+        .
       </p>
 
       <div className="mt-8 flex flex-wrap gap-2" role="tablist" aria-label="Gap type">

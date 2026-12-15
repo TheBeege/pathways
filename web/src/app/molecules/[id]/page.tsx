@@ -62,9 +62,12 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
             <h1 className="text-3xl font-semibold tracking-tight">{m.name}</h1>
             <Follow kind="molecule" id={m.id} path={`/molecules/${m.id}`} />
-            <a href="#reports" className="text-sm text-muted hover:text-ink hover:underline">
+            <a href="#report" className="text-sm text-muted hover:text-ink hover:underline">
               Report a problem
             </a>
+            <Link href="/contribute/paper" className="text-sm text-muted hover:text-ink hover:underline">
+              Add evidence from a paper
+            </Link>
           </div>
           <p className="mt-2 text-muted">
             {m.formula && <span className="font-mono">{m.formula}</span>}

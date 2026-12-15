@@ -94,6 +94,12 @@ export default async function Home() {
                 >
                   Start with a good first gap
                 </Link>
+                <Link
+                  href="/contribute/paper"
+                  className="inline-flex rounded-lg border border-line bg-white px-4 py-2.5 font-medium hover:border-accent"
+                >
+                  Add evidence from a paper
+                </Link>
                 <Link className="link text-sm" href="/guide">
                   Read the 5-minute guide
                 </Link>

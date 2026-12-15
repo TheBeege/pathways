@@ -43,3 +43,23 @@ test("flow map shows which pathways feed which", async ({ page }) => {
   await expect(page).toHaveURL(/links=more.*layout=neighborhood/);
   await expect(page.getByRole("link", { name: "More links" })).toHaveAttribute("aria-current", "true");
 });
+
+test("a plain wheel scrolls the page past the flow map; Ctrl + wheel zooms it", async ({ page }) => {
+  await page.goto("/map/flow");
+  await page.waitForLoadState("networkidle");
+  const map = page.getByTestId("flow-map");
+  const box = (await map.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 80);
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+  await expect(page.getByText(/scroll to zoom the map/)).toBeVisible();
+
+  const view = await map.getAttribute("viewBox");
+  const b2 = (await map.boundingBox())!;
+  await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -300);
+  await page.keyboard.up("Control");
+  await expect.poll(() => map.getAttribute("viewBox")).not.toBe(view);
+});

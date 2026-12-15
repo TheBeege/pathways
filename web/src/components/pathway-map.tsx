@@ -8,6 +8,7 @@ import type { ReactionRow } from "@/lib/data";
 import { COMPARTMENT_COLORS, COMPARTMENT_NAMES, GAP_TYPES, reactionTitle } from "@/lib/domain";
 import { buildGraph, elkPositions } from "@/lib/map-layout";
 import { CheckBadge, Equation, GapBadge } from "./ui";
+import { MapGestures, zoomCytoscape } from "./map-gestures";
 import { HIT_COLOR, divergingColor, overlayScale, saveOverlay, useOverlay } from "@/lib/overlay-store";
 
 const MAX_REACTIONS = 220;
@@ -162,7 +163,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
         },
         {
           selector: "node[kind='reaction'][gap=1]",
-          style: { "background-color": "#f59e0b" },
+          style: { "background-color": "#d97706", "border-width": 1.5, "border-color": "#92400e" },
         },
         {
           selector: "node[kind='reaction'][orphan=1]",
@@ -172,14 +173,14 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
           selector: "edge",
           style: {
             width: 1.4,
-            "line-color": "#94a3b8",
-            "target-arrow-color": "#94a3b8",
+            "line-color": "#64748b",
+            "target-arrow-color": "#64748b",
             "target-arrow-shape": "triangle",
             "arrow-scale": 0.8,
             "curve-style": "bezier",
           },
         },
-        { selector: "edge[reversible=1]", style: { "source-arrow-shape": "triangle", "source-arrow-color": "#94a3b8" } },
+        { selector: "edge[reversible=1]", style: { "source-arrow-shape": "triangle", "source-arrow-color": "#64748b" } },
         { selector: ":selected", style: { "overlay-color": "#0f766e", "overlay-opacity": 0.15, "overlay-padding": 6 } },
         { selector: ".faded", style: { opacity: 0.2 } },
         {
@@ -409,7 +410,9 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       </div>
       <div className="flex flex-col lg:flex-row">
         <div className="relative min-w-0 flex-1">
-          <div ref={box} className="h-[620px] w-full bg-white" role="img" aria-label="Pathway map. The reaction table below lists the same information." />
+          <MapGestures onZoom={(f, x, y) => zoomCytoscape(cy.current, f, x, y)}>
+            <div ref={box} className="h-[620px] w-full bg-white" role="img" aria-label="Pathway map. The reaction table below lists the same information." />
+          </MapGestures>
           {!usePreset && !autoPositions && (
             <p className="absolute inset-0 flex items-center justify-center text-sm text-muted">Drawing the map…</p>
           )}
@@ -418,7 +421,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
               <span className="h-2.5 w-2.5 rounded-full bg-accent" /> reaction (enzyme)
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> has a gap
+              <span className="h-2.5 w-2.5 rounded-full border border-[#92400e] bg-[#d97706]" /> has a gap
             </span>
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-gap" /> no enzyme / dead end

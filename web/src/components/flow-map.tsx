@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Flow, FlowDetail, FlowNode } from "@/lib/flow";
 import { FLOW_LAYOUTS, flowLabel, type FlowLayout } from "@/lib/flow-label";
 import { completenessColor } from "./overview-map";
+import { MapGestures } from "./map-gestures";
 
 interface View {
   x: number;
@@ -91,19 +92,6 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
     const c = flow.nodes.find((n) => n.id === "glycolysis-gluconeogenesis") ?? flow.nodes[0];
     if (c) setView({ x: c.x + c.w / 2 - w / 2, y: c.y + c.h / 2 - h / 2, w, h });
   }, [flow.nodes]);
-
-  // Wheel zoom (needs a non-passive listener).
-  useEffect(() => {
-    const el = svg.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const p = toSvg(e.clientX, e.clientY);
-      zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, p.x, p.y);
-    };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [toSvg, zoomAt]);
 
   // Drag to pan, pinch to zoom.
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -234,6 +222,12 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
         </div>
       </div>
       <div className="relative">
+        <MapGestures
+          onZoom={(f, x, y) => {
+            const p = toSvg(x, y);
+            zoomAt(f, p.x, p.y);
+          }}
+        >
         <svg
           ref={svg}
           data-testid="flow-map"
@@ -252,7 +246,7 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
         >
           <defs>
             <marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8" />
+              <path d="M0,0 L10,5 L0,10 z" fill="#64748b" />
             </marker>
             <marker id="flow-bundle" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 z" fill="#64748b" />
@@ -323,7 +317,7 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
                   key={e.id}
                   d={d}
                   fill="none"
-                  stroke={hi ? "#0f766e" : "#94a3b8"}
+                  stroke={hi ? "#0f766e" : "#64748b"}
                   strokeOpacity={focus && !hi ? 0.15 : 0.9}
                   strokeWidth={Math.min(4, 1 + Math.log2(1 + e.weight) * 0.5)}
                   strokeLinejoin="round"
@@ -378,6 +372,7 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
             })}
           </g>
         </svg>
+        </MapGestures>
         <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-white/90 px-3 py-2 text-xs text-muted shadow-sm ring-1 ring-line">
           <span className="h-2.5 w-16 rounded-sm" style={{ background: `linear-gradient(90deg, ${completenessColor(0)}, ${completenessColor(1)})` }} />
           many gaps → complete · arrows point from maker to user
