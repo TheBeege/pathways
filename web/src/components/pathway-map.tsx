@@ -23,6 +23,8 @@ import {
   useOverlay,
 } from "@/lib/overlay-store";
 import { OverlayLegend, SampleStepper } from "./overlay-map-key";
+import { TissueLegend, TissuePicker, useTissueView } from "./tissue-view";
+import { compareColor, formatNtpm, TISSUE_NO_DATA, TISSUE_THRESHOLD, tissueColor, tissueLabel } from "@/lib/tissue-scale";
 
 const MAX_REACTIONS = 220;
 
@@ -40,6 +42,8 @@ interface Props {
   canEditRoute?: boolean;
   /** Reactions whose enzyme genes UniProt links to a disease, for the "Outline disease-linked reactions" toggle. */
   diseaseReactionIds?: string[];
+  /** Tissues with Human Protein Atlas expression data, for the tissue view; empty hides it. */
+  tissues?: string[];
 }
 
 /** How much of the pathway the map draws. */
@@ -63,6 +67,7 @@ export function PathwayMap({
   mainRoute = [],
   canEditRoute,
   diseaseReactionIds = [],
+  tissues = [],
 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
@@ -102,6 +107,7 @@ export function PathwayMap({
   const [moved, setMoved] = useState(false);
   const [saving, startSaving] = useTransition();
   const [layoutMsg, setLayoutMsg] = useState<string | null>(null);
+  const tissueView = useTissueView(pathwayId, tissues);
 
   const tooBig = reactions.length > MAX_REACTIONS && !force;
   const deadEndKeys = useMemo(() => new Set(deadEnds.map((d) => `${d.molecule_id}@${d.compartment_id}`)), [deadEnds]);
@@ -294,6 +300,12 @@ export function PathwayMap({
           selector: "node.disease",
           style: { "underlay-color": "#be123c", "underlay-opacity": 0.5, "underlay-padding": 9, "underlay-shape": "ellipse" },
         },
+        // Tissue view: reactions colored by how much of their enzyme the tissue makes.
+        {
+          selector: "node[kind='reaction'][tx]",
+          style: { "background-color": "data(tx)", "border-width": 1.5, "border-color": "#334155", "border-style": "solid", width: 16, height: 16 },
+        },
+        { selector: ".tissue-off", style: { opacity: 0.22 } },
         {
           selector: "node[kind='molecule'][ov]",
           style: { "background-color": "data(ov)", "border-width": 2 },
@@ -332,7 +344,7 @@ export function PathwayMap({
     instance.on("mouseover", "node", (e) => {
       const d = e.target.data();
       const el = instance.container();
-      if (el) el.title = d.fullName ?? d.label ?? "";
+      if (el) el.title = [d.fullName ?? d.label ?? "", d.tt].filter(Boolean).join("\n");
     });
     instance.on("mouseover", "edge", (e) => {
       const el = instance.container();
@@ -459,6 +471,53 @@ export function PathwayMap({
     });
   }, [overlay, showOverlay, ready, byId]);
 
+  // Tissue view: color reactions by their enzymes' RNA level in the tissue; fade what it barely makes.
+  const levels = tissueView.levels;
+  const tissueA = tissueView.tissue;
+  const tissueB = tissueView.vs;
+  useEffect(() => {
+    const c = cy.current;
+    if (!c) return;
+    c.batch(() => {
+      c.elements().removeClass("tissue-off");
+      c.nodes().removeData("tx tt");
+      if (!levels || !tissueA) return;
+      const a = levels[tissueA] ?? {};
+      const b = tissueB ? (levels[tissueB] ?? {}) : null;
+      const off = new Set<string>();
+      c.nodes("[kind='reaction']").forEach((n) => {
+        const rid = n.id().slice(2);
+        const la = a[rid];
+        const describe = (t: string, l?: { ntpm: number; gene: string }) =>
+          l ? `${tissueLabel(t)}: ${formatNtpm(l.ntpm)} nTPM (${l.gene})` : `${tissueLabel(t)}: no data`;
+        if (!b) {
+          n.data("tt", describe(tissueA, la));
+          if (!la) n.data("tx", TISSUE_NO_DATA);
+          else if (la.ntpm < TISSUE_THRESHOLD) {
+            n.data("tx", TISSUE_NO_DATA);
+            off.add(rid);
+          } else n.data("tx", tissueColor(la.ntpm));
+          return;
+        }
+        const lb = b[rid];
+        n.data("tt", `${describe(tissueA, la)}\n${describe(tissueB!, lb)}`);
+        if (!la && !lb) n.data("tx", TISSUE_NO_DATA);
+        else if ((la?.ntpm ?? 0) < TISSUE_THRESHOLD && (lb?.ntpm ?? 0) < TISSUE_THRESHOLD) {
+          n.data("tx", TISSUE_NO_DATA);
+          off.add(rid);
+        } else n.data("tx", compareColor(la?.ntpm ?? 0, lb?.ntpm ?? 0));
+      });
+      if (!off.size) return;
+      c.nodes("[kind='reaction']").filter((n) => off.has(n.id().slice(2))).addClass("tissue-off");
+      c.edges().filter((e) => off.has(e.data("reaction"))).addClass("tissue-off");
+      // A metabolite fades when every reaction around it does.
+      c.nodes("[kind='molecule']").forEach((m) => {
+        const rs = m.connectedEdges().map((e) => e.data("reaction") as string);
+        if (rs.length && rs.every((r) => off.has(r))) m.addClass("tissue-off");
+      });
+    });
+  }, [levels, tissueA, tissueB, ready, elements]);
+
   // Reaction values (flux) as line width and arrow direction.
   const showFlux = !!overlay && showOverlay && hasFlux(overlay);
   useEffect(() => {
@@ -582,6 +641,7 @@ export function PathwayMap({
             Outline disease-linked reactions ({diseaseReactionIds.length})
           </label>
         )}
+        {tissues.length > 0 && <TissuePicker view={tissueView} tissues={tissues} />}
         {overlay && (
           <span className="flex items-center gap-2 rounded-full bg-violet-50 px-2.5 py-0.5 text-violet-900 ring-1 ring-violet-200">
             <label className="flex items-center gap-1.5">
@@ -650,12 +710,15 @@ export function PathwayMap({
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full bg-accent" /> reaction (enzyme)
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full border border-[#92400e] bg-[#d97706]" /> has a gap
-            </span>
+            {!tissueView.levels && (
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full border border-[#92400e] bg-[#d97706]" /> has a gap
+              </span>
+            )}
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-gap" /> no enzyme / dead end
             </span>
+            {tissueView.tissue && <TissueLegend view={tissueView} />}
             {overlay && showOverlay && <OverlayLegend overlay={overlay} />}
             {compartments.map((c) => (
               <span key={c} className="flex items-center gap-1.5">
@@ -707,6 +770,24 @@ export function PathwayMap({
                   <p className="text-sm text-gap-strong">None known</p>
                 )}
               </div>
+              {tissueView.tissue && tissueView.levels && (
+                <div className="text-sm" data-testid="tissue-level">
+                  <div className="mb-1 text-xs font-medium uppercase tracking-wide text-faint">Made in the tissue</div>
+                  {[tissueView.tissue, tissueView.vs]
+                    .filter((t): t is string => !!t)
+                    .map((t) => {
+                      const l = tissueView.levels?.[t]?.[sel.id];
+                      return (
+                        <p key={t} className="text-muted">
+                          <span className="font-medium text-ink">{tissueLabel(t)}:</span>{" "}
+                          {l
+                            ? `${formatNtpm(l.ntpm)} nTPM, set by ${l.gene}${l.ntpm < TISSUE_THRESHOLD ? " (barely made there)" : ""}`
+                            : "no expression data for its enzymes"}
+                        </p>
+                      );
+                    })}
+                </div>
+              )}
               <div className="flex flex-wrap gap-1.5">
                 {sel.gaps.length ? sel.gaps.map((g) => <GapBadge key={g} type={g} />) : <CheckBadge>No open gaps</CheckBadge>}
               </div>

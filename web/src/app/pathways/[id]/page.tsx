@@ -16,6 +16,7 @@ import { ReactionTable } from "@/components/reaction-table";
 import { PathwaySummaryBlock } from "@/components/pathway-summary";
 import { getMainRoute, getPathwaySummaries, listSummaryProposals } from "@/lib/summaries";
 import { TrustSummary } from "@/components/trust";
+import { listTissues } from "@/lib/tissue";
 import { Breadcrumbs, Completeness, Container, GapBadge, Section, Stat } from "@/components/ui";
 
 export async function generateMetadata({ params }: PageProps<"/pathways/[id]">): Promise<Metadata> {
@@ -33,7 +34,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
   const { id } = await params;
   const pathway = await getPathway(id);
   if (!pathway) notFound();
-  const [reactions, deadEnds, layout, user, flow, credit, version, summaries, mainRoute, proposals] = await Promise.all([
+  const [reactions, deadEnds, layout, user, flow, credit, version, summaries, mainRoute, proposals, tissues] = await Promise.all([
     getPathwayReactions(id),
     getPathwayDeadEnds(id),
     getLayout(id),
@@ -44,6 +45,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
     getPathwaySummaries(id),
     getMainRoute(id),
     listSummaryProposals({ status: "open", pathwayId: id, limit: 50 }),
+    listTissues().catch(() => [] as string[]),
   ]);
 
   const genes = new Set(reactions.flatMap((r) => r.genes.map((g) => g.id)));
@@ -140,6 +142,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
           mainRoute={mainRoute}
           canEditRoute={isCurator(user?.role)}
           diseaseReactionIds={diseaseReactions.map((r) => r.id)}
+          tissues={tissues}
         />
       </div>
 
