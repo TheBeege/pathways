@@ -1,6 +1,7 @@
 import { goodGapSql, hasQualityTables } from "./quality";
 import { query, queryOne, type Row } from "./db";
 import { networkClusters } from "./grouping";
+import { getEvidenceTypes, withTrust, type Trust } from "./trust";
 import { categoryOf, isCurrency, type GapType, type Participant } from "./domain";
 
 export interface Stats {
@@ -80,6 +81,8 @@ export interface ReactionRow {
   genes: { id: string; symbol: string }[];
   gaps: GapType[];
   evidence: number;
+  /** How sure we are (null on a database without migration 012). */
+  trust?: Trust | null;
 }
 
 const REACTION_ROW_SQL = `
@@ -115,7 +118,7 @@ export async function getPathwayReactions(pathwayId: string): Promise<ReactionRo
     `${REACTION_ROW_SQL} JOIN pathway_reaction pr ON pr.reaction_id = r.id WHERE pr.pathway_id = $1 ORDER BY r.id`,
     [pathwayId],
   );
-  return rows.map(toReactionRow);
+  return withTrust(rows.map(toReactionRow));
 }
 
 export async function getPathwayDeadEnds(pathwayId: string) {
@@ -159,9 +162,12 @@ export async function getReaction(id: string) {
   );
   const pubs = await getPublications(evidence.filter((e) => e.kind === "pmid").map((e) => e.ref as string));
   for (const e of evidence) if (e.kind === "pmid") e.publication = pubs.get(e.ref as string) ?? null;
+  const types = await getEvidenceTypes(id);
+  for (const e of evidence) e.evidence_type = types.get(`${e.kind}:${e.ref}`) ?? null;
   // Newest papers first; ones without details (not fetched yet, DOIs, links) after.
   evidence.sort((a, b) => (b.publication?.year ?? 0) - (a.publication?.year ?? 0));
-  return { ...detail, ...toReactionRow(row), pathways, geneClaims, evidence } as Row & ReactionRow & {
+  const [withLevel] = await withTrust([toReactionRow(row)]);
+  return { ...detail, ...withLevel, pathways, geneClaims, evidence } as Row & ReactionRow & {
     pathways: Row[];
     geneClaims: Row[];
     evidence: Row[];
@@ -250,7 +256,7 @@ export async function getGene(id: string) {
      ORDER BY r.id LIMIT 300`,
     [g.id],
   );
-  return { ...g, reactions: reactions.map(toReactionRow) } as Row & { reactions: ReactionRow[] };
+  return { ...g, reactions: await withTrust(reactions.map(toReactionRow)) } as Row & { reactions: ReactionRow[] };
 }
 
 export interface SearchHit {

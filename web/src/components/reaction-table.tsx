@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactionRow } from "@/lib/data";
 import { reactionTitle } from "@/lib/domain";
+import { TrustBadge } from "./trust";
 import { CheckBadge, Equation, GapBadge } from "./ui";
 
 export function ReactionTable({ reactions }: { reactions: ReactionRow[] }) {
@@ -47,6 +48,7 @@ export function ReactionTable({ reactions }: { reactions: ReactionRow[] }) {
               <td className="w-40 px-4 py-3">
                 <span className="flex flex-wrap gap-1">
                   {r.gaps.length ? r.gaps.map((g) => <GapBadge key={g} type={g} />) : <CheckBadge>Complete</CheckBadge>}
+                  {r.trust && <TrustBadge trust={r.trust} short />}
                 </span>
               </td>
             </tr>
