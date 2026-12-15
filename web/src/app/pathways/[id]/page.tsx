@@ -40,7 +40,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
 
   return (
     <Container className="py-8">
-      <Breadcrumbs items={[{ href: "/pathways", label: "Pathways" }, { label: pathway.category.name }, { label: pathway.name }]} />
+      <Breadcrumbs items={[{ href: "/pathways", label: "Pathways" }, { href: `/pathways?type=${encodeURIComponent(pathway.category.id)}`, label: pathway.category.name }, { label: pathway.name }]} />
       <div className="mt-4 flex flex-wrap items-end justify-between gap-6">
         <div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
