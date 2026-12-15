@@ -23,3 +23,9 @@ test("a metabolite name leads with the metabolite, and same-name reactions show 
   await expect(page.getByText(/EC 1\.1\.1\.27 · Cytosol/)).toBeVisible();
   await expect(page.getByText(/EC 1\.1\.1\.27 · Mitochondria/)).toBeVisible();
 });
+
+test("a gene symbol search also lists the reactions its enzyme catalyses", async ({ page }) => {
+  await page.goto("/search?q=LDHA");
+  await expect(page.getByRole("heading", { level: 2, name: "Reactions" })).toBeVisible();
+  await expect(page.getByText(/Catalysed by LDHA/).first()).toBeVisible();
+});
