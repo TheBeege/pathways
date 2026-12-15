@@ -106,6 +106,20 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
                       {g.reaction_id ? `Reaction · ${g.reaction_id}` : "Metabolite"}
                       {g.good && <span className="ml-2 font-medium text-accent-strong">★ good first gap</span>}
                     </div>
+                    {g.copies?.length ? (
+                      <div className="mt-0.5 text-xs text-muted">
+                        Same reaction, same gap in {g.copies.length === 1 ? "another compartment" : `${g.copies.length} other compartments`}:{" "}
+                        {g.copies.map((id, i) => (
+                          <span key={id}>
+                            {i > 0 && ", "}
+                            <Link className="link" href={`/reactions/${id}`}>
+                              {id}
+                            </Link>
+                          </span>
+                        ))}
+                        . One answer usually settles all of them.
+                      </div>
+                    ) : null}
                     {g.good && (
                       <div className="mt-0.5 text-xs text-muted">
                         {g.gap_type === "unsupported_reaction" && g.hint_genes?.length
