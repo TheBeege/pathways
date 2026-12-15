@@ -3,8 +3,10 @@ import {
   COMPARTMENT_COLORS,
   COMPARTMENT_NAMES,
   GAP_TYPES,
+  compartmentName,
   formatCoefficient,
   isCurrency,
+  reactionLocation,
   type GapType,
   type Participant,
 } from "@/lib/domain";
@@ -44,6 +46,46 @@ export function GapBadge({ type, size = "sm" }: { type: GapType; size?: "sm" | "
     >
       <GapIcon />
       {size === "sm" ? GAP_TYPES[type].short : GAP_TYPES[type].label}
+    </span>
+  );
+}
+
+/** One compartment as a small coloured label, using the map legend's colours. */
+export function CompartmentBadge({ id, size = "sm" }: { id: string; size?: "sm" | "md" }) {
+  const color = COMPARTMENT_COLORS[id] ?? "#64748b";
+  return (
+    <span
+      data-compartment={id}
+      className={`inline-flex items-center gap-1 rounded-full border bg-white font-medium ${
+        size === "sm" ? "px-2 py-0.5 text-xs" : "px-2.5 py-1 text-sm"
+      }`}
+      style={{ borderColor: color, color }}
+    >
+      <span className="h-2 w-2 rounded-sm" style={{ background: color }} aria-hidden="true" />
+      {compartmentName(id)}
+    </span>
+  );
+}
+
+/** Where in the cell a reaction happens: one badge, or "from → to" for transport. */
+export function ReactionLocation({ participants, size = "sm" }: { participants: Participant[]; size?: "sm" | "md" }) {
+  const { compartments, moves } = reactionLocation(participants);
+  if (!compartments.length) return null;
+  if (moves.length === 1 && compartments.length === 2) {
+    const m = moves[0];
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1" aria-label={`Moves from ${compartmentName(m.from)} to ${compartmentName(m.to)}`}>
+        <CompartmentBadge id={m.from} size={size} />
+        <span className="text-faint" aria-hidden="true">→</span>
+        <CompartmentBadge id={m.to} size={size} />
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {compartments.map((c) => (
+        <CompartmentBadge key={c} id={c} size={size} />
+      ))}
     </span>
   );
 }

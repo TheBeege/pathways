@@ -6,11 +6,12 @@ import { Follow } from "@/components/follow";
 import { getUser } from "@/lib/auth";
 import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getReaction } from "@/lib/data";
-import { GAP_TYPES, citationUrl, isCurrency, reactionTitle } from "@/lib/domain";
+import { GAP_TYPES, citationUrl, isCurrency, reactionLocation, reactionTitle } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
 import { GapQuality } from "@/components/gap-quality";
 import { SubmissionList } from "@/components/submission-list";
-import { Breadcrumbs, Card, CheckBadge, Container, Equation, ExternalId, GapBadge, Section } from "@/components/ui";
+import { Breadcrumbs, Card, CheckBadge, CompartmentBadge, Container, Equation, ExternalId, GapBadge, ReactionLocation, Section } from "@/components/ui";
+import type { SameReaction } from "@/lib/data";
 
 export async function generateMetadata({ params }: PageProps<"/reactions/[id]">): Promise<Metadata> {
   const r = await getReaction((await params).id);
@@ -58,7 +59,8 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
       </div>
 
       <Card className="mt-6 p-5">
-        <div className="text-base">
+        <HappensIn participants={r.participants} />
+        <div className="mt-3 text-base">
           <Equation participants={r.participants} reversible={r.reversible} />
         </div>
         <p className="mt-3 text-xs text-faint">
@@ -125,6 +127,8 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
               </details>
             )}
           </Section>
+
+          <SameElsewhere reactions={r.elsewhere} />
 
           <Section title="Evidence" count={r.evidence.length}>
             <p className="mb-3 text-sm text-muted">
@@ -273,5 +277,70 @@ function EvidenceSummary({ evidence }: { evidence: { publication?: { species: st
       {reviews ? `, and ${reviews} ${reviews === 1 ? "is a review" : "are reviews"}` : ""}. Species tags come from
       PubMed&apos;s subject indexing (MeSH), so they say what a paper studied, not how strong its evidence is.
     </p>
+  );
+}
+
+function HappensIn({ participants }: { participants: Parameters<typeof reactionLocation>[0] }) {
+  const { compartments, moves } = reactionLocation(participants);
+  if (!compartments.length) return null;
+  if (moves.length) {
+    return (
+      <div className="space-y-1.5 text-sm" data-testid="happens-in">
+        {moves.map((m) => (
+          <p key={`${m.from}-${m.to}`} className="flex flex-wrap items-center gap-1.5">
+            <span className="text-muted">Moves {m.names.slice(0, 3).join(", ")}
+              {m.names.length > 3 ? ` and ${m.names.length - 3} more` : ""} from</span>
+            <CompartmentBadge id={m.from} size="md" />
+            <span className="text-muted">to</span>
+            <CompartmentBadge id={m.to} size="md" />
+          </p>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <p className="flex flex-wrap items-center gap-1.5 text-sm" data-testid="happens-in">
+      <span className="text-muted">Happens in</span>
+      {compartments.map((c) => (
+        <CompartmentBadge key={c} id={c} size="md" />
+      ))}
+    </p>
+  );
+}
+
+const MATCH_NOTE: Record<SameReaction["match"], string> = {
+  same: "",
+  reversed: "written the other way round",
+  rhea: "same Rhea reaction and EC number",
+};
+
+function SameElsewhere({ reactions }: { reactions: SameReaction[] }) {
+  if (!reactions.length) return null;
+  return (
+    <Section title="Same reaction elsewhere in the cell" count={reactions.length} id="elsewhere">
+      <p className="mb-3 text-sm text-muted">
+        Cells often run the same chemistry in more than one place, for example in the cytosol and inside mitochondria.
+        The model lists each place as its own reaction, so these are not duplicates.
+      </p>
+      <ul className="space-y-2" data-testid="same-elsewhere">
+        {reactions.map((o) => (
+          <li key={o.id}>
+            <Link
+              href={`/reactions/${o.id}`}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line px-3 py-2 hover:border-accent"
+            >
+              <span className="font-mono text-sm font-medium">{o.id}</span>
+              <ReactionLocation participants={o.participants} />
+              {o.genes.length > 0 && (
+                <span className="text-xs text-muted">{o.genes.slice(0, 4).map((g) => g.symbol).join(", ")}
+                  {o.genes.length > 4 ? ` +${o.genes.length - 4}` : ""}</span>
+              )}
+              {MATCH_NOTE[o.match] && <span className="text-xs text-faint">({MATCH_NOTE[o.match]})</span>}
+              {o.gaps.length > 0 && <GapBadge type={o.gaps[0]} />}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
