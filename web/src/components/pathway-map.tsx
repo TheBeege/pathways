@@ -2,6 +2,7 @@
 
 import cytoscape, { type Core, type ElementDefinition } from "cytoscape";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { saveLayoutAction } from "@/app/actions";
 import { setRouteStepAction } from "@/app/summary-actions";
@@ -10,6 +11,8 @@ import { COMPARTMENT_COLORS, COMPARTMENT_NAMES, GAP_TYPES, reactionTitle } from 
 import { buildGraph, elkPositions } from "@/lib/map-layout";
 import { CheckBadge, Equation, GapBadge } from "./ui";
 import { MapGestures, zoomCytoscape } from "./map-gestures";
+import { MapSearch } from "./map-search";
+import type { MapExit } from "@/lib/flow";
 import {
   FLUX_COLOR,
   FLUX_NONE_COLOR,
@@ -28,6 +31,18 @@ import { compareColor, formatNtpm, TISSUE_NO_DATA, TISSUE_THRESHOLD, tissueColor
 
 const MAX_REACTIONS = 220;
 
+/** Lower-case text a reaction is found by in "Find on map": name, equation, genes, ID. */
+function reactionSearchText(r: ReactionRow): string {
+  return [
+    r.id,
+    r.name ?? "",
+    reactionTitle(r.name, r.id, r.participants),
+    ...r.genes.flatMap((g) => [g.symbol ?? "", g.id]),
+  ]
+    .join(" ")
+    .toLowerCase();
+}
+
 interface Props {
   pathwayId: string;
   reactions: ReactionRow[];
@@ -44,6 +59,8 @@ interface Props {
   diseaseReactionIds?: string[];
   /** Tissues with Human Protein Atlas expression data, for the tissue view; empty hides it. */
   tissues?: string[];
+  /** Strongest neighbouring pathways, drawn as links beside the metabolites they share. */
+  exits?: MapExit[];
 }
 
 /** How much of the pathway the map draws. */
@@ -68,7 +85,9 @@ export function PathwayMap({
   canEditRoute,
   diseaseReactionIds = [],
   tissues = [],
+  exits = [],
 }: Props) {
+  const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   const routeSet = useMemo(() => new Set(mainRoute), [mainRoute]);
@@ -132,6 +151,10 @@ export function PathwayMap({
             })(),
             gap: gaps.length > 0 ? 1 : 0,
             orphan: gaps.includes("orphan_reaction") ? 1 : 0,
+            search: (() => {
+              const r = byId.get(n.id.slice(2));
+              return `${r ? reactionSearchText(r) : ""} ${n.label}`.toLowerCase();
+            })(),
           },
         };
       }
@@ -146,6 +169,7 @@ export function PathwayMap({
           minor: n.minor ? 1 : 0,
           copies: n.copies ?? 0,
           w: n.width,
+          search: `${n.label} ${n.moleculeId ?? ""}`.toLowerCase(),
         },
       };
     });
@@ -306,6 +330,42 @@ export function PathwayMap({
           style: { "background-color": "data(tx)", "border-width": 1.5, "border-color": "#334155", "border-style": "solid", width: 16, height: 16 },
         },
         { selector: ".tissue-off", style: { opacity: 0.22 } },
+        // Links out to neighbouring pathways.
+        {
+          selector: "node[kind='exit']",
+          style: {
+            shape: "round-rectangle",
+            "background-color": "#f0fdfa",
+            "border-width": 1.5,
+            "border-color": "#0f766e",
+            label: "data(label)",
+            "font-size": 11,
+            "font-weight": 600,
+            "font-family": "Inter, system-ui, sans-serif",
+            color: "#115e59",
+            "text-valign": "center",
+            "text-halign": "center",
+            "text-wrap": "wrap",
+            "text-max-width": "170px",
+            width: "label",
+            height: "label",
+            padding: "6px",
+            "min-zoomed-font-size": 6,
+          },
+        },
+        {
+          selector: "edge[kind='exit']",
+          style: { width: 1.2, "line-color": "#0f766e", "line-style": "dashed", "target-arrow-shape": "none", "source-arrow-shape": "none", "curve-style": "straight" },
+        },
+        // "Find on map" matches; the current one stands out more.
+        {
+          selector: "node.match",
+          style: { "underlay-color": "#facc15", "underlay-opacity": 0.75, "underlay-padding": 7, "underlay-shape": "round-rectangle" },
+        },
+        {
+          selector: "node.match-current",
+          style: { "underlay-color": "#2563eb", "underlay-opacity": 0.45, "underlay-padding": 11 },
+        },
         {
           selector: "node[kind='molecule'][ov]",
           style: { "background-color": "data(ov)", "border-width": 2 },
@@ -375,7 +435,8 @@ export function PathwayMap({
     }
     instance.on("tap", "node", (e) => {
       const d = e.target.data();
-      if (d.kind === "reaction") setSelected({ kind: "reaction", id: d.id.slice(2) });
+      if (d.kind === "exit") router.push(`/pathways/${d.pathway}`);
+      else if (d.kind === "reaction") setSelected({ kind: "reaction", id: d.id.slice(2) });
       else {
         const [mol, comp] = d.id.slice(2).split("#")[0].split("@");
         setSelected({ kind: "molecule", id: mol, compartment: comp, name: d.label, copies: d.copies || 0 });
@@ -393,7 +454,7 @@ export function PathwayMap({
       instance.destroy();
       cy.current = null;
     };
-  }, [elements, tooBig, usePreset, layout, autoPositions]);
+  }, [elements, tooBig, usePreset, layout, autoPositions, router]);
 
   const downloadPng = () => {
     const c = cy.current;
@@ -411,7 +472,7 @@ export function PathwayMap({
     const c = cy.current;
     if (!c) return;
     const positions: Record<string, [number, number]> = {};
-    c.nodes().forEach((n) => {
+    c.nodes("[kind!='exit']").forEach((n) => {
       const p = n.position();
       positions[n.id()] = [p.x, p.y];
     });
@@ -423,6 +484,111 @@ export function PathwayMap({
       if (!res.error) setMoved(false);
     });
   };
+
+  // Exits to the strongest neighbouring pathways, beside the metabolites they share. Runs before
+  // the highlight effects so the new nodes get faded or colored like the rest.
+  const exitNodes = useMemo(() => {
+    const out: { exit: MapExit; molecules: string[] }[] = [];
+    for (const exit of exits) out.push({ exit, molecules: exit.via.map((v) => `m:${v.molecule_id}@${v.compartment_id}`) });
+    return out;
+  }, [exits]);
+  useEffect(() => {
+    const c = cy.current;
+    if (!c) return;
+    c.remove("[kind='exit']");
+    if (!exitNodes.length) return;
+    const bb = c.nodes().boundingBox();
+    const midX = (bb.x1 + bb.x2) / 2;
+    const used: { x: number; y: number }[] = [];
+    // A metabolite drawn once has id m:mol@comp; a split hub has copies m:mol@comp#reaction.
+    const findNode = (id: string): cytoscape.NodeSingular | null => {
+      const exact = c.nodes().filter((n) => n.id() === id || n.id().startsWith(`${id}#`));
+      if (exact.nonempty()) return exact[0];
+      // The same metabolite in another compartment of this map.
+      const mol = id.split("@")[0];
+      const other = c.nodes("[kind='molecule']").filter((n) => n.id().startsWith(`${mol}@`));
+      return other.nonempty() ? other[0] : null;
+    };
+    c.batch(() => {
+      exitNodes.forEach(({ exit, molecules }) => {
+        const anchors: cytoscape.NodeSingular[] = [];
+        for (const m of molecules) {
+          const n = findNode(m);
+          if (n && !anchors.some((a) => a.id() === n.id())) anchors.push(n);
+        }
+        // A line to a second, far-away metabolite would cut across the map; keep the nearby ones.
+        const first = anchors[0]?.position();
+        if (first) anchors.splice(0, anchors.length, ...anchors.filter((a) => Math.abs(a.position().y - first.y) < 120 && Math.abs(a.position().x - first.x) < 300));
+        if (!anchors.length) return;
+        const p = anchors[0].position();
+        const side = p.x >= midX ? 1 : -1;
+        const pos = { x: p.x + side * 190, y: p.y };
+        while (used.some((u) => Math.abs(u.x - pos.x) < 200 && Math.abs(u.y - pos.y) < 40)) pos.y += 44;
+        used.push(pos);
+        const id = `x:${exit.id}`;
+        const via = exit.via.map((v) => v.name).join(", ");
+        c.add({
+          group: "nodes",
+          data: {
+            id,
+            kind: "exit",
+            pathway: exit.id,
+            label: exit.direction === "feeds" ? `→ ${exit.name}` : `← from ${exit.name}`,
+            fullName: `Opens ${exit.name}. ${exit.direction === "feeds" ? "This pathway feeds it" : "It feeds this pathway"} through ${via}.`,
+          },
+          position: pos,
+        });
+        anchors.forEach((a, j) =>
+          c.add({ group: "edges", data: { id: `${id}-${j}`, kind: "exit", source: a.id(), target: id, reaction: "" } }),
+        );
+      });
+    });
+  }, [exitNodes, ready, elements]);
+
+  // Find on map.
+  const [findQuery, setFindQuery] = useState("");
+  const needle = findQuery.trim().toLowerCase();
+  const [found, setFound] = useState<{ needle: string; ids: string[] }>({ needle: "", ids: [] });
+  const matchIds = needle.length >= 2 && found.needle === needle ? found.ids : [];
+  const [step, setStep] = useState<{ needle: string; i: number }>({ needle: "", i: 0 });
+  const matchIndex = step.needle === needle && step.i < matchIds.length ? step.i : 0;
+  useEffect(() => {
+    const c = cy.current;
+    if (!c) return;
+    c.nodes().removeClass("match match-current");
+    if (needle.length < 2) return;
+    const hits = c
+      .nodes("[kind!='exit']")
+      .filter((n) => String(n.data("search") ?? "").includes(needle))
+      .sort((a, b) => {
+        const pa = (a as cytoscape.NodeSingular).position();
+        const pb = (b as cytoscape.NodeSingular).position();
+        return pa.y - pb.y || pa.x - pb.x;
+      });
+    hits.addClass("match");
+    setFound({ needle, ids: hits.map((n) => n.id()) });
+  }, [needle, ready, elements]);
+  const currentMatch = matchIds[matchIndex] ?? null;
+  useEffect(() => {
+    const c = cy.current;
+    if (!c || !currentMatch) return;
+    const n = c.getElementById(currentMatch);
+    if (n.empty()) return;
+    c.nodes().removeClass("match-current");
+    n.addClass("match-current");
+    c.stop();
+    c.animate({ center: { eles: n }, zoom: Math.max(c.zoom(), 0.9) }, { duration: 250 });
+    const d = n.data();
+    if (d.kind === "reaction") setSelected({ kind: "reaction", id: d.id.slice(2) });
+    else {
+      const [mol, comp] = d.id.slice(2).split("#")[0].split("@");
+      setSelected({ kind: "molecule", id: mol, compartment: comp, name: d.label, copies: d.copies || 0 });
+    }
+  }, [currentMatch, found]);
+  const hiddenMatches = useMemo(() => {
+    if (needle.length < 2 || detail !== "main") return 0;
+    return allReactions.filter((r) => !routeSet.has(r.id) && reactionSearchText(r).includes(needle)).length;
+  }, [needle, detail, allReactions, routeSet]);
 
   useEffect(() => {
     const c = cy.current;
@@ -458,7 +624,7 @@ export function PathwayMap({
     c.batch(() => {
       c.nodes().forEach((n) => {
         n.removeData("ov");
-        if (!overlay || !showOverlay) return;
+        if (!overlay || !showOverlay || n.data("kind") === "exit") return;
         const id: string = n.id().slice(2);
         if (n.data("kind") === "reaction") {
           const color = overlayColor(overlay, "gene", (byId.get(id)?.genes ?? []).map((g) => g.id));
@@ -527,7 +693,7 @@ export function PathwayMap({
       c.edges().forEach((e) => {
         e.removeClass("flux flux-fwd flux-rev flux-zero flux-none");
         e.removeData("fw fluxTitle");
-        if (!overlay || !showFlux) return;
+        if (!overlay || !showFlux || e.data("kind") === "exit") return;
         const rid: string = e.data("reaction");
         const v = overlayValue(overlay, "reaction", rid);
         const r = byId.get(rid);
@@ -703,6 +869,15 @@ export function PathwayMap({
           <MapGestures onZoom={(f, x, y) => zoomCytoscape(cy.current, f, x, y)}>
             <div ref={box} className="h-[620px] w-full bg-white" role="img" aria-label="Pathway map. The reaction table below lists the same information." />
           </MapGestures>
+          <MapSearch
+            query={findQuery}
+            onQuery={setFindQuery}
+            count={matchIds.length}
+            index={matchIndex}
+            onStep={(d) => setStep({ needle, i: matchIds.length ? (matchIndex + d + matchIds.length) % matchIds.length : 0 })}
+            hidden={hiddenMatches}
+            onShowHidden={() => setDetail("all")}
+          />
           {!usePreset && !autoPositions && (
             <p className="absolute inset-0 flex items-center justify-center text-sm text-muted">Drawing the map…</p>
           )}
@@ -735,8 +910,25 @@ export function PathwayMap({
               <p className="mt-1">
                 Dots are reactions, labelled with their enzyme genes and, below, the cofactors they use (such as
                 NAD+ → NADH). Boxes are metabolites, outlined by where in the cell they are. Drag to move around; zoom with
-                the + and − buttons, Ctrl (⌘) + scroll, or a pinch. Hover over a label to see a name in full.
+                the + and − buttons, Ctrl (⌘) + scroll, or a pinch. Hover over a label to see a name in full. Use “Find on map” to jump to a gene or metabolite.
               </p>
+              {exits.length > 0 && (
+                <div className="mt-4" data-testid="map-exits">
+                  <p className="font-medium text-ink">Neighbouring pathways</p>
+                  <ul className="mt-1 space-y-1.5">
+                    {exits.map((x) => (
+                      <li key={x.id}>
+                        <Link href={`/pathways/${x.id}`} className="link font-medium">
+                          {x.direction === "feeds" ? "→ " : "← "}
+                          {x.name}
+                        </Link>
+                        {x.via.length > 0 && <span className="block text-xs">shares {x.via.map((v) => v.name).join(", ")}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-1 text-xs">Also drawn as boxes at the edge of the map; click one to go there.</p>
+                </div>
+              )}
               <p className="mt-3 text-xs text-faint">
                 {usePreset
                   ? `Layout arranged by ${layoutBy ?? "a curator"}.`
@@ -839,6 +1031,22 @@ export function PathwayMap({
               <Link href={`/molecules/${selected.id}`} className="inline-flex rounded-lg border border-line px-3 py-2 text-sm font-medium hover:bg-surface">
                 Open metabolite
               </Link>
+              {exits.some((x) => x.via.some((v) => v.molecule_id === selected.id)) && (
+                <div className="text-sm">
+                  <div className="mb-1 text-xs font-medium uppercase tracking-wide text-faint">Also used by</div>
+                  <ul className="space-y-1">
+                    {exits
+                      .filter((x) => x.via.some((v) => v.molecule_id === selected.id))
+                      .map((x) => (
+                        <li key={x.id}>
+                          <Link href={`/pathways/${x.id}`} className="link">
+                            {x.name}
+                          </Link>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
         </aside>

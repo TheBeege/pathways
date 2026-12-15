@@ -427,6 +427,8 @@ export interface FlowNeighbour {
   name: string;
   /** A few of the metabolites that pass between the two pathways. */
   examples: string[];
+  /** How strong the link is (more shared, specific metabolites is stronger). */
+  weight: number;
 }
 
 let neighbourCache: { at: number; edges: Promise<Awaited<ReturnType<typeof flowEdges>>> } | null = null;
@@ -450,9 +452,70 @@ export async function pathwayFlowNeighbours(id: string): Promise<{ fedBy: FlowNe
   const pick = (list: typeof data.edges, end: "source" | "target") =>
     list
       .sort((a, b) => b.weight - a.weight)
-      .map((e) => ({ id: e[end], name: names.get(e[end]) ?? e[end], examples: e.examples.slice(0, 3) }));
+      .map((e) => ({ id: e[end], name: names.get(e[end]) ?? e[end], examples: e.examples.slice(0, 3), weight: e.weight }));
   return {
     fedBy: pick(data.edges.filter((e) => e.target === id), "source"),
     feeds: pick(data.edges.filter((e) => e.source === id), "target"),
   };
+}
+
+/** A link drawn at the edge of a pathway map to a neighbouring pathway, beside the metabolites they share. */
+export interface MapExit {
+  id: string;
+  name: string;
+  /** "feeds": this pathway's output goes there; "fedBy": it comes from there. */
+  direction: "feeds" | "fedBy";
+  /** Up to two metabolites on this map that the neighbour also uses, most telling first. */
+  via: { molecule_id: string; compartment_id: string; name: string }[];
+}
+
+/**
+ * The strongest neighbouring pathways (by the flow map's link strength) and the metabolites on
+ * this pathway's map where an exit to each should be drawn. Hub metabolites are skipped.
+ */
+export async function pathwayMapExits(
+  id: string,
+  flow: { fedBy: FlowNeighbour[]; feeds: FlowNeighbour[] },
+  limit = 3,
+): Promise<MapExit[]> {
+  const ranked = [
+    ...flow.feeds.map((n) => ({ ...n, direction: "feeds" as const })),
+    ...flow.fedBy.map((n) => ({ ...n, direction: "fedBy" as const })),
+  ].sort((a, b) => b.weight - a.weight);
+  const top: typeof ranked = [];
+  for (const n of ranked) if (n.id !== id && !top.some((t) => t.id === n.id) && top.length < limit) top.push(n);
+  if (!top.length) return [];
+  const rows = (await query(
+    `SELECT pr2.pathway_id, rp.molecule_id, rp.compartment_id, m.name,
+            bool_or(rp2.compartment_id = rp.compartment_id) AS same_place,
+            count(DISTINCT pr2.reaction_id)::int AS n
+       FROM pathway_reaction pr
+       JOIN reaction_participant rp ON rp.reaction_id = pr.reaction_id
+       JOIN reaction_participant rp2 ON rp2.molecule_id = rp.molecule_id
+       JOIN pathway_reaction pr2 ON pr2.reaction_id = rp2.reaction_id
+       JOIN molecule m ON m.id = rp.molecule_id
+      WHERE pr.pathway_id = $1 AND pr2.pathway_id = ANY($2::text[])
+      GROUP BY pr2.pathway_id, rp.molecule_id, rp.compartment_id, m.name`,
+    [id, top.map((t) => t.id)],
+  )) as { pathway_id: string; molecule_id: string; compartment_id: string; name: string; same_place: boolean; n: number }[];
+  return top.map((t) => {
+    const named = new Set(t.examples.map((e) => e.toLowerCase()));
+    const via = rows
+      .filter((r) => r.pathway_id === t.id && !isCurrency(r.name))
+      .sort(
+        (a, b) =>
+          Number(named.has(b.name.toLowerCase())) - Number(named.has(a.name.toLowerCase())) ||
+          Number(b.same_place) - Number(a.same_place) ||
+          Number(b.n) - Number(a.n) ||
+          a.name.localeCompare(b.name),
+      );
+    const seen = new Set<string>();
+    const picked: MapExit["via"] = [];
+    for (const r of via) {
+      if (seen.has(r.molecule_id) || picked.length >= 2) continue;
+      seen.add(r.molecule_id);
+      picked.push({ molecule_id: r.molecule_id, compartment_id: r.compartment_id, name: r.name });
+    }
+    return { id: t.id, name: t.name, direction: t.direction, via: picked };
+  });
 }

@@ -10,7 +10,7 @@ import { GAP_TYPES, blocksCompleteness, reactionTitle, type GapType } from "@/li
 import { PathwayMap } from "@/components/pathway-map";
 import { getUser, isOrcid } from "@/lib/auth";
 import { getLayout } from "@/lib/layouts";
-import { pathwayFlowNeighbours, type FlowNeighbour } from "@/lib/flow";
+import { pathwayFlowNeighbours, pathwayMapExits, type FlowNeighbour } from "@/lib/flow";
 import { isCurator } from "@/lib/domain";
 import { ReactionTable } from "@/components/reaction-table";
 import { PathwaySummaryBlock } from "@/components/pathway-summary";
@@ -49,7 +49,10 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
   ]);
 
   const genes = new Set(reactions.flatMap((r) => r.genes.map((g) => g.id)));
-  const diseaseGenes = await diseaseLinkedGenes([...genes]);
+  const [diseaseGenes, exits] = await Promise.all([
+    diseaseLinkedGenes([...genes]),
+    flow ? pathwayMapExits(id, flow).catch(() => []) : [],
+  ]);
   const diseaseReactions = reactions.filter((r) => r.genes.some((g) => diseaseGenes.has(g.id)));
   const molecules = new Set(reactions.flatMap((r) => r.participants.map((p) => p.molecule_id)));
   const gapReactions = reactions.filter((r) => r.gaps.length > 0);
@@ -143,6 +146,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
           canEditRoute={isCurator(user?.role)}
           diseaseReactionIds={diseaseReactions.map((r) => r.id)}
           tissues={tissues}
+          exits={exits}
         />
       </div>
 
