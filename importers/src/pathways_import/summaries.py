@@ -34,6 +34,10 @@ import psycopg
 log = logging.getLogger(__name__)
 
 CONTENT_URL = "https://reactome.org/ContentService/data/query/{}"
+RELATION_URL = "https://reactome.org/download/current/ReactomePathwaysRelation.txt"
+# Reactome's top-level "Metabolism" pathway. Only its sub-pathways are candidates: signalling or
+# protein-import pathways can share many enzymes with a metabolic pathway without describing it.
+METABOLISM = "R-HSA-1430728"
 DETAIL_URL = "https://reactome.org/content/detail/{}"
 
 MIN_SHARED_GENES = 3
@@ -111,7 +115,33 @@ def main_route(
         mols = reactions[rid][1]
         if not mols or len(mols & reactome_molecules) / len(mols) >= MIN_METABOLITE_SHARE:
             keep.append(rid)
+    # Human-GEM and Reactome often use different ChEBI ids for the same molecule (acid vs anion),
+    # so the metabolite check can wrongly drop most steps. Then trust the enzymes alone.
+    if len(keep) < max(MIN_ROUTE_STEPS, len(by_gene) // 2):
+        return sorted(by_gene)
     return sorted(keep)
+
+
+def parse_relations(path: Path) -> dict[str, set[str]]:
+    """Parent pathway → child pathways, from ReactomePathwaysRelation.txt (human only)."""
+    children: dict[str, set[str]] = {}
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            parts = line.split()
+            if len(parts) == 2 and parts[0].startswith("R-HSA-"):
+                children.setdefault(parts[0], set()).add(parts[1])
+    return children
+
+
+def descendants(children: dict[str, set[str]], root: str) -> set[str]:
+    out: set[str] = set()
+    todo = [root]
+    while todo:
+        for c in children.get(todo.pop(), ()):
+            if c not in out:
+                out.add(c)
+                todo.append(c)
+    return out
 
 
 _TAG = re.compile(r"<[^>]+>")
@@ -137,7 +167,7 @@ def parse_summation(payload: dict) -> str | None:
     return text or None
 
 
-def fetch_summation(stid: str, cache: Path, refresh: bool = False, attempts: int = 3) -> dict | None:
+def fetch_summation(stid: str, cache: Path, refresh: bool = False, attempts: int = 5) -> dict | None:
     """The Reactome record for one pathway, cached as JSON. None if Reactome doesn't have it."""
     dest = cache / f"{stid}.json"
     if dest.exists() and not refresh:
@@ -158,8 +188,21 @@ def fetch_summation(stid: str, cache: Path, refresh: bool = False, attempts: int
             log.warning("Reactome %s: HTTP %s (attempt %d)", stid, exc.code, attempt)
         except (OSError, ValueError) as exc:
             log.warning("Reactome %s: %s (attempt %d)", stid, exc, attempt)
-        time.sleep(2 * attempt)
+        # Reactome's ContentService returns 503 in bursts; back off well past them.
+        time.sleep(10 * attempt)
     return None
+
+
+def metabolism_pathways(cache: Path, refresh: bool = False) -> set[str]:
+    """Every Reactome pathway under Metabolism, or an empty set (no filter) if the download fails."""
+    from pathways_import.enrich import download
+
+    try:
+        path = download(RELATION_URL, cache / "ReactomePathwaysRelation.txt", refresh)
+    except Exception:  # noqa: BLE001
+        log.warning("Couldn't download the Reactome pathway hierarchy; matching against all pathways")
+        return set()
+    return descendants(parse_relations(path), METABOLISM)
 
 
 # ------------------------------------------------------------------ database
@@ -229,12 +272,17 @@ def run(
     refresh: bool = False,
     fetch: Callable[[str, Path, bool], dict | None] = fetch_summation,
     live: Callable[[], psycopg.Connection] | None = None,
+    metabolism: set[str] | None = None,
 ) -> tuple[int, int]:
     """Match, fetch and store. Returns (pathways with a summary, pathways with a main route)."""
     pathway_genes, reactions, r_genes, r_mols, names = read_inputs(conn)
     conn.commit()
     if not r_genes:
         raise RuntimeError("No Reactome gene links yet; run `pathways-import enrich --only reactome` first.")
+    if metabolism is None:
+        metabolism = metabolism_pathways(cache, refresh)
+    if metabolism:
+        r_genes = {rid: genes for rid, genes in r_genes.items() if rid in metabolism}
     matches = best_matches(pathway_genes, r_genes, names)
 
     routes: dict[str, list[str]] = {}

@@ -32,7 +32,7 @@ uv run pathways-import checks       # gap quality, after human-gem (and ideally 
 ## Pathway summaries and main routes
 
 `enrich` has a `summaries` step (after `reactome`; run it alone with `enrich --only summaries`).
-For each Human-GEM pathway it picks the Reactome pathway that shares the most enzyme genes (Dice
+For each Human-GEM pathway it picks the Reactome pathway under "Metabolism" that shares the most enzyme genes (Dice
 overlap, at least 3 shared genes), stores that pathway's Reactome summation (CC0) in
 `pathway_summary` with a link back, and seeds `pathway_route_step`, the "main route" the map draws:
 reactions whose enzymes are in the Reactome pathway and whose main metabolites (cofactors left out)
