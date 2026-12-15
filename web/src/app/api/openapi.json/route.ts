@@ -67,7 +67,7 @@ export function GET(req: NextRequest) {
         post: {
           summary: "Map a gene/metabolite list to the network and rank pathways by enrichment",
           description:
-            "Hub metabolites (water, ATP, NAD+…) are left out of the test unless excludeHubs is false. Give a background set (everything your assay could detect) to test against it instead of every pathway member.",
+            "Hub metabolites (water, ATP, NAD+…) are left out of the test unless excludeHubs is false. Give a background set (everything your assay could detect) to test against it instead of every pathway member. Reaction IDs (Human-GEM MAR, BiGG, Rhea, MetaNetX) are matched too and returned as hits of kind \"reaction\", with reactionPathways listing where they are; they are not part of the enrichment test.",
           parameters: [{ name: "excludeHubs", in: "query", schema: { type: "boolean", default: true } }],
           requestBody: {
             content: {

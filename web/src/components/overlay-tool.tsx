@@ -5,7 +5,7 @@ import { compareOverlayAction, createOverlayShareAction, deleteOverlayShareActio
 import type { CompareResult, OverlayHit, OverlayResult } from "@/lib/overlay";
 import type { SharedOverlay } from "@/lib/overlay-share";
 import { saveOverlay, useOverlay, type Membership, type StoredOverlay } from "@/lib/overlay-store";
-import { CompareResults, EnrichmentResults, MatchedList, NotFound } from "./overlay-results";
+import { CompareResults, EnrichmentResults, MatchedList, NotFound, ReactionPathways } from "./overlay-results";
 
 const EXAMPLE = `# Glycolysis up, TCA cycle down (made-up example)
 gene\tlog2FC
@@ -28,6 +28,23 @@ L-lactate\t3.1
 pyruvate\t1.0
 citrate\t-1.4
 succinate\t-0.6`;
+
+// Signs follow Human-GEM's reaction directions: PGI, FBA, GAPD and PGM are written gluconeogenic,
+// so glycolytic flux through them is negative and their arrows point the other way.
+const EXAMPLE_FLUX = `# Made-up fluxes for glycolysis to lactate (BiGG reaction IDs; MAR, Rhea or MetaNetX IDs work too)
+reaction\tflux
+HEX1\t1.0
+PGI\t-1.0
+PFK\t1.0
+FBA\t-1.0
+TPI\t1.0
+GAPD\t-2.0
+PGK\t2.0
+PGM\t-2.0
+ENO\t2.0
+PYK\t2.0
+LDH_L\t1.6
+G6PPer\t0`;
 
 const EXAMPLE_A = `# Made-up example: genes up in a tumor sample
 HK2
@@ -87,6 +104,7 @@ export function OverlayTool({ shared }: { shared?: SharedProp | null }) {
           const member: NonNullable<StoredOverlay["compare"]> = { names: r.names, genes: {}, molecules: {} };
           const mark = (hits: OverlayHit[], bit: 1 | 2) => {
             for (const h of hits) {
+              if (h.kind === "reaction") continue; // flux is drawn in one-list mode only
               (h.kind === "gene" ? genes : molecules)[h.id] = null;
               const t = h.kind === "gene" ? member.genes : member.molecules;
               t[h.id] = ((t[h.id] ?? 0) | bit) as Membership;
@@ -113,8 +131,17 @@ export function OverlayTool({ shared }: { shared?: SharedProp | null }) {
         if (r.hits.length) {
           const genes: Record<string, number | null> = {};
           const molecules: Record<string, number | null> = {};
-          const series: NonNullable<StoredOverlay["series"]> = { genes: {}, molecules: {} };
+          const reactions: Record<string, number | null> = {};
+          const series: NonNullable<StoredOverlay["series"]> = { genes: {}, molecules: {}, reactions: {} };
           for (const h of r.hits) {
+            if (h.kind === "reaction") {
+              // A Rhea or MetaNetX ID can name the same reaction in several compartments; draw them all.
+              for (const id of h.ids ?? [h.id]) {
+                reactions[id] = h.value;
+                series.reactions![id] = h.values ?? [h.value];
+              }
+              continue;
+            }
             (h.kind === "gene" ? genes : molecules)[h.id] = h.value;
             (h.kind === "gene" ? series.genes : series.molecules)[h.id] = h.values ?? [h.value];
           }
@@ -125,6 +152,7 @@ export function OverlayTool({ shared }: { shared?: SharedProp | null }) {
             hasValues: r.hasValues,
             genes,
             molecules,
+            ...(Object.keys(reactions).length ? { reactions } : {}),
             background: r.test.background ? { genes: r.test.background.genes, molecules: r.test.background.molecules } : null,
             excludeHubs,
             ...(many ? { samples: r.columns, series, sample: 0 } : {}),
@@ -157,6 +185,7 @@ export function OverlayTool({ shared }: { shared?: SharedProp | null }) {
 
   const genes = result?.hits.filter((h) => h.kind === "gene") ?? [];
   const mols = result?.hits.filter((h) => h.kind === "molecule") ?? [];
+  const rxns = result?.hits.filter((h) => h.kind === "reaction") ?? [];
   const canRun = mode === "one" ? !!text.trim() : !!text.trim() && !!text2.trim();
   const sharePayload: SharedOverlay = {
     name: name.trim() || (mode === "compare" ? `${listNames()[0]} vs ${listNames()[1]}` : "Shared data"),
@@ -181,7 +210,9 @@ export function OverlayTool({ shared }: { shared?: SharedProp | null }) {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm">
           <span>
             <span className="font-medium">Overlay on:</span> {current.name}, with {Object.keys(current.genes).length} genes
-            and {Object.keys(current.molecules).length} metabolites. Pathway maps are colored with it.
+            and {Object.keys(current.molecules).length} metabolites
+            {current.reactions ? <> and {Object.keys(current.reactions).length} reaction values</> : null}. Pathway maps are
+            colored with it.
           </span>
           <button onClick={() => saveOverlay(null)} className="rounded-md border border-violet-300 bg-white px-2.5 py-1 hover:bg-violet-100">
             Clear overlay
@@ -304,7 +335,8 @@ export function OverlayTool({ shared }: { shared?: SharedProp | null }) {
             <p className="font-medium text-ink">Accepted identifiers</p>
             <p className="mt-1">
               Genes: HGNC symbol, Ensembl, UniProt or NCBI Gene. Metabolites: name, ChEBI, HMDB, KEGG, MetaNetX or PubChem.
-              Separate values with a tab, comma or space.
+              Reactions (flux): Human-GEM (MAR04394), BiGG (HEX1), Rhea (RHEA:23444) or MetaNetX (MNXR101040); maps draw
+              them as arrow thickness. Separate values with a tab, comma or space.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -331,6 +363,17 @@ export function OverlayTool({ shared }: { shared?: SharedProp | null }) {
             >
               Load example
             </button>
+            {mode === "one" && (
+              <button
+                onClick={() => {
+                  setText(EXAMPLE_FLUX);
+                  setName("Example: glycolysis flux");
+                }}
+                className="rounded-lg border border-line px-3 py-2 hover:bg-surface"
+              >
+                Load flux example
+              </button>
+            )}
           </div>
           {!text.trim() && <p className="text-xs text-faint">Paste at least one gene or metabolite, or load the example.</p>}
           {error && (
@@ -351,7 +394,13 @@ export function OverlayTool({ shared }: { shared?: SharedProp | null }) {
       {result && (
         <div className="space-y-8">
           <div className="rounded-xl border border-line bg-surface px-4 py-3 text-sm" role="status">
-            Matched <strong>{genes.length}</strong> genes and <strong>{mols.length}</strong> metabolites
+            Matched <strong>{genes.length}</strong> genes{rxns.length ? "," : " and"} <strong>{mols.length}</strong> metabolites
+            {rxns.length > 0 && (
+              <>
+                {" "}
+                and <strong>{rxns.length}</strong> reactions
+              </>
+            )}
             {result.unmatched.length > 0 && <>; {result.unmatched.length} not found</>}.{" "}
             {result.hits.length > 0 && "The overlay is on: open any pathway to see it on the map."}
             {result.merged.length > 0 && (
@@ -373,6 +422,8 @@ export function OverlayTool({ shared }: { shared?: SharedProp | null }) {
               <TestInfo info={result.test} matched={result.hits.length} />
             </div>
           )}
+
+          {result.reactionPathways.length > 0 && <ReactionPathways rows={result.reactionPathways} hasValues={result.hasValues} />}
 
           {result.hits.length > 0 && <MatchedList result={result} />}
           <NotFound result={result} onPick={applySuggestion} />

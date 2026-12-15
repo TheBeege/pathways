@@ -1,6 +1,8 @@
 /**
  * Data overlay: map a pasted list of genes and metabolites (optionally with values such as
  * log2 fold changes) onto the network, and rank pathways by over-representation.
+ * Reaction IDs (Human-GEM MAR, BiGG, Rhea, MetaNetX) with values are read as fluxes and drawn
+ * as arrow thickness on the maps (Escher's "reaction data").
  */
 import { query } from "./db";
 import { isCurrency } from "./domain";
@@ -13,13 +15,29 @@ export interface OverlayInput {
   values?: (number | null)[];
 }
 
+export type OverlayKind = "gene" | "molecule" | "reaction";
+
 export interface OverlayHit {
   input: string;
   value: number | null;
-  kind: "gene" | "molecule";
+  kind: OverlayKind;
   id: string;
   label: string;
   values?: (number | null)[];
+  /** Reactions only: every Human-GEM reaction the ID names (a Rhea or MetaNetX ID can name several, e.g. one per compartment). */
+  ids?: string[];
+}
+
+/** A pathway with reactions from your list (flux data), ranked by how many of its reactions you gave. */
+export interface ReactionPathway {
+  id: string;
+  name: string;
+  /** Your reactions in this pathway. */
+  hits: number;
+  /** Reactions in the pathway. */
+  size: number;
+  /** Of your reactions here, how many carry flux (non-zero value in the first sample). */
+  active: number;
 }
 
 export interface PathwayEnrichment {
@@ -48,9 +66,10 @@ export interface AreaEnrichment {
 }
 
 export interface OverlayMatch {
-  kind: "gene" | "molecule";
+  kind: OverlayKind;
   id: string;
   label: string;
+  ids?: string[];
 }
 
 export interface OverlayResult {
@@ -62,6 +81,8 @@ export interface OverlayResult {
   suggestions: Record<string, OverlayMatch[]>;
   enrichment: PathwayEnrichment[];
   areas: AreaEnrichment[];
+  /** Pathways holding the reactions in your list (empty when it has none). */
+  reactionPathways: ReactionPathway[];
   hasValues: boolean;
   /** Names of the value columns (samples); empty when the list has no values. */
   columns: string[];
@@ -160,11 +181,23 @@ function normalize(id: string): string {
   return id.trim().toLowerCase().replace(/^chebi:/, "").replace(/^hgnc:/, "").replace(/\.\d+$/, "");
 }
 
-/** Find genes and metabolites for each normalized key. */
+/**
+ * The reaction ID a key could be: "R_LDH_L" (BiGG in SBML) and "bigg:LDH_L" → "ldh_l",
+ * "MetaNetX:MNXR101040" → "mnxr101040". Rhea keeps its "rhea:" prefix, as stored.
+ */
+export function reactionKey(key: string): string {
+  return key.replace(/^(?:bigg(?:\.reaction)?:|metanetx(?:\.reaction)?:|r_)/, "");
+}
+
+/** An ID that can only be a reaction, so it never needs the list's majority to decide. */
+const REACTION_ONLY = /^(?:mar\d|mnxr|rhea:|(?:bigg|metanetx)(?:\.reaction)?:|r_)/;
+
+/** Find genes, metabolites and reactions for each normalized key. */
 async function lookup(keys: string[]): Promise<Map<string, OverlayMatch[]>> {
   const byKey = new Map<string, OverlayMatch[]>();
   if (!keys.length) return byKey;
-  const [genes, molecules] = await Promise.all([
+  const rkeys = keys.map(reactionKey);
+  const [genes, molecules, reactions] = await Promise.all([
     query(
       `SELECT g.id, g.symbol, k.key
        FROM unnest($1::text[]) AS k(key)
@@ -179,7 +212,38 @@ async function lookup(keys: string[]): Promise<Map<string, OverlayMatch[]>> {
          OR lower(m.kegg_id) = k.key OR lower(m.metanetx_id) = k.key OR m.pubchem_id = k.key`,
       [keys],
     ),
+    // BiGG, Rhea and MetaNetX cells can hold several IDs ("A1E;GalMr"), so explode them first.
+    query(
+      `WITH ids AS (
+         SELECT r.id, r.name, r.bigg_id, x.key
+         FROM reaction r
+         CROSS JOIN LATERAL unnest(
+           ARRAY[lower(r.id)]
+           || string_to_array(lower(coalesce(r.bigg_id, '')), ';')
+           || string_to_array(lower(coalesce(r.rhea_id, '')), ';')
+           || string_to_array(lower(coalesce(r.metanetx_id, '')), ';')
+         ) AS x(key)
+         WHERE x.key <> ''
+       )
+       SELECT DISTINCT k.key, ids.id, ids.name, ids.bigg_id
+       FROM unnest($1::text[], $2::text[]) AS k(key, rkey)
+       JOIN ids ON ids.key = trim(k.rkey)
+       ORDER BY k.key, ids.id`,
+      [keys, rkeys],
+    ),
   ]);
+  const rxByKey = new Map<string, { id: string; name: string; bigg: string | null }[]>();
+  for (const r of reactions) {
+    const list = rxByKey.get(r.key) ?? [];
+    list.push({ id: r.id, name: r.name, bigg: r.bigg_id });
+    rxByKey.set(r.key, list);
+  }
+  for (const [key, list] of rxByKey) {
+    const first = list[0];
+    const named = first.name && first.name !== first.id ? first.name : (first.bigg?.split(";")[0] ?? first.id);
+    const label = list.length === 1 ? named : `${named} (${list.length} reactions)`;
+    byKey.set(key, [{ kind: "reaction", id: first.id, label, ids: list.map((r) => r.id) }]);
+  }
   for (const g of genes) {
     const list = byKey.get(g.key) ?? [];
     list.push({ kind: "gene", id: g.id, label: g.symbol ?? g.id });
@@ -238,6 +302,7 @@ export async function resolveOverlay(inputs: OverlayInput[], opts: OverlayOption
     suggestions: {},
     enrichment: [],
     areas: [],
+    reactionPathways: [],
     hasValues: false,
     columns: [],
     test: { universe: 0, tested: 0, background: null, excludeHubs, hubsLeftOut: [], dataVersion: null },
@@ -245,10 +310,25 @@ export async function resolveOverlay(inputs: OverlayInput[], opts: OverlayOption
   if (!inputs.length) return empty;
 
   const byKey = await lookup(keys);
+  // Some BiGG reaction IDs are also gene symbols (CS, ALOX5). Read those as reactions when most of
+  // the list is reactions (a flux table), and as genes otherwise.
+  let reactionVotes = 0;
+  let otherVotes = 0;
+  for (const i of inputs) {
+    const kinds = new Set((byKey.get(normalize(i.id)) ?? []).map((m) => m.kind));
+    if (kinds.size !== 1) continue;
+    if (kinds.has("reaction")) reactionVotes++;
+    else otherVotes++;
+  }
+  const preferReactions = reactionVotes > otherVotes;
   // A symbol can match a gene and a metabolite name; prefer genes.
   const pick = (id: string) => {
-    const matches = byKey.get(normalize(id));
-    return matches ? (matches.find((m) => m.kind === "gene") ?? matches[0]) : null;
+    const key = normalize(id);
+    const matches = byKey.get(key);
+    if (!matches) return null;
+    const rx = matches.find((m) => m.kind === "reaction");
+    if (rx && (preferReactions || REACTION_ONLY.test(key))) return rx;
+    return matches.find((m) => m.kind === "gene") ?? matches.find((m) => m.kind === "molecule") ?? matches[0];
   };
 
   const hits: OverlayHit[] = [];
@@ -278,22 +358,24 @@ export async function resolveOverlay(inputs: OverlayInput[], opts: OverlayOption
     let matched = 0;
     for (const b of backgroundInputs) {
       const best = pick(b.id);
-      if (!best) continue;
+      if (!best || best.kind === "reaction") continue;
       matched++;
       (best.kind === "gene" ? bg.genes : bg.molecules).add(best.id);
     }
     // Your hits were measured too, so they always belong to the background.
-    for (const h of hits) (h.kind === "gene" ? bg.genes : bg.molecules).add(h.id);
+    for (const h of hits) if (h.kind !== "reaction") (h.kind === "gene" ? bg.genes : bg.molecules).add(h.id);
     background = { backgroundGenes: [...bg.genes], backgroundMolecules: [...bg.molecules] };
     backgroundInfo = { given: backgroundInputs.length, matched, genes: [...bg.genes], molecules: [...bg.molecules] };
   }
 
   const geneIds = hits.filter((h) => h.kind === "gene").map((h) => h.id);
   const moleculeIds = hits.filter((h) => h.kind === "molecule").map((h) => h.id);
-  const [{ results, areas, info }, suggestions, dataVersion] = await Promise.all([
+  const reactionHits = hits.filter((h) => h.kind === "reaction");
+  const [{ results, areas, info }, suggestions, dataVersion, reactionPathways] = await Promise.all([
     enrichWithInfo(geneIds, moleculeIds, { ...background, excludeHubs }),
     suggest(unmatched),
     humanGemVersion(),
+    pathwaysOfReactions(reactionHits),
   ]);
   const hubIds = excludeHubs ? await hubMoleculeIds() : new Set<string>();
 
@@ -304,6 +386,7 @@ export async function resolveOverlay(inputs: OverlayInput[], opts: OverlayOption
     suggestions,
     enrichment: results,
     areas,
+    reactionPathways,
     hasValues: hits.some((h) => (h.values ?? [h.value]).some((v) => v !== null)),
     columns: hits.some((h) => (h.values ?? [h.value]).some((v) => v !== null))
       ? (opts.columns?.length ? opts.columns : ["Value"])
@@ -341,7 +424,31 @@ export interface ComparePathway {
   bQ: number;
 }
 
-export const hitKey = (h: { kind: "gene" | "molecule"; id: string }) => `${h.kind === "gene" ? "g" : "m"}:${h.id}`;
+export const hitKey = (h: { kind: OverlayKind; id: string }) => `${h.kind === "gene" ? "g" : h.kind === "molecule" ? "m" : "r"}:${h.id}`;
+
+/** Where the reactions in a flux list are: per pathway, how many you gave and how many carry flux. */
+async function pathwaysOfReactions(hits: OverlayHit[]): Promise<ReactionPathway[]> {
+  if (!hits.length) return [];
+  const ids: string[] = [];
+  const active: string[] = [];
+  for (const h of hits)
+    for (const id of h.ids ?? [h.id]) {
+      ids.push(id);
+      if (h.value !== null && h.value !== 0) active.push(id);
+    }
+  const rows = await query(
+    `SELECT p.id, p.name, count(*)::int AS size,
+            count(*) FILTER (WHERE pr.reaction_id = ANY($1::text[]))::int AS hits,
+            count(*) FILTER (WHERE pr.reaction_id = ANY($2::text[]))::int AS active
+     FROM pathway p JOIN pathway_reaction pr ON pr.pathway_id = p.id
+     WHERE p.id IN (SELECT pathway_id FROM pathway_reaction WHERE reaction_id = ANY($1::text[]))
+     GROUP BY p.id, p.name`,
+    [ids, active],
+  );
+  return rows
+    .map((r) => ({ id: r.id as string, name: r.name as string, size: r.size as number, hits: r.hits as number, active: r.active as number }))
+    .sort((a, b) => b.hits - a.hits || b.hits / b.size - a.hits / a.size || a.name.localeCompare(b.name));
+}
 
 export async function compareOverlay(
   a: OverlayInput[],

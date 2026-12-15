@@ -9,7 +9,18 @@ import { COMPARTMENT_COLORS, COMPARTMENT_NAMES, GAP_TYPES, reactionTitle } from 
 import { buildGraph, elkPositions } from "@/lib/map-layout";
 import { CheckBadge, Equation, GapBadge } from "./ui";
 import { MapGestures, zoomCytoscape } from "./map-gestures";
-import { overlayColor, saveOverlay, useOverlay } from "@/lib/overlay-store";
+import {
+  FLUX_COLOR,
+  FLUX_NONE_COLOR,
+  FLUX_ZERO_COLOR,
+  fluxScale,
+  fluxWidth,
+  hasFlux,
+  overlayColor,
+  overlayValue,
+  saveOverlay,
+  useOverlay,
+} from "@/lib/overlay-store";
 import { OverlayLegend, SampleStepper } from "./overlay-map-key";
 
 const MAX_REACTIONS = 220;
@@ -85,7 +96,15 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
     });
     for (const e of graph.edges) {
       els.push({
-        data: { id: e.id, source: e.source, target: e.target, reversible: e.reversible ? 1 : 0, gap: (gapOf.get(e.reaction) ?? []).length > 0 ? 1 : 0 },
+        data: {
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          reaction: e.reaction,
+          flipped: e.flipped ? 1 : 0,
+          reversible: e.reversible ? 1 : 0,
+          gap: (gapOf.get(e.reaction) ?? []).length > 0 ? 1 : 0,
+        },
       });
     }
     return els;
@@ -191,6 +210,34 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
           },
         },
         { selector: "edge[reversible=1]", style: { "source-arrow-shape": "triangle", "source-arrow-color": "#64748b" } },
+        // Flux overlay (Escher-style): width by |flux|, one arrowhead in the direction the flux runs.
+        {
+          selector: "edge.flux",
+          style: {
+            width: "data(fw)",
+            "line-color": FLUX_COLOR,
+            "target-arrow-color": FLUX_COLOR,
+            "source-arrow-color": FLUX_COLOR,
+            "arrow-scale": 0.7,
+            "z-index": 2,
+          },
+        },
+        { selector: "edge.flux-fwd", style: { "target-arrow-shape": "triangle", "source-arrow-shape": "none" } },
+        { selector: "edge.flux-rev", style: { "target-arrow-shape": "none", "source-arrow-shape": "triangle" } },
+        {
+          selector: "edge.flux-zero",
+          style: { width: 1.2, "line-color": FLUX_ZERO_COLOR, "target-arrow-shape": "none", "source-arrow-shape": "none" },
+        },
+        {
+          selector: "edge.flux-none",
+          style: {
+            width: 1,
+            "line-color": FLUX_NONE_COLOR,
+            "line-style": "dashed",
+            "target-arrow-color": FLUX_NONE_COLOR,
+            "source-arrow-color": FLUX_NONE_COLOR,
+          },
+        },
         { selector: ":selected", style: { "overlay-color": "#0f766e", "overlay-opacity": 0.15, "overlay-padding": 6 } },
         { selector: ".faded", style: { opacity: 0.2 } },
         {
@@ -233,7 +280,12 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       const el = instance.container();
       if (el) el.title = d.fullName ?? d.label ?? "";
     });
-    instance.on("mouseout", "node", () => {
+    instance.on("mouseover", "edge", (e) => {
+      const el = instance.container();
+      const t = e.target.data("fluxTitle");
+      if (el && t) el.title = t;
+    });
+    instance.on("mouseout", "node, edge", () => {
       const el = instance.container();
       if (el) el.title = "";
     });
@@ -339,10 +391,41 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
     });
   }, [overlay, showOverlay, ready, byId]);
 
+  // Reaction values (flux) as line width and arrow direction.
+  const showFlux = !!overlay && showOverlay && hasFlux(overlay);
+  useEffect(() => {
+    const c = cy.current;
+    if (!c) return;
+    c.batch(() => {
+      c.edges().forEach((e) => {
+        e.removeClass("flux flux-fwd flux-rev flux-zero flux-none");
+        e.removeData("fw fluxTitle");
+        if (!overlay || !showFlux) return;
+        const rid: string = e.data("reaction");
+        const v = overlayValue(overlay, "reaction", rid);
+        const r = byId.get(rid);
+        const name = r ? reactionTitle(r.name, r.id, r.participants) : rid;
+        if (v === undefined || v === null) {
+          e.addClass("flux-none");
+          e.data("fluxTitle", `${name}: no flux value`);
+        } else if (v === 0) {
+          e.addClass("flux-zero");
+          e.data("fluxTitle", `${name}: flux 0`);
+        } else {
+          const forward = v > 0 !== !!e.data("flipped");
+          e.addClass(`flux ${forward ? "flux-fwd" : "flux-rev"}`);
+          e.data("fw", fluxWidth(v, fluxScale(overlay)));
+          e.data("fluxTitle", `${name}: flux ${v}${v < 0 ? " (runs backwards)" : ""}`);
+        }
+      });
+    });
+  }, [overlay, showFlux, ready, byId]);
+
   const overlayHits = useMemo(() => {
     if (!overlay) return 0;
     const ids = new Set<string>();
     for (const r of reactions) {
+      if (overlay.reactions && r.id in overlay.reactions) ids.add(`r:${r.id}`);
       for (const g of r.genes) if (g.id in overlay.genes) ids.add(`g:${g.id}`);
       for (const p of r.participants) if (p.molecule_id in overlay.molecules) ids.add(`m:${p.molecule_id}`);
     }
