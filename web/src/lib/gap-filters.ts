@@ -42,6 +42,8 @@ export interface GapFact {
   near_reactions: string[];
   /** Known and candidate enzyme genes of those reactions. */
   gene_ids: string[];
+  /** The same reaction in other compartments with the same gap, listed under this one. */
+  copies?: string[];
 }
 
 export type GapFacetId = "status" | "type" | "ease" | "cands" | "class" | "process" | "where" | "disease" | "papers";

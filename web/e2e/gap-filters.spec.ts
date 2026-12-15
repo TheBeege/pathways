@@ -66,3 +66,11 @@ test("more filters, search and old links", async ({ page }) => {
   expect(body.rows.every((r) => ["orphan_reaction", "dead_end_metabolite"].includes(r.gap_type) && r.compartments.includes("c"))).toBe(true);
   expect(body.filters.length).toBeGreaterThan(3);
 });
+
+test("the same reaction with the same gap in several compartments is listed once", async ({ page }) => {
+  const res = await page.request.get("/api/gaps?type=orphan_reaction&pageSize=200&q=formyl-coa");
+  const { rows } = (await res.json()) as { rows: { reaction_id: string; copies?: string[] }[] };
+  const grouped = rows.find((r) => r.copies?.length);
+  expect(grouped).toBeTruthy();
+  for (const id of grouped!.copies!) expect(rows.map((r) => r.reaction_id)).not.toContain(id);
+});

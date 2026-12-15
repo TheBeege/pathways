@@ -484,6 +484,8 @@ interface GapContext {
   upstream: Set<string>;
   absent: Set<string>;
   genesOf: Map<string, { id: string; symbol: string | null; papers: number | null; disease: boolean; known: boolean }[]>;
+  /** Each reaction's chemistry with compartments ignored, so copies in other compartments can be grouped. */
+  signatureOf: Map<string, string>;
   loaded: { diseases: boolean; publications: boolean };
 }
 declare global {
@@ -502,7 +504,8 @@ function gapContext(): Promise<GapContext> {
   }
   const p = (async (): Promise<GapContext> => {
     const quality = await hasQualityTables();
-    const [paths, comps, mrx, hints, flags, genes, meta] = await Promise.all([
+    const hasSignatures = !!(await queryOne(`SELECT to_regclass('public.reaction_signature') IS NOT NULL AS ok`))?.ok;
+    const [paths, comps, mrx, hints, flags, genes, meta, sigs] = await Promise.all([
       query(
         `SELECT DISTINCT ON (pr.reaction_id) pr.reaction_id, p.id, p.name, p.kind
          FROM pathway_reaction pr JOIN pathway p ON p.id = pr.pathway_id ORDER BY pr.reaction_id, p.id`,
@@ -528,6 +531,12 @@ function gapContext(): Promise<GapContext> {
       queryOne(
         `SELECT EXISTS (SELECT 1 FROM gene_disease) AS diseases, EXISTS (SELECT 1 FROM gene WHERE publications IS NOT NULL) AS publications`,
       ),
+      hasSignatures
+        ? query(
+            `SELECT s.reaction_id, s.sig FROM reaction_signature s
+             WHERE s.reaction_id IN (SELECT reaction_id FROM gap WHERE reaction_id IS NOT NULL)`,
+          )
+        : [],
     ]);
     const ctx: GapContext = {
       at: Date.now(),
@@ -538,6 +547,7 @@ function gapContext(): Promise<GapContext> {
       upstream: new Set(flags.filter((r) => r.k === "u").map((r) => r.reaction_id)),
       absent: new Set(flags.filter((r) => r.k === "a").map((r) => r.reaction_id)),
       genesOf: new Map(),
+      signatureOf: new Map(sigs.map((r) => [r.reaction_id as string, r.sig as string])),
       loaded: { diseases: !!meta?.diseases, publications: !!meta?.publications },
     };
     for (const r of mrx) {
@@ -557,7 +567,7 @@ function gapContext(): Promise<GapContext> {
 }
 
 /** Every gap, including dismissed ones, with what the filters need. */
-export async function loadGapFacts(): Promise<{ facts: GapFact[]; loaded: GapContext["loaded"] }> {
+export async function loadGapFacts(): Promise<{ facts: GapFact[]; loaded: GapContext["loaded"]; signatureOf: Map<string, string> }> {
   const quality = await hasQualityTables();
   const [ctx, base, subs] = await Promise.all([
     gapContext(),
@@ -611,14 +621,57 @@ export async function loadGapFacts(): Promise<{ facts: GapFact[]; loaded: GapCon
       gene_ids: [...genes.keys()],
     };
   });
-  return { facts, loaded: ctx.loaded };
+  return { facts, loaded: ctx.loaded, signatureOf: ctx.signatureOf };
+}
+
+/**
+ * Human-GEM often has the same reaction once per compartment. When several copies have the same
+ * gap, list them once: the first copy (lowest id) stands for the group, with the others' ids in
+ * `copies` and their compartments added, so filters by compartment still find it.
+ */
+export function groupCompartmentCopies(facts: GapFact[], signatureOf: Map<string, string>): GapFact[] {
+  const groups = new Map<string, GapFact[]>();
+  const out: GapFact[] = [];
+  for (const g of facts) {
+    const sig = g.reaction_id ? signatureOf.get(g.reaction_id) : undefined;
+    if (!sig) {
+      out.push(g);
+      continue;
+    }
+    const key = `${g.gap_type}|${g.dismissed ?? ""}|${g.fixed_upstream}|${g.not_human}|${sig}`;
+    const list = groups.get(key);
+    if (list) list.push(g);
+    else {
+      groups.set(key, [g]);
+      out.push(g); // stands in for the group; replaced below when the group has copies
+    }
+  }
+  const merged = new Map<GapFact, GapFact>();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const head = list[0];
+    const [first, ...rest] = [...list].sort((a, b) => a.reaction_id!.localeCompare(b.reaction_id!));
+    merged.set(head, {
+      ...first,
+      copies: rest.map((g) => g.reaction_id!),
+      compartments: [...new Set(list.flatMap((g) => g.compartments))],
+      submissions: list.reduce((a, g) => a + g.submissions, 0),
+      good: list.some((g) => g.good),
+      hint_count: Math.max(...list.map((g) => g.hint_count)),
+      near_reactions: [...new Set(list.flatMap((g) => g.near_reactions))],
+      gene_ids: [...new Set(list.flatMap((g) => g.gene_ids))],
+    });
+  }
+  return out.map((g) => merged.get(g) ?? g);
 }
 
 /** Filtered, sorted and paged gaps, with counts for every filter value. */
 export async function listGaps(query: GapQuery, opts: { page?: number; pageSize?: number } = {}) {
   const pageSize = opts.pageSize ?? 25;
   const page = Math.max(1, opts.page ?? 1);
-  const { facts, loaded } = await loadGapFacts();
+  const loadedFacts = await loadGapFacts();
+  const facts = groupCompartmentCopies(loadedFacts.facts, loadedFacts.signatureOf);
+  const loaded = loadedFacts.loaded;
   let activeIn: ((g: GapFact) => boolean) | undefined;
   if (query.tissue) {
     const tissue = query.tissue;
