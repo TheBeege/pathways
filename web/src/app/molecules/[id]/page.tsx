@@ -6,6 +6,7 @@ import { Follow } from "@/components/follow";
 import { getUser } from "@/lib/auth";
 import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getMolecule, getXrefPathways } from "@/lib/data";
+import { displayName, fullName } from "@/lib/abbreviations";
 import { Structure } from "@/components/structure";
 import { COMPARTMENT_NAMES, GAP_TYPES } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
@@ -33,6 +34,8 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
   const compartments = [...new Set(m.reactions.map((r) => r.compartment_id as string))];
   const produced = m.reactions.filter((r) => r.stoichiometry > 0 || r.reversible);
   const consumed = m.reactions.filter((r) => r.stoichiometry < 0 || r.reversible);
+  const shown = displayName(m.name);
+  const full = fullName(m.name);
   const chebiNum = m.chebi_id?.replace(/^CHEBI:/, "");
 
   const rowItem = (r: (typeof m.reactions)[number], showPathway: boolean) => (
@@ -102,7 +105,7 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
         <div>
           <div className="text-sm font-medium uppercase tracking-wide text-faint">Metabolite</div>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="text-3xl font-semibold tracking-tight">{m.name}</h1>
+            <h1 className="text-3xl font-semibold tracking-tight">{shown.label}</h1>
             <Follow kind="molecule" id={m.id} path={`/molecules/${m.id}`} />
             <a href="#report" className="text-sm text-muted hover:text-ink hover:underline">
               Report a problem
@@ -111,6 +114,11 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
               Add evidence from a paper
             </Link>
           </div>
+          {full && (
+            <p className="mt-1 text-sm text-muted">
+              {shown.label === m.name ? `Short for ${full}` : `Written “${m.name}” in Human-GEM`}
+            </p>
+          )}
           <p className="mt-2 text-muted">
             {m.formula && <span className="font-mono">{m.formula}</span>}
             {m.charge !== null && <span className="ml-3">charge {m.charge > 0 ? `+${m.charge}` : m.charge}</span>}

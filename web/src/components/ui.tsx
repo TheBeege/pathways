@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { displayName } from "@/lib/abbreviations";
 import {
   COMPARTMENT_COLORS,
   COMPARTMENT_NAMES,
@@ -118,13 +119,14 @@ export function Equation({
 
 function MoleculeChip({ p, linked, showCompartment }: { p: Participant; linked: boolean; showCompartment: boolean }) {
   const minor = isCurrency(p.name);
+  const shown = displayName(p.name);
   const cls = minor
     ? "text-muted"
     : "rounded-md bg-surface px-1.5 py-0.5 font-medium text-ink ring-1 ring-inset ring-line";
   const body = (
     <>
       {formatCoefficient(p.stoichiometry)}
-      {p.name}
+      {shown.title ? <abbr title={shown.title} className="no-underline">{shown.label}</abbr> : shown.label}
       {showCompartment && (
         <sub className="ml-0.5 text-[10px] font-normal" style={{ color: COMPARTMENT_COLORS[p.compartment_id] }}>
           {p.compartment_id}

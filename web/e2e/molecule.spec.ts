@@ -8,3 +8,12 @@ test("long reaction lists on a metabolite page are grouped by pathway and collap
   await group.locator("summary").click();
   await expect(group.getByRole("link", { name: /transport of pyruvate/ }).first()).toBeVisible();
 });
+
+test("abbreviated metabolites show their full name, with the abbreviation as a tooltip", async ({ page }) => {
+  await page.goto("/reactions/MAR04222"); // kynurenine-oxoglutarate transaminase (AKG)
+  const akg = page.locator("main abbr[title^='AKG:']").first();
+  await expect(akg).toHaveText("2-oxoglutarate");
+  await page.goto("/molecules/MAM01306");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("2-oxoglutarate");
+  await expect(page.getByText("Written “AKG” in Human-GEM")).toBeVisible();
+});
