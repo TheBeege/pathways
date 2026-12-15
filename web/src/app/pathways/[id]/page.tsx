@@ -7,6 +7,7 @@ import { GAP_TYPES, blocksCompleteness, reactionTitle, type GapType } from "@/li
 import { PathwayMap } from "@/components/pathway-map";
 import { getUser } from "@/lib/auth";
 import { getLayout } from "@/lib/layouts";
+import { pathwayFlowNeighbours, type FlowNeighbour } from "@/lib/flow";
 import { isCurator } from "@/lib/domain";
 import { ReactionTable } from "@/components/reaction-table";
 import { Breadcrumbs, Completeness, Container, GapBadge, Section, Stat } from "@/components/ui";
@@ -22,11 +23,12 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
   const { id } = await params;
   const pathway = await getPathway(id);
   if (!pathway) notFound();
-  const [reactions, deadEnds, layout, user] = await Promise.all([
+  const [reactions, deadEnds, layout, user, flow] = await Promise.all([
     getPathwayReactions(id),
     getPathwayDeadEnds(id),
     getLayout(id),
     getUser(),
+    pathway.kind === "metabolic" ? pathwayFlowNeighbours(id).catch(() => null) : null,
   ]);
 
   const genes = new Set(reactions.flatMap((r) => r.genes.map((g) => g.id)));
@@ -130,7 +132,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
                   </div>
                   <p className="mt-2 text-xs text-muted">{GAP_TYPES[t].description}</p>
                   {list.length > 0 && (
-                    <ul className="mt-3 space-y-1 text-sm">
+                    <ul className="mt-3 space-y-2 text-sm">
                       {list.slice(0, 5).map((it) => (
                         <li key={it.key} className="truncate">
                           <Link className="link" href={it.href}>
@@ -154,11 +156,56 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
         </Section>
       </div>
 
+      {flow && (flow.fedBy.length > 0 || flow.feeds.length > 0) && (
+        <div className="mt-12">
+          <Section
+            title="How it connects"
+            id="connections"
+            action={
+              <Link className="link text-sm" href="/map/flow">
+                See it on the flow map
+              </Link>
+            }
+          >
+            <p className="mb-4 max-w-3xl text-sm text-muted">
+              Pathways that make something this one uses, and pathways that use something this one makes. Cofactors
+              such as ATP and water are left out.
+            </p>
+            <div className="grid gap-6 sm:grid-cols-2">
+              <NeighbourList title="Fed by" items={flow.fedBy} empty="No strong inputs from other pathways." />
+              <NeighbourList title="Feeds" items={flow.feeds} empty="No strong outputs to other pathways." />
+            </div>
+          </Section>
+        </div>
+      )}
+
       <div className="mt-12">
         <Section title="Reactions" count={reactions.length} id="reactions">
           <ReactionTable reactions={reactions} />
         </Section>
       </div>
     </Container>
+  );
+}
+
+function NeighbourList({ title, items, empty }: { title: string; items: FlowNeighbour[]; empty: string }) {
+  return (
+    <div>
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-faint">{title}</h3>
+      {items.length === 0 ? (
+        <p className="mt-2 text-sm text-muted">{empty}</p>
+      ) : (
+        <ul className="mt-2 space-y-2">
+          {items.map((n) => (
+            <li key={n.id} className="text-sm">
+              <Link className="link font-medium" href={`/pathways/${n.id}`}>
+                {n.name}
+              </Link>
+              {n.examples.length > 0 && <span className="block text-xs text-muted">via {n.examples.join(", ")}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

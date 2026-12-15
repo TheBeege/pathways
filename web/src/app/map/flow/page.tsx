@@ -22,7 +22,8 @@ export default async function FlowPage(props: PageProps<"/map/flow">) {
       <p className="mt-4 max-w-3xl text-muted">
         Arrows run from a pathway that makes a metabolite to a pathway that uses it, so the map reads top to bottom.
         Only each pathway&apos;s strongest links are shown, and cofactors such as ATP and water are left out. Tap a
-        pathway to see what feeds it and what it feeds; tap again to open it. Choose a layout with boxes to group related
+        pathway (or use Find a pathway) to see what feeds it and what it feeds; tap again to open it. The map opens
+        zoomed in so names are readable: drag to move around, and use Fit to see all of it. Choose a layout with boxes to group related
         pathways; links between two boxes are then bundled into one arrow with a count.
       </p>
       <div className="mt-5">

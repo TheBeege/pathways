@@ -8,7 +8,6 @@ import {
   ImportanceChart,
   KnowledgeBar,
   LevelDefinitions,
-  LevelLegend,
   SignalTabs,
   TrendTable,
 } from "@/components/landscape";
@@ -54,7 +53,6 @@ export default async function LandscapePage({ searchParams }: PageProps<"/landsc
           All of human metabolism
         </h2>
         <KnowledgeBar counts={t} height="h-6" label="All of human metabolism" />
-        <LevelLegend className="mt-4" />
         <div className="mt-5">
           <LevelDefinitions />
         </div>

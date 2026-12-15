@@ -54,6 +54,14 @@ export function SubmissionList({
                   </Link>
                 )}
                 {s.compartment_id && <span className="text-faint">in {COMPARTMENT_NAMES[s.compartment_id]?.toLowerCase()}</span>}
+                {showTarget && s.reaction_id && (
+                  <span className="text-faint">
+                    <span className="font-mono text-xs">{s.reaction_id}</span>
+                    {s.reaction_compartments?.length
+                      ? ` · ${s.reaction_compartments.map((c) => COMPARTMENT_NAMES[c] ?? c).join(", ")}`
+                      : ""}
+                  </span>
+                )}
               </div>
               {s.gene_symbol && (
                 <p className="text-sm">
