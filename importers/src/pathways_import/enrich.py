@@ -7,7 +7,8 @@
 - Reactome (CC0): which Reactome pathways each gene and metabolite belongs to.
 - NCBI gene2pubmed (public domain): how many papers each gene has, a measure of research attention.
 - Europe PMC: title, year and authors of every cited paper, so we can show who works near a gap.
-- UniProt also gives disease involvement per gene (gene_disease).
+- UniProt also gives disease involvement per gene (gene_disease), and enzyme speed (Km, Vmax,
+  kcat, pH and temperature optimum), what regulates the enzyme, and its subunits (gene_kinetics).
 
 Each source is downloaded to a cache directory, parsed by a pure function (tested against
 fixtures), and loaded in one transaction.
@@ -39,7 +40,10 @@ UNIPROT_URL = "https://rest.uniprot.org/uniprotkb/stream?" + urllib.parse.urlenc
     {
         "query": "organism_id:9606 AND reviewed:true",
         "format": "tsv",
-        "fields": "accession,gene_primary,protein_name,ec,cc_function,cc_catalytic_activity,cc_disease",
+        "fields": (
+            "accession,gene_primary,protein_name,ec,cc_function,cc_catalytic_activity,cc_disease,"
+            "kinetics,ph_dependence,temp_dependence,cc_activity_regulation,cc_subunit"
+        ),
         # Gzipped is about a fifth of the size, so the long stream drops less often.
         "compressed": "true",
     }
@@ -106,6 +110,17 @@ class Activity:
 
 
 @dataclass
+class Kinetic:
+    kind: str  # km, vmax, kcat, ph, temperature, note
+    text: str
+    substrate: str | None = None
+    value: float | None = None
+    unit: str | None = None
+    conditions: str | None = None
+    pmids: list[str] = field(default_factory=list)
+
+
+@dataclass
 class Protein:
     accession: str
     symbol: str | None
@@ -113,6 +128,11 @@ class Protein:
     function: str | None
     activities: list[Activity] = field(default_factory=list)
     diseases: list[tuple[str, str | None, str | None]] = field(default_factory=list)  # (name, MIM id, description)
+    kinetics: list[Kinetic] = field(default_factory=list)
+    regulation: str | None = None
+    regulation_pmids: list[str] = field(default_factory=list)
+    subunit: str | None = None
+    subunit_pmids: list[str] = field(default_factory=list)
 
 
 def rhea_master(rhea_id: str) -> str | None:
@@ -179,6 +199,139 @@ def parse_diseases(text: str) -> list[tuple[str, str | None, str | None]]:
     return [(name, mim, desc) for name, (mim, desc) in out.items()]
 
 
+def _pmids(text: str) -> list[str]:
+    return list(dict.fromkeys(re.findall(r"PubMed:(\d+)", text or "")))
+
+
+def _strip_evidence(text: str) -> str:
+    text = re.sub(r"\s*\{ECO:[^}]*\}", "", text or "")
+    text = re.sub(r"\s*\((?:PubMed:\d+,?\s*)+\)", "", text)
+    text = re.sub(r"\.(\s*\.)+", ".", text)
+    return re.sub(r"\s+", " ", text).strip(" ;")
+
+
+def parse_comment(text: str, label: str) -> tuple[str | None, list[str]]:
+    """A free-text UniProt comment ("ACTIVITY REGULATION: ...", "SUBUNIT: ...") as (text, PubMed IDs)."""
+    if not (text or "").strip():
+        return None, []
+    pmids = _pmids(text)
+    parts = [_strip_evidence(t) for t in re.split(rf"{label}:\s*", text) if t.strip()]
+    out = " ".join(p for p in parts if p).strip()
+    return (out or None), pmids
+
+
+def _split_top(text: str, sep: str = ";") -> list[str]:
+    """Split on sep, but not inside {...} or (...)."""
+    out, depth, cur = [], 0, []
+    for ch in text:
+        if ch in "({[":
+            depth += 1
+        elif ch in ")}]":
+            depth = max(0, depth - 1)
+        if ch == sep and depth == 0:
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    out.append("".join(cur))
+    return [o.strip() for o in out if o.strip()]
+
+
+_NUM = r"~?([0-9]+(?:\.[0-9]+)?(?:[eE]-?[0-9]+)?)"
+_CONDITION = re.compile(
+    r"^(.*?)\s*\(((?:at|in|with|when|using|under|for|from|by|pH|measured|presence|absence)\b"
+    r"[^()]*(?:\([^()]*\)[^()]*)*)\)\s*$",
+    re.I,
+)
+
+
+def _substrate_and_conditions(text: str) -> tuple[str, str | None]:
+    text = text.strip().rstrip(".")
+    m = _CONDITION.match(text)
+    if m and m.group(1):
+        return m.group(1).strip(), m.group(2).strip()
+    # "pyruvate, at pH 7.4" / "pyruvate at 37 degrees Celsius"
+    m = re.match(r"^(.*?)(?:,\s*|\s+)((?:at|in the presence of|in the absence of|with|when|using)\s.*)$", text)
+    if m and m.group(1):
+        return m.group(1).strip(), m.group(2).strip()
+    return text, None
+
+
+def _parse_rate(kind: str, body: str, pmids: list[str]) -> Kinetic:
+    """KM=53.91 uM for pyruvate / Vmax=1.2 umol/min/mg enzyme toward NADH."""
+    clean = _strip_evidence(body)
+    m = re.match(rf"{_NUM}\s*(.+?)(?:\s+(?:for|toward|towards|with)\s+(.+))?$", clean)
+    k = Kinetic(kind=kind, text=clean, pmids=pmids)
+    if not m:
+        return k
+    k.value = float(m.group(1))
+    k.unit = m.group(2).strip()
+    if m.group(3):
+        k.substrate, k.conditions = _substrate_and_conditions(m.group(3))
+    return k
+
+
+_KCAT = re.compile(
+    rf"kcat\s+(?:is|of|=)\s*{_NUM}\s*((?:sec|s|min)\(-1\)|/(?:sec|s|min)|(?:sec|s|min)-1)"
+    r"(?:\s+(?:for|with|toward|towards)\s+([^.;]+?))?(?=[.;]|\s+and\s|$)",
+    re.I,
+)
+
+
+_HEADS = r"(Kinetic parameters|pH dependence|Temperature dependence|Redox potential|Absorption):"
+
+
+def parse_kinetics(text: str, default: str = "Kinetic parameters") -> list[Kinetic]:
+    """Parse UniProt's biophysicochemical properties (the Kinetics, pH dependence and Temperature
+    dependence columns): Km, Vmax, kcat, pH and temperature. Text before any section heading is
+    read as the `default` section, since each column holds one section."""
+    text = re.sub(r"BIOPHYSICOCHEMICAL PROPERTIES:\s*", " ", text or "").strip()
+    if not text:
+        return []
+    if not re.match(_HEADS, text):
+        text = f"{default}: {text}"
+    out: list[Kinetic] = []
+    pieces = re.split(_HEADS, text)
+    for head, body in zip(pieces[1::2], pieces[2::2]):
+        body = body.strip()
+        if head == "pH dependence" or head == "Temperature dependence":
+            kind = "ph" if head == "pH dependence" else "temperature"
+            clean = _strip_evidence(body)
+            if clean:
+                out.append(Kinetic(kind=kind, text=clean.rstrip(";"), pmids=_pmids(body)))
+            continue
+        if head != "Kinetic parameters":
+            continue
+        for item in _split_top(body):
+            pm = _pmids(item)
+            item = re.sub(r"^Kinetic parameters:\s*", "", item)
+            if m := re.match(r"KM\s*=\s*(.*)$", item, re.S):
+                out.append(_parse_rate("km", m.group(1), pm))
+            elif m := re.match(r"Vmax\s*=\s*(.*)$", item, re.S):
+                out.append(_parse_rate("vmax", m.group(1), pm))
+            elif m := re.match(r"Note\s*=\s*(.*)$", item, re.S):
+                note = _strip_evidence(m.group(1)).rstrip(".")
+                if not note:
+                    continue
+                kcats = list(_KCAT.finditer(note))
+                for kc in kcats:
+                    sub = re.sub(r"\s+as (?:a |the )?substrates?$", "", kc.group(3) or "") or None
+                    substrate, conditions = _substrate_and_conditions(sub) if sub else (None, None)
+                    out.append(
+                        Kinetic(
+                            kind="kcat",
+                            text=kc.group(0).strip(),
+                            substrate=substrate,
+                            value=float(kc.group(1)),
+                            unit="s⁻¹" if kc.group(2).lower().startswith(("s", "/s")) else "min⁻¹",
+                            conditions=conditions,
+                            pmids=pm,
+                        )
+                    )
+                out.append(Kinetic(kind="note", text=note + ".", pmids=pm))
+    return out
+
+
 def parse_uniprot(path: Path) -> list[Protein]:
     proteins = []
     opener = gzip.open if path.suffix == ".gz" else open
@@ -192,8 +345,14 @@ def parse_uniprot(path: Path) -> list[Protein]:
                     function=_clean_function(row.get("Function [CC]", "")),
                     activities=parse_catalytic_activities(row.get("Catalytic activity", "")),
                     diseases=parse_diseases(row.get("Involvement in disease", "")),
+                    kinetics=parse_kinetics(row.get("Kinetics", ""))
+                    + parse_kinetics(row.get("pH dependence", ""), "pH dependence")
+                    + parse_kinetics(row.get("Temperature dependence", ""), "Temperature dependence"),
                 )
             )
+            p = proteins[-1]
+            p.regulation, p.regulation_pmids = parse_comment(row.get("Activity regulation", ""), "ACTIVITY REGULATION")
+            p.subunit, p.subunit_pmids = parse_comment(row.get("Subunit structure", ""), "SUBUNIT")
     return proteins
 
 
@@ -217,11 +376,22 @@ def load_uniprot(conn: psycopg.Connection, proteins: list[Protein], max_suggesti
 
         updated = 0
         cur.execute("DELETE FROM gene_disease")
+        cur.execute("DELETE FROM gene_kinetics")
+        kinetics = 0
         for p in proteins:
             for gene in genes_of(p):
                 cur.execute(
-                    "UPDATE gene SET protein_name = %s, function = %s WHERE id = %s", (p.name, p.function, gene)
+                    """UPDATE gene SET protein_name = %s, function = %s, activity_regulation = %s,
+                         activity_regulation_pmids = %s, subunit = %s, subunit_pmids = %s WHERE id = %s""",
+                    (p.name, p.function, p.regulation, p.regulation_pmids, p.subunit, p.subunit_pmids, gene),
                 )
+                for k in p.kinetics:
+                    cur.execute(
+                        """INSERT INTO gene_kinetics (gene_id, kind, substrate, value, unit, conditions, text, pmids)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                        (gene, k.kind, k.substrate, k.value, k.unit, k.conditions, k.text, k.pmids),
+                    )
+                    kinetics += 1
                 for disease, mim, description in p.diseases:
                     cur.execute(
                         "INSERT INTO gene_disease (gene_id, disease, mim_id, description) VALUES (%s, %s, %s, %s) "
@@ -275,7 +445,9 @@ def load_uniprot(conn: psycopg.Connection, proteins: list[Protein], max_suggesti
                         ),
                     )
                     filed += 1
-    log.info("UniProt: described %d genes, filed %d enzyme suggestions", updated, filed)
+    log.info(
+        "UniProt: described %d genes, %d kinetics values, filed %d enzyme suggestions", updated, kinetics, filed
+    )
     return filed
 
 

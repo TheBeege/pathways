@@ -3,8 +3,9 @@ import { ReportsSection } from "@/components/reports-section";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Follow } from "@/components/follow";
-import { getExpression, getGene, getGeneDiseases, getXrefPathways } from "@/lib/data";
+import { getEnzymeKinetics, getExpression, getGene, getGeneDiseases, getXrefPathways } from "@/lib/data";
 import { DiseaseList } from "@/components/disease-list";
+import { EnzymeKineticsSection } from "@/components/enzyme-kinetics";
 import { ReactionTable } from "@/components/reaction-table";
 import { Breadcrumbs, Container, ExternalId, Section } from "@/components/ui";
 
@@ -18,10 +19,11 @@ export async function generateMetadata({ params }: PageProps<"/genes/[id]">): Pr
 export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
   const g = await getGene((await params).id);
   if (!g) notFound();
-  const [expression, reactome, diseases] = await Promise.all([
+  const [expression, reactome, diseases, kinetics] = await Promise.all([
     getExpression(g.id),
     getXrefPathways("gene", g.id),
     getGeneDiseases([g.id]),
+    getEnzymeKinetics([g.id]),
   ]);
   const top = expression.slice(0, 12);
   const max = Math.max(1, ...top.map((e) => e.ntpm));
@@ -110,6 +112,11 @@ export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
               </ul>
             </Section>
           )}
+        </div>
+      )}
+      {kinetics.length > 0 && (
+        <div className="mt-10 max-w-3xl">
+          <EnzymeKineticsSection kinetics={kinetics} showGene={false} />
         </div>
       )}
       <div className="mt-10">

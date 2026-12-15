@@ -169,11 +169,13 @@ export async function getReaction(id: string) {
   evidence.sort((a, b) => (b.publication?.year ?? 0) - (a.publication?.year ?? 0));
   const elsewhere = await getSameReactionElsewhere(id);
   const [withLevel] = await withTrust([toReactionRow(row)]);
-  return { ...detail, ...withLevel, pathways, geneClaims, evidence, elsewhere } as Row & ReactionRow & {
+  const kinetics = await getEnzymeKinetics(geneClaims.map((g) => g.id as string));
+  return { ...detail, ...withLevel, pathways, geneClaims, evidence, elsewhere, kinetics } as Row & ReactionRow & {
     pathways: Row[];
     geneClaims: Row[];
     evidence: Row[];
     elsewhere: SameReaction[];
+    kinetics: EnzymeKinetics[];
   };
 }
 
@@ -740,6 +742,62 @@ export async function getExpression(geneId: string): Promise<{ tissue: string; n
     `SELECT tissue, ntpm::float8 AS ntpm FROM gene_expression WHERE gene_id = $1 ORDER BY ntpm DESC`,
     [geneId],
   )) as unknown as { tissue: string; ntpm: number }[];
+}
+
+export interface KineticValue {
+  kind: "km" | "vmax" | "kcat" | "ph" | "temperature" | "note";
+  substrate: string | null;
+  value: number | null;
+  unit: string | null;
+  conditions: string | null;
+  text: string;
+  pmids: string[];
+}
+
+export interface EnzymeKinetics {
+  gene_id: string;
+  symbol: string;
+  uniprot_id: string | null;
+  activity_regulation: string | null;
+  activity_regulation_pmids: string[];
+  subunit: string | null;
+  subunit_pmids: string[];
+  values: KineticValue[];
+}
+
+/**
+ * Speed (Km, Vmax, kcat, pH and temperature optimum), regulation and subunits for enzyme genes,
+ * from UniProt (importers: enrich "uniprot"). Only genes with some data are returned. Empty when
+ * the database hasn't had migration 015 yet.
+ */
+export async function getEnzymeKinetics(geneIds: string[]): Promise<EnzymeKinetics[]> {
+  if (!geneIds.length) return [];
+  try {
+    const genes = await query(
+      `SELECT id AS gene_id, COALESCE(symbol, id) AS symbol, uniprot_id, activity_regulation, activity_regulation_pmids,
+              subunit, subunit_pmids
+       FROM gene WHERE id = ANY($1::text[]) ORDER BY symbol`,
+      [geneIds],
+    );
+    const values = await query(
+      `SELECT gene_id, kind, substrate, value, unit, conditions, text, pmids
+       FROM gene_kinetics WHERE gene_id = ANY($1::text[]) ORDER BY gene_id, id`,
+      [geneIds],
+    );
+    const byGene = new Map<string, KineticValue[]>();
+    for (const v of values) {
+      const list = byGene.get(v.gene_id as string) ?? [];
+      list.push({ ...(v as KineticValue), value: v.value === null ? null : Number(v.value) });
+      byGene.set(v.gene_id as string, list);
+    }
+    return genes
+      .map((g) => ({ ...(g as EnzymeKinetics), values: byGene.get(g.gene_id as string) ?? [] }))
+      .filter((g) => g.values.length || g.activity_regulation || g.subunit);
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    if (code === "42P01" || code === "42703" || /does not exist/.test(String(err))) return [];
+    throw err;
+  }
 }
 
 export interface PathwayCredit {
