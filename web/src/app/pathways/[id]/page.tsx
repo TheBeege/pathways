@@ -99,6 +99,7 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
           layout={layout?.positions ?? null}
           layoutBy={layout?.updated_by_name ?? null}
           canEditLayout={isCurator(user?.role)}
+          diseaseReactionIds={diseaseReactions.map((r) => r.id)}
         />
       </div>
 

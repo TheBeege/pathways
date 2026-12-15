@@ -582,6 +582,7 @@ export async function getExpression(geneId: string): Promise<{ tissue: string; n
 export interface GeneDisease {
   disease: string;
   mim_id: string | null;
+  description: string | null;
   genes: { id: string; symbol: string }[];
 }
 
@@ -589,7 +590,7 @@ export interface GeneDisease {
 export async function getGeneDiseases(geneIds: string[]): Promise<GeneDisease[]> {
   if (!geneIds.length) return [];
   const rows = await query(
-    `SELECT d.disease, d.mim_id, g.id AS gene_id, COALESCE(g.symbol, g.id) AS symbol
+    `SELECT d.disease, d.mim_id, d.description, g.id AS gene_id, COALESCE(g.symbol, g.id) AS symbol
      FROM gene_disease d JOIN gene g ON g.id = d.gene_id
      WHERE d.gene_id = ANY($1::text[])
      ORDER BY d.disease, g.symbol`,
@@ -598,7 +599,12 @@ export async function getGeneDiseases(geneIds: string[]): Promise<GeneDisease[]>
   const byDisease = new Map<string, GeneDisease>();
   for (const r of rows) {
     const key = r.disease as string;
-    const entry = byDisease.get(key) ?? { disease: key, mim_id: (r.mim_id as string) ?? null, genes: [] };
+    const entry = byDisease.get(key) ?? {
+      disease: key,
+      mim_id: (r.mim_id as string) ?? null,
+      description: (r.description as string) ?? null,
+      genes: [],
+    };
     entry.genes.push({ id: r.gene_id as string, symbol: r.symbol as string });
     byDisease.set(key, entry);
   }

@@ -27,6 +27,7 @@ export function DiseaseList({ diseases, showGenes = false }: { diseases: GeneDis
                 ))}
               </span>
             )}
+            {d.description && <p className="mt-1 text-muted">{d.description}</p>}
           </li>
         ))}
       </ul>
