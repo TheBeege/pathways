@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getUser } from "@/lib/auth";
 import { DISMISS_REASONS, GAP_TYPES, formatCoefficient, isCurator, type GapType, type Participant } from "@/lib/domain";
-import { CHECK_LABELS, FOCUSED_HINTS, getReactionQuality, humanGemIssueUrl, upstreamLabel } from "@/lib/quality";
+import { CHECK_LABELS, FOCUSED_HINTS, LEFT_OUT_REASONS, getReactionQuality, humanGemIssueUrl, upstreamLabel } from "@/lib/quality";
 import { siteUrl } from "@/lib/site";
 import { DismissGapForm, RestoreGapButton } from "./dismiss-gap";
 import { Section } from "./ui";
@@ -38,7 +38,7 @@ export async function GapQuality({
   const curator = isCurator(user?.role);
   const orphan = reaction.gaps.includes("orphan_reaction");
   const community = reaction.geneClaims.filter((g) => g.source_id === "community" && g.symbol).map((g) => g.symbol as string);
-  const nothing = !q.checks.length && !q.upstream && !q.hints.length && !q.absence && !q.dismissals.length;
+  const nothing = !q.checks.length && !q.upstream && !q.hints.length && !q.absence && !q.dismissals.length && !q.leftOut;
   if (nothing && !reaction.gaps.length && !community.length && !curator) return null;
 
   const pageUrl = `${siteUrl()}/reactions/${reaction.id}`;
@@ -77,6 +77,25 @@ export async function GapQuality({
   return (
     <Section title="What other tools say" id="checks">
       <div className="space-y-4 text-sm">
+        {q.leftOut && (
+          <div className="rounded-lg border border-line bg-surface px-4 py-3">
+            <p className="font-medium">Not on the gap list: {LEFT_OUT_REASONS[q.leftOut.reason].label.toLowerCase()}</p>
+            <p className="mt-1">{LEFT_OUT_REASONS[q.leftOut.reason].help}</p>
+            {q.leftOut.reason === "enzyme_elsewhere" && q.leftOut.detail && (
+              <p className="mt-1">
+                Same chemistry with a known enzyme:{" "}
+                <Link className="link" href={`/reactions/${q.leftOut.detail}`}>
+                  {q.leftOut.detail_name ?? q.leftOut.detail} ({q.leftOut.detail})
+                </Link>
+                .
+              </p>
+            )}
+            <p className="mt-1 text-xs text-muted">
+              Think this is a real gap? <Link className="link" href="/gaps/checks#left-out">See how we decide</Link> and use
+              &ldquo;Report a problem&rdquo; on this page.
+            </p>
+          </div>
+        )}
         {q.absence && (
           <div className="rounded-lg border border-amber-200 bg-amber-50/60 px-4 py-3">
             <p className="font-medium text-amber-900">Probably not a human reaction</p>

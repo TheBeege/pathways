@@ -63,3 +63,17 @@ test("a curator marks a gap as not a gap, and reopens it", async ({ browser }) =
   await expect(cora.getByText("Closed as not a gap")).toHaveCount(0);
   await expect(cora.getByText("No open gaps")).toHaveCount(0);
 });
+
+test("model artifacts are left off the gap list, and say why", async ({ page }) => {
+  // pitavastatin[c] <=> pitavastatin[r], filed under "Drug metabolism": a transport step.
+  const res = await page.request.get("/api/gaps?type=orphan_reaction&pageSize=200&q=pitavastatin");
+  const { rows } = (await res.json()) as { rows: { reaction_id: string }[] };
+  expect(rows.map((r) => r.reaction_id)).not.toContain("MAR13021");
+  await page.goto("/reactions/MAR13021");
+  await expect(page.getByText(/Not on the gap list: transport steps/)).toBeVisible();
+  await page.goto("/gaps/checks#left-out");
+  await expect(page.getByRole("heading", { name: "Left off the gap list" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lumped pseudo-reactions" })).toBeVisible();
+  await page.goto("/gaps");
+  await expect(page.getByRole("link", { name: "left off the list" })).toBeVisible();
+});
