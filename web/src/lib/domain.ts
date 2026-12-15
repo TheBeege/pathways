@@ -266,3 +266,9 @@ export const DISMISS_REASONS = {
 } as const;
 export type DismissReason = keyof typeof DISMISS_REASONS;
 export const isDismissReason = (v: string): v is DismissReason => v in DISMISS_REASONS;
+
+/**
+ * Most candidates for one EC number means the EC is a family-wide one (cytochrome P450s,
+ * phospholipases): a hint, not a quick answer.
+ */
+export const FOCUSED_HINTS = 5;

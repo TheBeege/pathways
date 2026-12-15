@@ -2,6 +2,7 @@ import { goodGapSql, hasQualityTables } from "./quality";
 import { query, queryOne, type Row } from "./db";
 import { networkClusters } from "./grouping";
 import { categoryOf, isCurrency, type GapType, type Participant } from "./domain";
+import { applyGapQuery, type GapFact, type GapQuery } from "./gap-filters";
 
 export interface Stats {
   reactions: number;
@@ -388,77 +389,158 @@ export async function search(q: string, limit = 6): Promise<SearchHit[]> {
     .map(({ h }) => h);
 }
 
-export interface GapItem {
-  gap_type: GapType;
-  reaction_id: string | null;
-  reaction_name: string | null;
-  molecule_id: string | null;
-  molecule_name: string | null;
-  compartment_id: string | null;
-  pathway_id: string | null;
-  pathway_name: string | null;
-  submissions: number;
-  good: boolean;
-  hint_genes: string[] | null;
-  hint_ec: string[] | null;
+export type GapItem = GapFact;
+
+interface GapContext {
+  at: number;
+  pathwayOf: Map<string, { id: string; name: string; kind: string }>;
+  compartmentsOf: Map<string, string[]>;
+  reactionsAt: Map<string, string[]>;
+  hintCount: Map<string, number>;
+  upstream: Set<string>;
+  absent: Set<string>;
+  genesOf: Map<string, { id: string; symbol: string | null; papers: number | null; disease: boolean; known: boolean }[]>;
+  loaded: { diseases: boolean; publications: boolean };
+}
+declare global {
+  var __pathwaysGapContext: Promise<GapContext> | undefined;
 }
 
-export async function countGoodGaps(): Promise<number> {
-  const good = goodGapSql(await hasQualityTables());
-  const row = await queryOne(`SELECT count(*)::int AS n FROM gap g LEFT JOIN reaction r ON r.id = g.reaction_id WHERE ${good}`);
-  return (row?.n as number) ?? 0;
+/** What changes only with a data sync: pathways, compartments, genes, candidates. Cached for a few minutes. */
+function gapContext(): Promise<GapContext> {
+  const cached = globalThis.__pathwaysGapContext;
+  if (cached) {
+    return cached.then((c) => {
+      if (Date.now() - c.at < 5 * 60_000) return c;
+      globalThis.__pathwaysGapContext = undefined;
+      return gapContext();
+    });
+  }
+  const p = (async (): Promise<GapContext> => {
+    const quality = await hasQualityTables();
+    const [paths, comps, mrx, hints, flags, genes, meta] = await Promise.all([
+      query(
+        `SELECT DISTINCT ON (pr.reaction_id) pr.reaction_id, p.id, p.name, p.kind
+         FROM pathway_reaction pr JOIN pathway p ON p.id = pr.pathway_id ORDER BY pr.reaction_id, p.id`,
+      ),
+      query(`SELECT reaction_id, array_agg(DISTINCT compartment_id) AS c FROM reaction_participant GROUP BY reaction_id`),
+      query(
+        `SELECT DISTINCT rp.molecule_id, rp.compartment_id, rp.reaction_id FROM reaction_participant rp
+         JOIN gap g ON g.molecule_id = rp.molecule_id AND g.compartment_id = rp.compartment_id
+         ORDER BY rp.reaction_id`,
+      ),
+      quality ? query(`SELECT reaction_id, count(DISTINCT symbol)::int AS n FROM enzyme_hint GROUP BY reaction_id`) : [],
+      quality
+        ? query(`SELECT reaction_id, 'u' AS k FROM upstream_change UNION ALL SELECT reaction_id, 'a' FROM human_absence`)
+        : [],
+      query(
+        `SELECT x.reaction_id, x.gene_id, ge.symbol, ge.publications,
+                EXISTS (SELECT 1 FROM gene_disease d WHERE d.gene_id = x.gene_id) AS disease, bool_or(x.known) AS known
+         FROM (SELECT reaction_id, gene_id, true AS known FROM claim WHERE predicate = 'catalyzed_by' AND status = 'accepted'
+               ${quality ? "UNION ALL SELECT reaction_id, gene_id, false FROM enzyme_hint WHERE gene_id IS NOT NULL" : ""}) x
+         JOIN gene ge ON ge.id = x.gene_id
+         GROUP BY x.reaction_id, x.gene_id, ge.symbol, ge.publications`,
+      ),
+      queryOne(
+        `SELECT EXISTS (SELECT 1 FROM gene_disease) AS diseases, EXISTS (SELECT 1 FROM gene WHERE publications IS NOT NULL) AS publications`,
+      ),
+    ]);
+    const ctx: GapContext = {
+      at: Date.now(),
+      pathwayOf: new Map(paths.map((r) => [r.reaction_id, { id: r.id, name: r.name, kind: r.kind }])),
+      compartmentsOf: new Map(comps.map((r) => [r.reaction_id, r.c])),
+      reactionsAt: new Map(),
+      hintCount: new Map(hints.map((r) => [r.reaction_id, r.n])),
+      upstream: new Set(flags.filter((r) => r.k === "u").map((r) => r.reaction_id)),
+      absent: new Set(flags.filter((r) => r.k === "a").map((r) => r.reaction_id)),
+      genesOf: new Map(),
+      loaded: { diseases: !!meta?.diseases, publications: !!meta?.publications },
+    };
+    for (const r of mrx) {
+      const k = `${r.molecule_id}|${r.compartment_id}`;
+      ctx.reactionsAt.set(k, [...(ctx.reactionsAt.get(k) ?? []), r.reaction_id]);
+    }
+    for (const r of genes) {
+      const list = ctx.genesOf.get(r.reaction_id) ?? [];
+      list.push({ id: r.gene_id, symbol: r.symbol, papers: r.publications, disease: !!r.disease, known: !!r.known });
+      ctx.genesOf.set(r.reaction_id, list);
+    }
+    return ctx;
+  })();
+  globalThis.__pathwaysGapContext = p;
+  p.catch(() => (globalThis.__pathwaysGapContext = undefined));
+  return p;
 }
 
-export async function listGaps(opts: { type?: GapType; pathway?: string; good?: boolean; page?: number; pageSize?: number }) {
+/** Every gap, including dismissed ones, with what the filters need. */
+export async function loadGapFacts(): Promise<{ facts: GapFact[]; loaded: GapContext["loaded"] }> {
+  const quality = await hasQualityTables();
+  const [ctx, base, subs] = await Promise.all([
+    gapContext(),
+    query(
+      `WITH g AS (
+         SELECT gap_type, reaction_id, molecule_id, compartment_id, NULL::text AS dismissed FROM gap
+         ${quality ? "UNION ALL SELECT gap_type, reaction_id, molecule_id, compartment_id, reason FROM gap_dismissal" : ""})
+       SELECT g.*, r.name AS reaction_name, m.name AS molecule_name,
+              CASE WHEN cardinality(r.ec_codes) > 0 THEN r.ec_codes END AS hint_ec,
+              ${goodGapSql(quality)} AS good
+       FROM g LEFT JOIN reaction r ON r.id = g.reaction_id LEFT JOIN molecule m ON m.id = g.molecule_id`,
+    ),
+    query(
+      `SELECT gap_type, reaction_id, molecule_id, count(*)::int AS n FROM submission WHERE status = 'open'
+       GROUP BY gap_type, reaction_id, molecule_id`,
+    ),
+  ]);
+  const subCount = new Map(subs.map((s) => [`${s.gap_type}|${s.reaction_id ?? ""}|${s.molecule_id ?? ""}`, s.n as number]));
+  const facts = base.map((g): GapFact => {
+    const reactions = g.reaction_id ? [g.reaction_id] : (ctx.reactionsAt.get(`${g.molecule_id}|${g.compartment_id}`) ?? []);
+    const pathway = reactions.map((r: string) => ctx.pathwayOf.get(r)).find(Boolean) ?? null;
+    const genes = new Map<string, { papers: number | null; disease: boolean }>();
+    for (const r of reactions) for (const ge of ctx.genesOf.get(r) ?? []) genes.set(ge.id, ge);
+    const papers = [...genes.values()].map((x) => x.papers).filter((n): n is number => n !== null);
+    const known = g.reaction_id
+      ? [...new Set((ctx.genesOf.get(g.reaction_id) ?? []).filter((x) => x.known && x.symbol).map((x) => x.symbol!))].sort()
+      : [];
+    return {
+      gap_type: g.gap_type,
+      reaction_id: g.reaction_id,
+      reaction_name: g.reaction_name,
+      molecule_id: g.molecule_id,
+      molecule_name: g.molecule_name,
+      compartment_id: g.compartment_id,
+      pathway_id: pathway?.id ?? null,
+      pathway_name: pathway?.name ?? null,
+      pathway_kind: pathway?.kind ?? null,
+      compartments: g.reaction_id ? (ctx.compartmentsOf.get(g.reaction_id) ?? []) : g.compartment_id ? [g.compartment_id] : [],
+      submissions: subCount.get(`${g.gap_type}|${g.reaction_id ?? ""}|${g.molecule_id ?? ""}`) ?? 0,
+      dismissed: g.dismissed,
+      fixed_upstream: !!g.reaction_id && ctx.upstream.has(g.reaction_id),
+      not_human: !!g.reaction_id && ctx.absent.has(g.reaction_id),
+      good: !!g.good && !g.dismissed,
+      hint_count: g.reaction_id ? (ctx.hintCount.get(g.reaction_id) ?? 0) : 0,
+      genes: genes.size,
+      disease_genes: [...genes.values()].filter((x) => x.disease).length,
+      papers: papers.length ? Math.max(...papers) : null,
+      hint_genes: g.gap_type === "unsupported_reaction" && known.length ? known : null,
+      hint_ec: g.hint_ec ?? null,
+    };
+  });
+  return { facts, loaded: ctx.loaded };
+}
+
+/** Filtered, sorted and paged gaps, with counts for every filter value. */
+export async function listGaps(query: GapQuery, opts: { page?: number; pageSize?: number } = {}) {
   const pageSize = opts.pageSize ?? 25;
   const page = Math.max(1, opts.page ?? 1);
-  const params: unknown[] = [];
-  const where: string[] = [];
-  if (opts.type) {
-    params.push(opts.type);
-    where.push(`g.gap_type = $${params.length}`);
-  }
-  if (opts.pathway) {
-    params.push(opts.pathway);
-    where.push(`p.id = $${params.length}`);
-  }
-  const quality = await hasQualityTables();
-  const GOOD_GAP_SQL = goodGapSql(quality);
-  if (opts.good) where.push(GOOD_GAP_SQL);
-  const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-  const base = `
-    FROM gap g
-    LEFT JOIN reaction r ON r.id = g.reaction_id
-    LEFT JOIN molecule m ON m.id = g.molecule_id
-    LEFT JOIN LATERAL (
-      SELECT p.id, p.name FROM pathway_reaction pr JOIN pathway p ON p.id = pr.pathway_id
-      WHERE pr.reaction_id = COALESCE(g.reaction_id, (
-        SELECT rp.reaction_id FROM reaction_participant rp
-        WHERE rp.molecule_id = g.molecule_id AND rp.compartment_id = g.compartment_id LIMIT 1))
-      LIMIT 1) p ON true
-    ${whereSql}`;
-  const total = await queryOne(`SELECT count(*)::int AS n ${base}`, params);
-  const rows = await query<GapItem & Row>(
-    `SELECT g.gap_type, g.reaction_id, r.name AS reaction_name, g.molecule_id, m.name AS molecule_name,
-            g.compartment_id, p.id AS pathway_id, p.name AS pathway_name,
-            (SELECT count(*)::int FROM submission s
-              WHERE s.status = 'open' AND s.gap_type = g.gap_type
-                AND s.reaction_id IS NOT DISTINCT FROM g.reaction_id
-                AND s.molecule_id IS NOT DISTINCT FROM g.molecule_id) AS submissions,
-            ${GOOD_GAP_SQL} AS good,
-            CASE WHEN g.gap_type = 'unsupported_reaction' THEN (
-              SELECT array_agg(DISTINCT ge.symbol) FROM claim c JOIN gene ge ON ge.id = c.gene_id
-              WHERE c.reaction_id = g.reaction_id AND c.predicate = 'catalyzed_by' AND c.status = 'accepted') END AS hint_genes,
-            CASE WHEN cardinality(r.ec_codes) > 0 THEN r.ec_codes END AS hint_ec
-     ${base}
-     ORDER BY ${quality ? "EXISTS (SELECT 1 FROM upstream_change u WHERE u.reaction_id = g.reaction_id) OR EXISTS (SELECT 1 FROM human_absence a WHERE a.reaction_id = g.reaction_id)," : ""}
-              CASE g.gap_type WHEN 'orphan_reaction' THEN 0 WHEN 'dead_end_metabolite' THEN 1
-                              WHEN 'unmapped_reaction' THEN 2 ELSE 3 END,
-              p.name NULLS LAST, COALESCE(r.name, m.name)
-     LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
-    params,
-  );
-  return { rows: rows as GapItem[], total: (total?.n as number) ?? 0, page, pageSize };
+  const { facts, loaded } = await loadGapFacts();
+  const { rows, options } = applyGapQuery(facts, query, loaded);
+  return {
+    rows: rows.slice((page - 1) * pageSize, page * pageSize),
+    total: rows.length,
+    page,
+    pageSize,
+    options,
+  };
 }
 
 export async function genesForPicker(q: string) {

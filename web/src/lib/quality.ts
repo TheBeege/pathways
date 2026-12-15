@@ -14,7 +14,7 @@
 import type { Viewer } from "./auth";
 import { query, queryOne, transaction } from "./db";
 import { CurationError } from "./curation";
-import { DISMISS_REASONS, GAP_TYPES, isCurator, type DismissReason, type GapType } from "./domain";
+import { DISMISS_REASONS, FOCUSED_HINTS, GAP_TYPES, isCurator, type DismissReason, type GapType } from "./domain";
 export { isDismissReason } from "./domain";
 
 let tablesCache: { at: number; ok: boolean } | null = null;
@@ -198,11 +198,7 @@ export function upstreamLabel(change: string, detail: string): string {
   }
 }
 
-/**
- * Most candidates for one EC number means the EC is a family-wide one (cytochrome P450s,
- * phospholipases): a hint, not a quick answer.
- */
-export const FOCUSED_HINTS = 5;
+export { FOCUSED_HINTS };
 
 /** Good-first-gap rule, as SQL over `gap g LEFT JOIN reaction r`. */
 export function goodGapSql(quality: boolean): string {
