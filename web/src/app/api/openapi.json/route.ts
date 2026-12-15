@@ -53,21 +53,32 @@ export function GET(req: NextRequest) {
       },
       "/api/gaps": {
         get: {
-          summary: "Open gaps",
+          summary: "Gaps, filtered like the gaps page",
+          description:
+            "Comma-separate values to match any of them; different parameters must all match. Without status, every gap except dismissed ones is returned. The response includes counts for every filter value.",
           parameters: [
-            { name: "type", in: "query", schema: { type: "string", enum: GAP_ORDER } },
+            { name: "type", in: "query", schema: { type: "string" }, description: `Gap types: ${GAP_ORDER.join(", ")}` },
+            { name: "status", in: "query", schema: { type: "string" }, description: "open, review, not_human, fixed, dismissed, or any" },
+            { name: "ease", in: "query", schema: { type: "string" }, description: "good, harder" },
+            { name: "cands", in: "query", schema: { type: "string" }, description: "Candidate enzymes for orphans: few, many, none" },
+            { name: "mol", in: "query", schema: { type: "string" }, description: "Molecule type of the gap's pathway, e.g. lipid" },
+            { name: "does", in: "query", schema: { type: "string" }, description: "What the pathway does, e.g. energy, build" },
+            { name: "where", in: "query", schema: { type: "string" }, description: "Compartment ids, e.g. c, m" },
+            { name: "disease", in: "query", schema: { type: "string" }, description: "yes, no, nogene" },
+            { name: "papers", in: "query", schema: { type: "string" }, description: "few (<25), some (25–249), many (250+), nogene" },
+            { name: "q", in: "query", schema: { type: "string" }, description: "Name or id contains" },
             { name: "pathway", in: "query", schema: { type: "string" } },
             { name: "page", in: "query", schema: { type: "integer", default: 1 } },
             { name: "pageSize", in: "query", schema: { type: "integer", maximum: 200, default: 50 } },
           ],
-          responses: { 200: json("{rows, total, page, pageSize}") },
+          responses: { 200: json("{rows, total, page, pageSize, filters}") },
         },
       },
       "/api/overlay": {
         post: {
           summary: "Map a gene/metabolite list to the network and rank pathways by enrichment",
           description:
-            "Hub metabolites (water, ATP, NAD+…) are left out of the test unless excludeHubs is false. Give a background set (everything your assay could detect) to test against it instead of every pathway member.",
+            "Hub metabolites (water, ATP, NAD+…) are left out of the test unless excludeHubs is false. Give a background set (everything your assay could detect) to test against it instead of every pathway member. Reaction IDs (Human-GEM MAR, BiGG, Rhea, MetaNetX) are matched too and returned as hits of kind \"reaction\", with reactionPathways listing where they are; they are not part of the enrichment test.",
           parameters: [{ name: "excludeHubs", in: "query", schema: { type: "boolean", default: true } }],
           requestBody: {
             content: {

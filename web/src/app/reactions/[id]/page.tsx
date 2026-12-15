@@ -2,10 +2,14 @@ import { ReportsSection } from "@/components/reports-section";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CiteThis } from "@/components/cite-this";
 import { Follow } from "@/components/follow";
+import { dataVersion } from "@/lib/export";
+import { siteUrl } from "@/lib/site";
 import { getUser } from "@/lib/auth";
 import { listSubmissions, viewerInfo } from "@/lib/curation";
-import { getReaction } from "@/lib/data";
+import { getGeneDiseases, getReaction } from "@/lib/data";
+import { DiseaseList } from "@/components/disease-list";
 import { GAP_TYPES, citationUrl, isCurrency, reactionLocation, reactionTitle } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
 import { GapQuality } from "@/components/gap-quality";
@@ -29,9 +33,12 @@ export async function generateMetadata({ params }: PageProps<"/reactions/[id]">)
 
 export default async function ReactionPage({ params }: PageProps<"/reactions/[id]">) {
   const { id } = await params;
-  const [r, user] = await Promise.all([getReaction(id), getUser()]);
+  const [r, user, version] = await Promise.all([getReaction(id), getUser(), dataVersion()]);
   if (!r) notFound();
-  const submissions = await listSubmissions({ reactionId: id, viewerId: user?.id });
+  const [submissions, diseases] = await Promise.all([
+    listSubmissions({ reactionId: id, viewerId: user?.id }),
+    getGeneDiseases(r.geneClaims.map((g) => g.id as string)),
+  ]);
   const title = reactionTitle(r.name, r.id, r.participants);
   const pathway = r.pathways.find((p) => p.kind === "metabolic") ?? r.pathways[0];
   const rheaNum = r.rhea_id?.replace(/^RHEA:/, "");
@@ -141,6 +148,15 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
 
           <SameElsewhere reactions={r.elsewhere} />
 
+          {diseases.length > 0 && (
+            <Section title="Diseases linked to its enzymes" count={diseases.length} id="diseases">
+              <p className="mb-3 text-sm text-muted">
+                Changes in these enzyme genes are known to cause these diseases. The reaction may or may not be the cause.
+              </p>
+              <DiseaseList diseases={diseases} showGenes />
+            </Section>
+          )}
+
           <EnzymeKineticsSection kinetics={r.kinetics} participants={r.participants.map((p) => p.name)} />
 
           <Section title="Evidence" count={r.evidence.length} id="evidence">
@@ -226,6 +242,9 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
               <ExternalId label="BiGG" id={r.bigg_id} href={r.bigg_id ? `http://bigg.ucsd.edu/universal/reactions/${r.bigg_id}` : undefined} />
               <ExternalId label="KEGG" id={r.kegg_id} href={r.kegg_id ? `https://www.kegg.jp/entry/${r.kegg_id}` : undefined} />
             </dl>
+          </Section>
+          <Section title="Cite this reaction" id="cite">
+            <CiteThis target={{ kind: "reaction", name: title, id: r.id, url: `${siteUrl()}/reactions/${r.id}`, version: version.label }} />
           </Section>
           <p className="text-xs text-faint">
             <Link className="hover:underline" href={`/api/reactions/${r.id}`}>

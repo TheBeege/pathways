@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EXPORTS, citationFor, dataVersion } from "@/lib/export";
+import { HUMAN1, HUMAN2, refWithDoi } from "@/lib/citation";
 import { siteUrl } from "@/lib/site";
 import { Container } from "@/components/ui";
 
@@ -61,13 +62,13 @@ export default async function DownloadsPage() {
       <p className="mt-2 text-[15px] leading-7">
         If you use Pathways in your work, please cite both the site and the model it builds on. If you used a dated
         release, name its tag (for example <span className="font-mono">data-2027-01-01</span>) instead of the download date.
+        The <Link className="link" href="/cite">how to cite</Link> page has BibTeX and RIS, and what each source
+        (UniProt, the Human Protein Atlas, Reactome and others) asks for.
       </p>
       <div className="mt-4 space-y-3 text-sm">
         <blockquote className="rounded-lg border border-line bg-surface p-4">{citationFor(version, siteUrl())}</blockquote>
-        <blockquote className="rounded-lg border border-line bg-surface p-4">
-          Robinson JL, Kocabaş P, Wang H, et al. An atlas of human metabolism. <em>Sci Signal.</em> 2020;13(624):eaaz1482.
-          doi:10.1126/scisignal.aaz1482
-        </blockquote>
+        <blockquote className="rounded-lg border border-line bg-surface p-4">{refWithDoi(HUMAN2)}</blockquote>
+        <blockquote className="rounded-lg border border-line bg-surface p-4">{refWithDoi(HUMAN1)}</blockquote>
       </div>
       <p className="mt-3 text-sm text-muted">
         Individual community contributions are credited to their authors in <span className="font-mono">contributions.tsv</span>.

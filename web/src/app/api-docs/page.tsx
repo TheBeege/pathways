@@ -11,7 +11,7 @@ const ENDPOINTS = [
   ["/api/reactions/MAR04394", "One reaction with enzymes, evidence, identifiers and gaps."],
   ["/api/molecules/MAM01965", "One metabolite with identifiers and the reactions it takes part in."],
   ["/api/genes/ENSG00000156515", "One gene and the reactions it catalyzes."],
-  ["/api/gaps?type=orphan_reaction&page=1&pageSize=50", "Open gaps. Filter by type and pathway."],
+  ["/api/gaps?type=orphan_reaction&page=1&pageSize=50", "Gaps, with the same filters as the gaps page: type, status, ease, cands, mol, does, where, disease, papers, pathway and q. Comma-separate values to match any of them. Includes counts for each filter value."],
   ["/api/pathways/glycolysis-gluconeogenesis?format=sbml", "A pathway as SBML (also ?format=tsv)."],
   ["/api/export/reactions.tsv", "Bulk downloads; see the Downloads page for all files."],
 ];

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TourStart } from "./tour";
 
 export function SiteFooter() {
   return (
@@ -12,6 +13,7 @@ export function SiteFooter() {
           (Chalmers, CC BY 4.0) and community contributors. Free and open.
         </p>
         <p className="flex flex-wrap gap-4">
+          <TourStart className="link" />
           <Link className="link" href="/guide">
             Contributor guide
           </Link>
@@ -20,6 +22,9 @@ export function SiteFooter() {
           </Link>
           <Link className="link" href="/about">
             Sources &amp; licenses
+          </Link>
+          <Link className="link" href="/cite">
+            How to cite
           </Link>
           <Link className="link" href="/api-docs">
             API

@@ -3,7 +3,8 @@ import { ReportsSection } from "@/components/reports-section";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Follow } from "@/components/follow";
-import { getEnzymeKinetics, getExpression, getGene, getXrefPathways } from "@/lib/data";
+import { getEnzymeKinetics, getExpression, getGene, getGeneDiseases, getXrefPathways } from "@/lib/data";
+import { DiseaseList } from "@/components/disease-list";
 import { EnzymeKineticsSection } from "@/components/enzyme-kinetics";
 import { ReactionTable } from "@/components/reaction-table";
 import { Breadcrumbs, Container, ExternalId, Section } from "@/components/ui";
@@ -18,9 +19,10 @@ export async function generateMetadata({ params }: PageProps<"/genes/[id]">): Pr
 export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
   const g = await getGene((await params).id);
   if (!g) notFound();
-  const [expression, reactome, kinetics] = await Promise.all([
+  const [expression, reactome, diseases, kinetics] = await Promise.all([
     getExpression(g.id),
     getXrefPathways("gene", g.id),
+    getGeneDiseases([g.id]),
     getEnzymeKinetics([g.id]),
   ]);
   const top = expression.slice(0, 12);
@@ -61,6 +63,14 @@ export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
           <ExternalId label="NCBI Gene" id={g.entrez_id} href={g.entrez_id ? `https://www.ncbi.nlm.nih.gov/gene/${g.entrez_id}` : undefined} />
         </dl>
       </div>
+      {diseases.length > 0 && (
+        <div className="mt-10 max-w-3xl">
+          <Section title="Linked diseases" count={diseases.length} id="diseases">
+            <p className="mb-3 text-sm text-muted">Changes in this gene are known to cause these diseases.</p>
+            <DiseaseList diseases={diseases} />
+          </Section>
+        </div>
+      )}
       {(top.length > 0 || reactome.length > 0) && (
         <div className="mt-10 grid gap-10 lg:grid-cols-2">
           {top.length > 0 && (
@@ -81,7 +91,11 @@ export default async function GenePage({ params }: PageProps<"/genes/[id]">) {
                 <a className="underline" href={`https://www.proteinatlas.org/${g.id}/tissue`}>
                   Human Protein Atlas
                 </a>{" "}
-                (CC BY-SA 3.0).
+                (CC BY 4.0,{" "}
+                <Link className="underline" href="/cite#hpa">
+                  how to cite
+                </Link>
+                ).
               </p>
             </Section>
           )}

@@ -9,7 +9,19 @@ import { COMPARTMENT_COLORS, COMPARTMENT_NAMES, GAP_TYPES, reactionTitle } from 
 import { buildGraph, elkPositions } from "@/lib/map-layout";
 import { CheckBadge, Equation, GapBadge } from "./ui";
 import { MapGestures, zoomCytoscape } from "./map-gestures";
-import { HIT_COLOR, divergingColor, overlayScale, saveOverlay, useOverlay } from "@/lib/overlay-store";
+import {
+  FLUX_COLOR,
+  FLUX_NONE_COLOR,
+  FLUX_ZERO_COLOR,
+  fluxScale,
+  fluxWidth,
+  hasFlux,
+  overlayColor,
+  overlayValue,
+  saveOverlay,
+  useOverlay,
+} from "@/lib/overlay-store";
+import { OverlayLegend, SampleStepper } from "./overlay-map-key";
 
 const MAX_REACTIONS = 220;
 
@@ -21,6 +33,8 @@ interface Props {
   layout?: Record<string, [number, number]> | null;
   layoutBy?: string | null;
   canEditLayout?: boolean;
+  /** Reactions whose enzyme genes UniProt links to a disease, for the "Outline disease-linked reactions" toggle. */
+  diseaseReactionIds?: string[];
 }
 
 type Selection =
@@ -28,11 +42,12 @@ type Selection =
   | { kind: "molecule"; id: string; compartment: string; name: string; copies: number }
   | null;
 
-export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, canEditLayout }: Props) {
+export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, canEditLayout, diseaseReactionIds = [] }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   const [showCofactors, setShowCofactors] = useState(false);
   const [highlightGaps, setHighlightGaps] = useState(false);
+  const [outlineDisease, setOutlineDisease] = useState(false);
   const [force, setForce] = useState(false);
   const [selected, setSelected] = useState<Selection>(null);
   const overlay = useOverlay();
@@ -84,7 +99,15 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
     });
     for (const e of graph.edges) {
       els.push({
-        data: { id: e.id, source: e.source, target: e.target, reversible: e.reversible ? 1 : 0, gap: (gapOf.get(e.reaction) ?? []).length > 0 ? 1 : 0 },
+        data: {
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          reaction: e.reaction,
+          flipped: e.flipped ? 1 : 0,
+          reversible: e.reversible ? 1 : 0,
+          gap: (gapOf.get(e.reaction) ?? []).length > 0 ? 1 : 0,
+        },
       });
     }
     return els;
@@ -190,8 +213,40 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
           },
         },
         { selector: "edge[reversible=1]", style: { "source-arrow-shape": "triangle", "source-arrow-color": "#64748b" } },
+        // Flux overlay (Escher-style): width by |flux|, one arrowhead in the direction the flux runs.
+        {
+          selector: "edge.flux",
+          style: {
+            width: "data(fw)",
+            "line-color": FLUX_COLOR,
+            "target-arrow-color": FLUX_COLOR,
+            "source-arrow-color": FLUX_COLOR,
+            "arrow-scale": 0.7,
+            "z-index": 2,
+          },
+        },
+        { selector: "edge.flux-fwd", style: { "target-arrow-shape": "triangle", "source-arrow-shape": "none" } },
+        { selector: "edge.flux-rev", style: { "target-arrow-shape": "none", "source-arrow-shape": "triangle" } },
+        {
+          selector: "edge.flux-zero",
+          style: { width: 1.2, "line-color": FLUX_ZERO_COLOR, "target-arrow-shape": "none", "source-arrow-shape": "none" },
+        },
+        {
+          selector: "edge.flux-none",
+          style: {
+            width: 1,
+            "line-color": FLUX_NONE_COLOR,
+            "line-style": "dashed",
+            "target-arrow-color": FLUX_NONE_COLOR,
+            "source-arrow-color": FLUX_NONE_COLOR,
+          },
+        },
         { selector: ":selected", style: { "overlay-color": "#0f766e", "overlay-opacity": 0.15, "overlay-padding": 6 } },
         { selector: ".faded", style: { opacity: 0.2 } },
+        {
+          selector: "node.disease",
+          style: { "underlay-color": "#be123c", "underlay-opacity": 0.5, "underlay-padding": 9, "underlay-shape": "ellipse" },
+        },
         {
           selector: "node[kind='molecule'][ov]",
           style: { "background-color": "data(ov)", "border-width": 2 },
@@ -232,7 +287,12 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       const el = instance.container();
       if (el) el.title = d.fullName ?? d.label ?? "";
     });
-    instance.on("mouseout", "node", () => {
+    instance.on("mouseover", "edge", (e) => {
+      const el = instance.container();
+      const t = e.target.data("fluxTitle");
+      if (el && t) el.title = t;
+    });
+    instance.on("mouseout", "node, edge", () => {
       const el = instance.container();
       if (el) el.title = "";
     });
@@ -318,37 +378,73 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
     });
   }, [highlightGaps, elements]);
 
+  // Ring the reactions whose enzymes are linked to a disease.
+  useEffect(() => {
+    const c = cy.current;
+    if (!c) return;
+    const ids = new Set(diseaseReactionIds);
+    c.batch(() => {
+      c.nodes("[kind='reaction']").forEach((n) => {
+        n.toggleClass("disease", outlineDisease && ids.has(n.id().slice(2)));
+      });
+    });
+  }, [outlineDisease, diseaseReactionIds, elements]);
+
   // Color nodes with the user's overlay: values on a blue–red scale, or a single hit color.
   useEffect(() => {
     const c = cy.current;
     if (!c) return;
-    const scale = overlay ? overlayScale(overlay) : 1;
-    const colorOf = (v: number | null | undefined) =>
-      v === undefined ? null : v === null || !overlay?.hasValues ? HIT_COLOR : divergingColor(v / scale);
     c.batch(() => {
       c.nodes().forEach((n) => {
         n.removeData("ov");
         if (!overlay || !showOverlay) return;
         const id: string = n.id().slice(2);
         if (n.data("kind") === "reaction") {
-          const r = byId.get(id);
-          const vals = (r?.genes ?? []).filter((g) => g.id in overlay.genes).map((g) => overlay.genes[g.id]);
-          if (!vals.length) return;
-          const nums = vals.filter((v): v is number => v !== null);
-          const v = nums.length ? nums.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)) : null;
-          n.data("ov", colorOf(v));
+          const color = overlayColor(overlay, "gene", (byId.get(id)?.genes ?? []).map((g) => g.id));
+          if (color) n.data("ov", color);
         } else {
-          const mol = id.split("#")[0].split("@")[0];
-          if (mol in overlay.molecules) n.data("ov", colorOf(overlay.molecules[mol]));
+          const color = overlayColor(overlay, "molecule", [id.split("#")[0].split("@")[0]]);
+          if (color) n.data("ov", color);
         }
       });
     });
   }, [overlay, showOverlay, ready, byId]);
 
+  // Reaction values (flux) as line width and arrow direction.
+  const showFlux = !!overlay && showOverlay && hasFlux(overlay);
+  useEffect(() => {
+    const c = cy.current;
+    if (!c) return;
+    c.batch(() => {
+      c.edges().forEach((e) => {
+        e.removeClass("flux flux-fwd flux-rev flux-zero flux-none");
+        e.removeData("fw fluxTitle");
+        if (!overlay || !showFlux) return;
+        const rid: string = e.data("reaction");
+        const v = overlayValue(overlay, "reaction", rid);
+        const r = byId.get(rid);
+        const name = r ? reactionTitle(r.name, r.id, r.participants) : rid;
+        if (v === undefined || v === null) {
+          e.addClass("flux-none");
+          e.data("fluxTitle", `${name}: no flux value`);
+        } else if (v === 0) {
+          e.addClass("flux-zero");
+          e.data("fluxTitle", `${name}: flux 0`);
+        } else {
+          const forward = v > 0 !== !!e.data("flipped");
+          e.addClass(`flux ${forward ? "flux-fwd" : "flux-rev"}`);
+          e.data("fw", fluxWidth(v, fluxScale(overlay)));
+          e.data("fluxTitle", `${name}: flux ${v}${v < 0 ? " (runs backwards)" : ""}`);
+        }
+      });
+    });
+  }, [overlay, showFlux, ready, byId]);
+
   const overlayHits = useMemo(() => {
     if (!overlay) return 0;
     const ids = new Set<string>();
     for (const r of reactions) {
+      if (overlay.reactions && r.id in overlay.reactions) ids.add(`r:${r.id}`);
       for (const g of r.genes) if (g.id in overlay.genes) ids.add(`g:${g.id}`);
       for (const p of r.participants) if (p.molecule_id in overlay.molecules) ids.add(`m:${p.molecule_id}`);
     }
@@ -382,6 +478,12 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
           <input type="checkbox" checked={highlightGaps} onChange={(e) => setHighlightGaps(e.target.checked)} className="h-4 w-4 accent-[#b45309]" />
           Highlight gaps
         </label>
+        {diseaseReactionIds.length > 0 && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={outlineDisease} onChange={(e) => setOutlineDisease(e.target.checked)} className="h-4 w-4 accent-[#be123c]" />
+            Outline disease-linked reactions ({diseaseReactionIds.length})
+          </label>
+        )}
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={showCofactors} onChange={(e) => setShowCofactors(e.target.checked)} className="h-4 w-4 accent-[#0f766e]" />
           Show cofactors (ATP, NADH, water…)
@@ -392,6 +494,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
               <input type="checkbox" checked={showOverlay} onChange={(e) => setShowOverlay(e.target.checked)} className="h-3.5 w-3.5 accent-[#7c3aed]" />
               {overlay.name}: {overlayHits} {overlayHits === 1 ? "hit" : "hits"} here
             </label>
+            {showOverlay && <SampleStepper overlay={overlay} />}
             <button onClick={() => saveOverlay(null)} className="text-xs text-violet-700 hover:underline" aria-label="Clear overlay">
               Clear
             </button>
@@ -445,18 +548,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-gap" /> no enzyme / dead end
             </span>
-            {overlay && showOverlay && (
-              overlay.hasValues ? (
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-10 rounded-sm" style={{ background: `linear-gradient(90deg, ${divergingColor(-1)}, ${divergingColor(0)}, ${divergingColor(1)})` }} />
-                  your data (−{overlayScale(overlay).toFixed(1)} to +{overlayScale(overlay).toFixed(1)})
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: HIT_COLOR }} /> in your list
-                </span>
-              )
-            )}
+            {overlay && showOverlay && <OverlayLegend overlay={overlay} />}
             {compartments.map((c) => (
               <span key={c} className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-sm border-2" style={{ borderColor: COMPARTMENT_COLORS[c] }} />

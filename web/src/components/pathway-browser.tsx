@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 import type { PathwaySummary } from "@/lib/data";
 import { done, FACETS, groupOf, type FacetSelection, type GroupingId } from "@/lib/grouping";
 import { Completeness } from "./ui";
+import { FacetChips } from "./facet-chips";
 
 export type PathwaySort = "name" | "size" | "least" | "most";
 const SORTS: { id: PathwaySort; label: string }[] = [
@@ -153,33 +154,14 @@ export function PathwayBrowser({
 
       <div className="mt-5 space-y-3 rounded-xl border border-line bg-surface p-4">
         {options.map((f) => (
-          <div
+          <FacetChips
             key={f.id}
-            role="group"
-            aria-labelledby={`facet-${f.id}`}
-            className="flex flex-col gap-2 sm:flex-row sm:items-baseline"
-          >
-            <span id={`facet-${f.id}`} className="w-40 shrink-0 text-sm font-medium">
-              {f.label}
-            </span>
-            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-              {f.values.map((v) => {
-                const on = selected[f.id]?.includes(v.id) ?? false;
-                return (
-                  <label
-                    key={v.id}
-                    className={`relative inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap gap-1.5 rounded-full border px-3 py-1 text-sm has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
-                      on ? "border-accent bg-accent text-white" : "border-line bg-white hover:border-accent"
-                    } ${!on && v.count === 0 ? "text-faint" : ""}`}
-                  >
-                    <input type="checkbox" className="sr-only" checked={on} onChange={() => toggle(f.id, v.id)} />
-                    {v.name}
-                    <span className={on ? "text-white" : "text-faint"}>{v.count}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
+            id={f.id}
+            label={f.label}
+            values={f.values}
+            selected={selected[f.id] ?? []}
+            onToggle={(v) => toggle(f.id, v)}
+          />
         ))}
       </div>
 

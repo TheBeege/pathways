@@ -2,8 +2,13 @@ name: Data release
 
 # Publishes a dated, unchanging copy of every download as a GitHub release (tag data-YYYY-MM-DD),
 # so people can cite data that others can download again. Runs on the 1st of each month, after
-# that week's Sync data, or by hand. If the Zenodo GitHub integration is switched on for this
-# repository, each release also gets a DOI.
+# that week's Sync data, or by hand.
+#
+# DOIs: if the repository secret ZENODO_TOKEN is set (a Zenodo personal access token with the
+# deposit:write and deposit:actions scopes), the same files are also published as a new version of
+# the "Pathways data" record on Zenodo, which gives each release a DOI. (Zenodo's own GitHub switch
+# would only archive the source code, not these data files.) Then set ZENODO_CONCEPT_DOI on Vercel
+# so the site's citations show the DOI. Set the variable ZENODO_URL to https://sandbox.zenodo.org to test.
 on:
   schedule:
     - cron: "0 6 1 * *"
@@ -20,11 +25,20 @@ jobs:
       SITE: ${{ vars.PATHWAYS_URL || 'https://pathways.beege.works' }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
       - name: Download every file from the live site
         run: |
           set -euo pipefail
           tag="data-$(date -u +%F)"
           echo "TAG=$tag" >> "$GITHUB_ENV"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$tag already exists; leaving it unchanged."
+            echo "EXISTS=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
           mkdir out
           for f in reactions.tsv metabolites.tsv genes.tsv gaps.tsv evidence.tsv contributions.tsv network.sbml release.json; do
             curl -fsS --retry 4 --retry-delay 10 --max-time 300 -o "out/pathways-$f" "$SITE/api/export/$f"
@@ -33,6 +47,7 @@ jobs:
           ls -l out
 
       - name: Check the files match their manifest
+        if: env.EXISTS != '1'
         run: |
           set -euo pipefail
           cd out
@@ -51,25 +66,41 @@ jobs:
           print(manifest["version"]["label"])
           EOF
 
+      - name: Archive on Zenodo for a DOI (only if ZENODO_TOKEN is set)
+        id: zenodo
+        if: env.EXISTS != '1'
+        continue-on-error: true
+        env:
+          ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}
+          ZENODO_URL: ${{ vars.ZENODO_URL }}
+        run: python3 .github/scripts/zenodo_release.py out
+
       - name: Publish the release
+        if: env.EXISTS != '1'
+        env:
+          DOI: ${{ steps.zenodo.outputs.doi }}
+          CONCEPT_DOI: ${{ steps.zenodo.outputs.concept_doi }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "$TAG already exists; leaving it unchanged."
-            exit 0
-          fi
           python3 - <<'EOF'
           import json, os, re
           m = json.load(open("out/pathways-release.json"))
           tag, site = os.environ["TAG"], os.environ["SITE"]
+          doi, concept = os.environ.get("DOI", ""), os.environ.get("CONCEPT_DOI", "")
           citation = re.sub(r"downloaded \d{4}-\d{2}-\d{2}", f"data release {tag}", m["citation"])
-          open("notes.md", "w").write(
+          if doi:
+              citation += f" doi:{doi}"
+          also = m["cite_also"] if isinstance(m["cite_also"], list) else [m["cite_also"]]
+          notes = (
               f"Data version: {m['version']['label']}.\n\n"
               f"Every file from {site}/downloads as it was on {tag[5:]}. "
               "`pathways-release.json` lists each file's SHA-256 checksum (of the uncompressed file).\n\n"
-              f"**Cite as:** {citation}\n\n"
-              f"Please also cite Human-GEM: {m['cite_also']}\n"
           )
+          if doi:
+              notes += f"**DOI:** [{doi}](https://doi.org/{doi})" + (f" (all versions: [{concept}](https://doi.org/{concept}))" if concept else "") + "\n\n"
+          notes += f"**Cite as:** {citation}\n\nPlease also cite Human-GEM:\n\n" + "".join(f"- {r}\n" for r in also)
+          notes += f"\nAnd any other source you used: {site}/cite\n"
+          open("notes.md", "w").write(notes)
           EOF
           gh release create "$TAG" out/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Pathways data ${TAG#data-}" --notes-file notes.md

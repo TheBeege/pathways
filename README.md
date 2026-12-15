@@ -84,4 +84,4 @@ cd web && pnpm build && pnpm test:e2e   # Playwright, runs in demo mode
 
 ## License
 
-Code: MIT. Data: Human-GEM is CC BY 4.0 (Robinson et al., *Sci. Signal.* 2020). UniProt is CC BY 4.0, Human Protein Atlas is CC BY-SA 3.0, Reactome is CC0. Community contributions are CC BY 4.0.
+Code: MIT. Data: Human-GEM is CC BY 4.0 (Robinson et al., *Sci. Signal.* 2020). UniProt is CC BY 4.0, Human Protein Atlas is CC BY 4.0, Reactome is CC0. Community contributions are CC BY 4.0. How to cite Pathways, a data release, and each source: the site's [/cite](https://pathways.beege.works/cite) page.
