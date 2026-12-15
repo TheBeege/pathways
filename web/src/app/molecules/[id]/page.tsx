@@ -113,6 +113,9 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
             <Link href="/contribute/paper" className="text-sm text-muted hover:text-ink hover:underline">
               Add evidence from a paper
             </Link>
+            <Link href={`/route?from=${m.id}`} className="text-sm text-muted hover:text-ink hover:underline">
+              Find a route from here
+            </Link>
           </div>
           {full && (
             <p className="mt-1 text-sm text-muted">
