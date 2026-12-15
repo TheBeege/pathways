@@ -5,7 +5,9 @@ import { CiteThis } from "@/components/cite-this";
 import { Follow } from "@/components/follow";
 import { dataVersion } from "@/lib/export";
 import { siteUrl } from "@/lib/site";
-import { diseaseLinkedGenes, getPathway, getPathwayCredit, getPathwayDeadEnds, getPathwayReactions } from "@/lib/data";
+import { diseaseLinkedGenes, getPathway, getPathwayCredit, getPathwayDeadEnds, getPathwayReactions, listGaps } from "@/lib/data";
+import { pathwayClosedGaps } from "@/lib/credit";
+import { DEFAULT_STATUS } from "@/lib/gap-filters";
 import { GAP_TYPES, blocksCompleteness, reactionTitle, type GapType } from "@/lib/domain";
 import { PathwayMap } from "@/components/pathway-map";
 import { getUser, isOrcid } from "@/lib/auth";
@@ -49,9 +51,12 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
   ]);
 
   const genes = new Set(reactions.flatMap((r) => r.genes.map((g) => g.id)));
-  const [diseaseGenes, exits] = await Promise.all([
+  const [diseaseGenes, exits, closedGaps, openGaps, goodGaps] = await Promise.all([
     diseaseLinkedGenes([...genes]),
     flow ? pathwayMapExits(id, flow).catch(() => []) : [],
+    pathwayClosedGaps(id),
+    listGaps({ selected: { status: DEFAULT_STATUS }, pathway: id }, { pageSize: 1 }).then((g) => g.total),
+    listGaps({ selected: { status: DEFAULT_STATUS, ease: ["good"] }, pathway: id }, { pageSize: 1 }).then((g) => g.total),
   ]);
   const diseaseReactions = reactions.filter((r) => r.genes.some((g) => diseaseGenes.has(g.id)));
   const molecules = new Set(reactions.flatMap((r) => r.participants.map((p) => p.molecule_id)));
@@ -241,11 +246,12 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
           count={credit.contributors.length}
           id="credit"
           action={
-            <Link className="link text-sm" href="/leaderboard">
-              All contributors
+            <Link className="link text-sm" href={`/leaderboard?pathway=${encodeURIComponent(id)}`}>
+              Leaderboard for this pathway
             </Link>
           }
         >
+          <CommunityProgress pathwayId={id} closed={closedGaps} open={openGaps} good={goodGaps} />
           {credit.contributors.length === 0 ? (
             <p className="text-sm text-muted">
               Nobody has improved this pathway yet. Fill one of its gaps above and your name shows up here.
@@ -286,6 +292,36 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
         </Section>
       </div>
     </Container>
+  );
+}
+
+function CommunityProgress({ pathwayId, closed, open, good }: { pathwayId: string; closed: number; open: number; good: number }) {
+  const total = closed + open;
+  const pct = total ? Math.round((closed / total) * 100) : 0;
+  const gaps = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "gap" : "gaps"}`;
+  return (
+    <div className="mb-5 rounded-xl border border-line p-4" data-testid="community-progress">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+        <span className="font-medium">
+          {closed > 0 ? `Contributors have closed ${gaps(closed)} here` : "No gaps closed here yet"}
+          <span className="font-normal text-muted"> · {gaps(open)} open</span>
+        </span>
+        {good > 0 && (
+          <Link className="link" href={`/gaps?pathway=${encodeURIComponent(pathwayId)}&ease=good`}>
+            {good.toLocaleString("en-US")} good first {good === 1 ? "gap" : "gaps"}
+          </Link>
+        )}
+      </div>
+      {total > 0 && (
+        <div
+          className="mt-2 h-2 overflow-hidden rounded-full bg-gap-soft"
+          role="img"
+          aria-label={`${closed} of ${total} gaps closed by contributors`}
+        >
+          <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(pct, closed ? 2 : 0)}%` }} />
+        </div>
+      )}
+    </div>
   );
 }
 

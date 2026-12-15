@@ -75,6 +75,13 @@ export function GET(req: NextRequest) {
       "/api/genes/{id}": {
         get: { summary: "One gene (Ensembl id or symbol) and the reactions it catalyzes", parameters: [idParam("id", "ENSG00000156515")], responses: { 200: json("Gene"), 404: notFound } },
       },
+      "/api/contributors/{id}/credit": {
+        get: {
+          summary: "A contributor's credit record (entity, activity, agent, timestamp, points), as JSON or ?format=csv",
+          parameters: [idParam("id", "0000-0002-1825-0097")],
+          responses: { 200: json("Credit record"), 404: notFound },
+        },
+      },
       "/api/gaps": {
         get: {
           summary: "Gaps, filtered like the gaps page",

@@ -206,7 +206,35 @@ export function parseCitation(raw: string): { kind: "pmid" | "doi" | "url"; ref:
   return null;
 }
 
-export const POINTS = { accepted: 10, vote: 1 } as const;
+/**
+ * What earns credit, and how much. Only outcomes count: accepted work (lost again if reverted),
+ * resolved reports, accepted summaries, upheld flags, and reviews that matched the final
+ * decision. Harder gaps are worth more. See docs/gamification-design.md.
+ */
+export const CREDIT_ACTIVITIES = {
+  enzyme_assigned: { points: 20, label: "Enzyme assigned to an orphan reaction", when: "contribution accepted" },
+  chemistry_mapped: { points: 10, label: "Chemistry mapped (Rhea or EC)", when: "contribution accepted" },
+  dead_end_explained: { points: 10, label: "Dead-end metabolite explained", when: "contribution accepted" },
+  citation_added: { points: 5, label: "Citation added to a reaction", when: "contribution accepted" },
+  report_fixed: { points: 10, label: "Error reported and fixed", when: "a curator resolved the report" },
+  summary_written: { points: 10, label: "Pathway summary written", when: "a curator accepted the summary" },
+  flag_upheld: { points: 5, label: "Flag upheld", when: "a curator agreed and removed the contribution" },
+  review_confirmed: { points: 2, label: "Review confirmed", when: "your vote matched the final decision" },
+} as const;
+export type CreditActivity = keyof typeof CREDIT_ACTIVITIES;
+
+/** Points an accepted contribution on this kind of gap earns. */
+export function pointsForGap(t: GapType): number {
+  const a: CreditActivity =
+    t === "orphan_reaction"
+      ? "enzyme_assigned"
+      : t === "unmapped_reaction"
+        ? "chemistry_mapped"
+        : t === "dead_end_metabolite"
+          ? "dead_end_explained"
+          : "citation_added";
+  return CREDIT_ACTIVITIES[a].points;
+}
 /** A submission is accepted when its weighted score reaches ACCEPT_SCORE, and closed at REJECT_SCORE. */
 export const ACCEPT_SCORE = 3;
 export const REJECT_SCORE = -3;

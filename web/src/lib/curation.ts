@@ -2,7 +2,7 @@ import { query, queryOne, transaction, type Query } from "./db";
 import {
   ACCEPT_SCORE,
   GAP_TYPES,
-  POINTS,
+  pointsForGap,
   RATE_LIMITS,
   REJECT_SCORE,
   TRUSTED_AFTER,
@@ -186,7 +186,7 @@ async function resolve(q: Query, sub: Record<string, unknown>, status: Decision,
     kind: status,
     message:
       status === "accepted"
-        ? `Your contribution on ${label} was accepted (+${POINTS.accepted} points)`
+        ? `Your contribution on ${label} was accepted (+${pointsForGap(sub.gap_type as GapType)} points)`
         : `Your contribution on ${label} was not accepted${note ? `: ${note}` : ""}`,
     url: `/review?id=${id}`,
     submissionId: id,
@@ -527,37 +527,10 @@ export async function listSubmissions(opts: {
   return rows as unknown as SubmissionView[];
 }
 
-export interface LeaderRow {
-  id: string;
-  name: string;
-  accepted: number;
-  submitted: number;
-  reviews: number;
-  points: number;
-}
-
-export async function leaderboard(limit = 50): Promise<LeaderRow[]> {
-  const rows = await query(
-    `SELECT u.id, u.name,
-            (SELECT count(*) FROM submission s WHERE s.user_id = u.id AND s.status = 'accepted')::int AS accepted,
-            (SELECT count(*) FROM submission s WHERE s.user_id = u.id)::int AS submitted,
-            (SELECT count(*) FROM vote v WHERE v.user_id = u.id)::int AS reviews
-     FROM app_user u WHERE u.role NOT IN ('bot', 'banned')`,
-  );
-  return (rows as unknown as LeaderRow[])
-    .map((r) => ({ ...r, points: r.accepted * POINTS.accepted + r.reviews * POINTS.vote }))
-    .filter((r) => r.submitted + r.reviews > 0)
-    .sort((a, b) => b.points - a.points || b.accepted - a.accepted)
-    .slice(0, limit);
-}
-
 export async function getUserProfile(id: string) {
   const user = await queryOne(`SELECT id, name, role, created_at::text AS created_at FROM app_user WHERE id = $1`, [id]);
   if (!user) return null;
-  const board = await leaderboard(10000);
-  const rank = board.findIndex((r) => r.id === id);
-  const stats = board[rank] ?? { accepted: 0, submitted: 0, reviews: 0, points: 0 };
-  return { ...user, ...stats, rank: rank >= 0 ? rank + 1 : null } as Record<string, unknown> & LeaderRow & { rank: number | null; role: Role };
+  return user as { id: string; name: string; role: Role; created_at: string };
 }
 
 export interface FlagView {
