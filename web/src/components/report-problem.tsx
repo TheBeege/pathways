@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState } from "react";
+import { useActionState, useId, useState, useSyncExternalStore } from "react";
 import { reportProblemAction, resolveReportAction, type ActionState } from "@/app/actions";
 import { REPORT_PROBLEMS, type ReportProblem, type ReportTarget } from "@/lib/domain";
 
@@ -14,6 +14,11 @@ const small =
  * "Report a problem" on any reaction, metabolite or gene. Opens a short structured form; the
  * report goes to curators and shows on the page until it's closed.
  */
+function subscribeHash(cb: () => void) {
+  window.addEventListener("hashchange", cb);
+  return () => window.removeEventListener("hashchange", cb);
+}
+
 export function ReportProblem({
   targetKind,
   targetId,
@@ -28,7 +33,11 @@ export function ReportProblem({
   const problems = (Object.keys(REPORT_PROBLEMS) as ReportProblem[]).filter((p) =>
     REPORT_PROBLEMS[p].targets.includes(targetKind),
   );
-  const [open, setOpen] = useState(false);
+  // "Report a problem" at the top of the page links to #report, which opens the form straight away
+  // (and reopens it after signing in, since the sign-in link returns to #report).
+  const linked = useSyncExternalStore(subscribeHash, () => window.location.hash === "#report", () => false);
+  const [opened, setOpen] = useState<boolean | null>(null);
+  const open = opened ?? linked;
   const [problem, setProblem] = useState<ReportProblem>(problems[0]);
   const [state, action, pending] = useActionState<ActionState, FormData>(reportProblemAction, {});
   const id = useId();

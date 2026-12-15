@@ -6,7 +6,7 @@ test("start from a paper: suggested reactions, file statements, share with a co-
   const ana = await demoUser(browser, "Ana");
   // The reaction page links here with the reaction pre-added.
   await ana.goto("/reactions/MAR04388");
-  await ana.getByRole("link", { name: "Add evidence from a paper" }).click();
+  await ana.getByRole("link", { name: "Add evidence from a paper" }).first().click();
   await ana.getByLabel("PubMed ID or DOI").fill(pmid);
   await ana.getByRole("button", { name: "Find reactions" }).click();
   await expect(ana).toHaveURL(/add=MAR04388/);

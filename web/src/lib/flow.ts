@@ -405,3 +405,38 @@ export function countCrossings(edges: FlowEdge[]): number {
   }
   return n;
 }
+
+export interface FlowNeighbour {
+  id: string;
+  name: string;
+  /** A few of the metabolites that pass between the two pathways. */
+  examples: string[];
+}
+
+let neighbourCache: { at: number; edges: Promise<Awaited<ReturnType<typeof flowEdges>>> } | null = null;
+
+/**
+ * What feeds a pathway and what it feeds, as text, for pathway pages and for people who can't
+ * use the flow map. Uses the same links as the flow map's "More links" view.
+ */
+export async function pathwayFlowNeighbours(id: string): Promise<{ fedBy: FlowNeighbour[]; feeds: FlowNeighbour[] }> {
+  if (!neighbourCache || Date.now() - neighbourCache.at > TTL) {
+    neighbourCache = { at: Date.now(), edges: flowEdges("more", { strict: false }) };
+  }
+  let data: Awaited<ReturnType<typeof flowEdges>>;
+  try {
+    data = await neighbourCache.edges;
+  } catch (e) {
+    neighbourCache = null;
+    throw e;
+  }
+  const names = new Map(data.pathways.map((p) => [p.id, p.name]));
+  const pick = (list: typeof data.edges, end: "source" | "target") =>
+    list
+      .sort((a, b) => b.weight - a.weight)
+      .map((e) => ({ id: e[end], name: names.get(e[end]) ?? e[end], examples: e.examples.slice(0, 3) }));
+  return {
+    fedBy: pick(data.edges.filter((e) => e.target === id), "source"),
+    feeds: pick(data.edges.filter((e) => e.source === id), "target"),
+  };
+}

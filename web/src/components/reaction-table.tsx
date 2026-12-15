@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactionRow } from "@/lib/data";
-import { reactionTitle } from "@/lib/domain";
+import { COMPARTMENT_NAMES, reactionTitle } from "@/lib/domain";
 import { CheckBadge, Equation, GapBadge } from "./ui";
 
 export function ReactionTable({ reactions }: { reactions: ReactionRow[] }) {
@@ -25,6 +25,11 @@ export function ReactionTable({ reactions }: { reactions: ReactionRow[] }) {
                 <div className="mt-0.5 font-mono text-xs text-faint">
                   {r.id}
                   {r.ec_codes.length > 0 && ` · EC ${r.ec_codes.join(", ")}`}
+                </div>
+                <div className="text-xs text-faint">
+                  {[...new Set(r.participants.map((p) => p.compartment_id))]
+                    .map((c) => COMPARTMENT_NAMES[c] ?? c)
+                    .join(", ")}
                 </div>
               </td>
               <td className="px-4 py-3">

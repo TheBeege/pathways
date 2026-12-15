@@ -186,6 +186,7 @@ export function OverlayTool() {
               Load example
             </button>
           </div>
+          {!text.trim() && <p className="text-xs text-faint">Paste at least one gene or metabolite, or load the example.</p>}
           {error && (
             <p role="alert" className="text-red-700">
               {error}
@@ -195,8 +196,8 @@ export function OverlayTool() {
       </div>
 
       {result && (
-        <div className="space-y-8" aria-live="polite">
-          <div className="rounded-xl border border-line bg-surface px-4 py-3 text-sm">
+        <div className="space-y-8">
+          <div className="rounded-xl border border-line bg-surface px-4 py-3 text-sm" role="status">
             Matched <strong>{genes.length}</strong> genes and <strong>{mols.length}</strong> metabolites
             {result.unmatched.length > 0 && <>; {result.unmatched.length} not found</>}.{" "}
             {result.hits.length > 0 && "The overlay is on: open any pathway to see it on the map."}

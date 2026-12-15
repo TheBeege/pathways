@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Breadcrumbs, Card, Container } from "@/components/ui";
 import { COMPARTMENT_NAMES } from "@/lib/domain";
-import { CHECK_LABELS, countByCheck, listDeadEndClusters } from "@/lib/quality";
+import { CHECK_LABELS, countByCheck, listDeadEndClusters, type DeadEndCluster } from "@/lib/quality";
 
 export const metadata: Metadata = {
   title: "Model checks",
@@ -60,60 +60,81 @@ export default async function ChecksPage() {
           </p>
 
           <ol className="mt-8 space-y-4">
-            {clusters.map((c) => (
-              <li key={c.id}>
-                <Card className="p-5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="text-lg font-semibold">
-                      {c.pathways[0] ? (
-                        <Link className="hover:underline" href={`/pathways/${c.pathways[0].id}`}>
-                          {c.pathways[0].name}
-                        </Link>
-                      ) : (
-                        `Cluster ${c.id}`
-                      )}
-                      {c.pathways.length > 1 && (
-                        <span className="ml-2 text-sm font-normal text-muted">
-                          and {c.pathways.slice(1, 3).map((p) => p.name).join(", ")}
-                          {c.pathways.length > 3 ? ` and ${c.pathways.length - 3} more` : ""}
-                        </span>
-                      )}
-                    </h2>
-                    <span className="text-sm text-muted">{c.size} reactions stuck</span>
-                  </div>
-                  {c.metabolites.length > 0 && (
-                    <p className="mt-2 text-sm">
-                      <span className="text-muted">Stuck at: </span>
-                      {c.metabolites.slice(0, 8).map((m, i) => (
-                        <span key={`${m.id}${m.compartment}`}>
-                          {i > 0 && ", "}
-                          <Link className="link" href={`/molecules/${m.id}`}>
-                            {m.name}
-                          </Link>
-                          <span className="text-faint"> ({(COMPARTMENT_NAMES[m.compartment] ?? m.compartment).toLowerCase()})</span>
-                        </span>
-                      ))}
-                      {c.metabolites.length > 8 && <span className="text-faint"> and {c.metabolites.length - 8} more</span>}
-                    </p>
-                  )}
-                  <details className="mt-3 text-sm">
-                    <summary className="cursor-pointer text-muted">Reactions in this cluster</summary>
-                    <ul className="mt-2 grid gap-1 sm:grid-cols-2">
-                      {c.reactions.map((r) => (
-                        <li key={r.id}>
-                          <Link className="link" href={`/reactions/${r.id}`}>
-                            {/^MAR\d+$/.test(r.name) ? r.id : r.name}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                </Card>
-              </li>
+            {clusters.slice(0, SHOWN).map((c) => (
+              <ClusterCard key={c.id} c={c} />
             ))}
           </ol>
+          {clusters.length > SHOWN && (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-sm font-medium text-accent">
+                Show the other {clusters.length - SHOWN} clusters
+              </summary>
+              <ol className="mt-4 space-y-4">
+                {clusters.slice(SHOWN).map((c) => (
+                  <ClusterCard key={c.id} c={c} />
+                ))}
+              </ol>
+            </details>
+          )}
         </>
       )}
     </Container>
+  );
+}
+
+/** The ten largest clusters show at once; the rest wait behind "Show the other clusters". */
+const SHOWN = 10;
+
+function ClusterCard({ c }: { c: DeadEndCluster }) {
+  return (
+    <li>
+      <Card className="p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-semibold">
+            {c.pathways[0] ? (
+              <Link className="hover:underline" href={`/pathways/${c.pathways[0].id}`}>
+                {c.pathways[0].name}
+              </Link>
+            ) : (
+              `Cluster ${c.id}`
+            )}
+            {c.pathways.length > 1 && (
+              <span className="ml-2 text-sm font-normal text-muted">
+                and {c.pathways.slice(1, 3).map((p) => p.name).join(", ")}
+                {c.pathways.length > 3 ? ` and ${c.pathways.length - 3} more` : ""}
+              </span>
+            )}
+          </h2>
+          <span className="text-sm text-muted">{c.size} reactions stuck</span>
+        </div>
+        {c.metabolites.length > 0 && (
+          <p className="mt-2 text-sm">
+            <span className="text-muted">Stuck at: </span>
+            {c.metabolites.slice(0, 8).map((m, i) => (
+              <span key={`${m.id}${m.compartment}`}>
+                {i > 0 && ", "}
+                <Link className="link" href={`/molecules/${m.id}`}>
+                  {m.name}
+                </Link>
+                <span className="text-faint"> ({(COMPARTMENT_NAMES[m.compartment] ?? m.compartment).toLowerCase()})</span>
+              </span>
+            ))}
+            {c.metabolites.length > 8 && <span className="text-faint"> and {c.metabolites.length - 8} more</span>}
+          </p>
+        )}
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer text-muted">Reactions in this cluster</summary>
+          <ul className="mt-2 grid gap-1 sm:grid-cols-2">
+            {c.reactions.map((r) => (
+              <li key={r.id}>
+                <Link className="link" href={`/reactions/${r.id}`}>
+                  {/^MAR\d+$/.test(r.name) ? r.id : r.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </Card>
+    </li>
   );
 }

@@ -33,6 +33,16 @@ a {
   background: var(--color-accent-soft);
 }
 
+/* Anchored sections land below the sticky header (sticky on wider screens only). */
+:target {
+  scroll-margin-top: 1rem;
+}
+@media (min-width: 48rem) {
+  :target {
+    scroll-margin-top: 6rem;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
