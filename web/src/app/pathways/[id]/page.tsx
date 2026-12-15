@@ -10,6 +10,7 @@ import { getLayout } from "@/lib/layouts";
 import { pathwayFlowNeighbours, type FlowNeighbour } from "@/lib/flow";
 import { isCurator } from "@/lib/domain";
 import { ReactionTable } from "@/components/reaction-table";
+import { TrustSummary } from "@/components/trust";
 import { Breadcrumbs, Completeness, Container, GapBadge, Section, Stat } from "@/components/ui";
 
 export async function generateMetadata({ params }: PageProps<"/pathways/[id]">): Promise<Metadata> {
@@ -155,6 +156,14 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
           )}
         </Section>
       </div>
+
+      {reactions.some((r) => r.trust) && (
+        <div className="mt-12">
+          <Section title="How sure are we?" id="trust">
+            <TrustSummary reactions={reactions} />
+          </Section>
+        </div>
+      )}
 
       {flow && (flow.fedBy.length > 0 || flow.feeds.length > 0) && (
         <div className="mt-12">
