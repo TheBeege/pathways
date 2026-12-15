@@ -346,6 +346,23 @@ export async function search(q: string, limit = 6): Promise<SearchHit[]> {
       [likes, prefixes, limit, ids, term, lower],
     ),
   ]);
+  // A gene symbol search ("LDHA") also lists the reactions that gene's enzyme catalyses.
+  const exactGenes = genes.filter((g) => g.exact).slice(0, 2);
+  const seen = new Set(reactions.map((r) => r.id as string));
+  const geneReactions = exactGenes.length
+    ? (
+        await query(
+          `SELECT r.id, r.name, r.ec_codes, g.symbol,
+                  (SELECT string_agg(DISTINCT c.name, ', ')
+                     FROM reaction_participant rp JOIN compartment c ON c.id = rp.compartment_id
+                    WHERE rp.reaction_id = r.id) AS compartments
+             FROM claim cl JOIN reaction r ON r.id = cl.reaction_id JOIN gene g ON g.id = cl.gene_id
+            WHERE cl.gene_id = ANY($1::text[]) AND cl.predicate = 'catalyzed_by' AND cl.status = 'accepted'
+            ORDER BY g.symbol, length(r.name), r.id LIMIT $2`,
+          [exactGenes.map((g) => g.id), limit],
+        )
+      ).filter((r) => !seen.has(r.id as string))
+    : [];
   const hits: SearchHit[] = [
     ...pathways.map((p) => ({
       type: "pathway" as const,
@@ -378,6 +395,15 @@ export async function search(q: string, limit = 6): Promise<SearchHit[]> {
       detail: [r.ec_codes?.length ? `EC ${r.ec_codes[0]}` : r.id, r.compartments].filter(Boolean).join(" · "),
       href: `/reactions/${r.id}`,
       exact: !!r.exact,
+    })),
+    ...geneReactions.map((r) => ({
+      type: "reaction" as const,
+      id: r.id,
+      label: r.name,
+      detail: [`Catalysed by ${r.symbol}`, r.ec_codes?.length ? `EC ${r.ec_codes[0]}` : null, r.compartments]
+        .filter(Boolean)
+        .join(" · "),
+      href: `/reactions/${r.id}`,
     })),
   ];
   // Kinds with an exact match come first, so "lactate" leads with the metabolite, not LDHA.
