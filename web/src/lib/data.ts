@@ -166,14 +166,63 @@ export async function getReaction(id: string) {
   for (const e of evidence) e.evidence_type = types.get(`${e.kind}:${e.ref}`) ?? null;
   // Newest papers first; ones without details (not fetched yet, DOIs, links) after.
   evidence.sort((a, b) => (b.publication?.year ?? 0) - (a.publication?.year ?? 0));
+  const elsewhere = await getSameReactionElsewhere(id);
   const [withLevel] = await withTrust([toReactionRow(row)]);
   const kinetics = await getEnzymeKinetics(geneClaims.map((g) => g.id as string));
-  return { ...detail, ...withLevel, pathways, geneClaims, evidence, kinetics } as Row & ReactionRow & {
+  return { ...detail, ...withLevel, pathways, geneClaims, evidence, elsewhere, kinetics } as Row & ReactionRow & {
     pathways: Row[];
     geneClaims: Row[];
     evidence: Row[];
+    elsewhere: SameReaction[];
     kinetics: EnzymeKinetics[];
   };
+}
+
+/** How another reaction matches this one. */
+export type SameReactionMatch = "same" | "reversed" | "rhea";
+export type SameReaction = ReactionRow & { match: SameReactionMatch };
+
+/**
+ * The same chemistry in other places. Human-GEM repeats a reaction once per compartment
+ * (cytosol, mitochondria, peroxisome...), each with its own id. Two reactions match when
+ * they have the same molecules with the same amounts, ignoring the compartment. A match
+ * written the other way round counts too. As a fallback, reactions with the same Rhea id
+ * and EC numbers match.
+ */
+export async function getSameReactionElsewhere(id: string): Promise<SameReaction[]> {
+  const matches = await query(
+    `WITH me AS (
+       SELECT molecule_id, stoichiometry FROM reaction_participant WHERE reaction_id = $1
+     ), n AS (SELECT count(*) AS n FROM me),
+     cand AS (
+       SELECT rp.reaction_id, CASE WHEN rp.stoichiometry = me.stoichiometry THEN 1 ELSE -1 END AS dir
+       FROM me JOIN reaction_participant rp
+         ON rp.molecule_id = me.molecule_id AND abs(rp.stoichiometry) = abs(me.stoichiometry)
+       WHERE rp.reaction_id <> $1
+       GROUP BY 1, 2
+       HAVING count(*) = (SELECT n FROM n)
+          AND (SELECT count(*) FROM reaction_participant x WHERE x.reaction_id = rp.reaction_id) = (SELECT n FROM n)
+     )
+     SELECT reaction_id, max(dir)::int AS dir FROM cand GROUP BY 1
+     UNION ALL
+     SELECT o.id, 0 FROM reaction r
+       JOIN reaction o ON o.rhea_id = r.rhea_id AND o.ec_codes = r.ec_codes AND o.id <> r.id
+     WHERE r.id = $1 AND r.rhea_id IS NOT NULL
+     LIMIT 200`,
+    [id],
+  );
+  if (!matches.length) return [];
+  const best = new Map<string, SameReactionMatch>();
+  const rank = { same: 3, reversed: 2, rhea: 1 } as const;
+  for (const m of matches) {
+    const kind: SameReactionMatch = m.dir === 1 ? "same" : m.dir === -1 ? "reversed" : "rhea";
+    const prev = best.get(m.reaction_id);
+    if (!prev || rank[kind] > rank[prev]) best.set(m.reaction_id, kind);
+  }
+  const rows = await query(`${REACTION_ROW_SQL} WHERE r.id = ANY($1::text[]) ORDER BY r.id`, [[...best.keys()].slice(0, 50)]);
+  return rows
+    .map((r) => ({ ...toReactionRow(r), match: best.get(r.id as string)! }))
+    .sort((a, b) => rank[b.match] - rank[a.match] || a.id.localeCompare(b.id));
 }
 
 export interface Publication {
