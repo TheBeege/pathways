@@ -112,7 +112,7 @@ class Protein:
     name: str | None
     function: str | None
     activities: list[Activity] = field(default_factory=list)
-    diseases: list[tuple[str, str | None]] = field(default_factory=list)  # (name, MIM id)
+    diseases: list[tuple[str, str | None, str | None]] = field(default_factory=list)  # (name, MIM id, description)
 
 
 def rhea_master(rhea_id: str) -> str | None:
@@ -157,18 +157,26 @@ def parse_catalytic_activities(text: str) -> list[Activity]:
     return out
 
 
-def parse_diseases(text: str) -> list[tuple[str, str | None]]:
-    """Parse UniProt's 'Involvement in disease' column into (disease name, MIM id) pairs."""
-    out: dict[str, str | None] = {}
+def _disease_description(text: str) -> str | None:
+    """UniProt's one-line disease description, without evidence codes and notes."""
+    text = re.split(r"\s*Note=", text, maxsplit=1)[0]
+    text = re.sub(r"\s*\{[^}]*\}", "", text).strip().rstrip(".").strip()
+    return f"{text}." if text else None
+
+
+def parse_diseases(text: str) -> list[tuple[str, str | None, str | None]]:
+    """Parse UniProt's 'Involvement in disease' column into (disease name, MIM id, description) triples."""
+    out: dict[str, tuple[str | None, str | None]] = {}
     for block in re.split(r"DISEASE:\s*", text or "")[1:]:
-        m = re.match(r"(.+?)\s*\[MIM:(\d+)\]", block)
+        m = re.match(r"(.+?)\s*\[MIM:(\d+)\]:?(.*)", block, re.S)
         if m:
-            out.setdefault(m.group(1).strip(), m.group(2))
+            out.setdefault(m.group(1).strip(), (m.group(2), _disease_description(m.group(3))))
             continue
-        name = re.split(r"[.:{]", block, maxsplit=1)[0].strip()
+        name, _, rest = (re.split(r"([.:{])", block, maxsplit=1) + ["", ""])[:3]
+        name = name.strip()
         if name:
-            out.setdefault(name, None)
-    return list(out.items())
+            out.setdefault(name, (None, _disease_description(rest)))
+    return [(name, mim, desc) for name, (mim, desc) in out.items()]
 
 
 def parse_uniprot(path: Path) -> list[Protein]:
@@ -214,11 +222,11 @@ def load_uniprot(conn: psycopg.Connection, proteins: list[Protein], max_suggesti
                 cur.execute(
                     "UPDATE gene SET protein_name = %s, function = %s WHERE id = %s", (p.name, p.function, gene)
                 )
-                for disease, mim in p.diseases:
+                for disease, mim, description in p.diseases:
                     cur.execute(
-                        "INSERT INTO gene_disease (gene_id, disease, mim_id) VALUES (%s, %s, %s) "
+                        "INSERT INTO gene_disease (gene_id, disease, mim_id, description) VALUES (%s, %s, %s, %s) "
                         "ON CONFLICT DO NOTHING",
-                        (gene, disease, mim),
+                        (gene, disease, mim, description),
                     )
                 updated += 1
 
