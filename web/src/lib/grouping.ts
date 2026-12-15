@@ -18,6 +18,16 @@ export const GROUPINGS: { id: GroupingId; label: string; help: string; mapOnly?:
   { id: "progress", label: "Completeness", help: "How much of each pathway has a known enzyme and mapped chemistry." },
 ];
 
+/** Pathway-list filters, in the order they're shown. */
+export const FACETS: { id: GroupingId; param: string; label: string }[] = [
+  { id: "class", param: "type", label: "Molecule type" },
+  { id: "process", param: "does", label: "What it does" },
+  { id: "compartment", param: "where", label: "Where in the cell" },
+  { id: "progress", param: "done", label: "Completeness" },
+];
+
+export type FacetSelection = Partial<Record<GroupingId, string[]>>;
+
 export function isGrouping(v: unknown): v is GroupingId {
   return GROUPINGS.some((g) => g.id === v);
 }

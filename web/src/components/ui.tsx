@@ -232,7 +232,7 @@ export function Completeness({ total, gaps }: { total: number; gaps: number }) {
       <div className="h-1.5 w-20 overflow-hidden rounded-full bg-gap-soft" aria-hidden="true">
         <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
       </div>
-      <span className="text-xs tabular-nums text-muted">{pct}% complete</span>
+      <span className="whitespace-nowrap text-xs tabular-nums text-muted">{pct}% complete</span>
     </div>
   );
 }

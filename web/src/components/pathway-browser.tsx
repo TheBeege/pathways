@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { PathwaySummary } from "@/lib/data";
-import { done, groupItems, matchesProgress, type GroupingId, type ProgressFilter } from "@/lib/grouping";
-import { GroupBySelect, ProgressSelect, useUrlState } from "./grouping-controls";
+import { done, FACETS, groupOf, type FacetSelection, type GroupingId } from "@/lib/grouping";
 import { Completeness } from "./ui";
 
 export type PathwaySort = "name" | "size" | "least" | "most";
@@ -15,53 +14,124 @@ const SORTS: { id: PathwaySort; label: string }[] = [
   { id: "most", label: "Most complete first" },
 ];
 
+
+/**
+ * One list of pathways, sorted as a whole. Each grouping is a filter: values ticked within one
+ * filter widen the list (any of them), and different filters narrow it (all of them).
+ */
 export function PathwayBrowser({
   pathways,
   initial,
 }: {
   pathways: PathwaySummary[];
-  initial: { group: GroupingId; sort: PathwaySort; progress: ProgressFilter };
+  initial: { sort: PathwaySort; q: string; selected: FacetSelection };
 }) {
-  const [q, setQ] = useState("");
-  const [group, setGroup] = useUrlState<GroupingId>("group", initial.group, "process");
-  const [sort, setSort] = useUrlState<PathwaySort>("sort", initial.sort, "name");
-  const [progress, setProgress] = useUrlState<ProgressFilter>("show", initial.progress, "any");
+  const [q, setQ] = useState(initial.q);
+  const [sort, setSort] = useState<PathwaySort>(initial.sort);
+  const [selected, setSelected] = useState<FacetSelection>(initial.selected);
 
-  const { groups, shown } = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    const filtered = pathways.filter((p) => (!term || p.name.toLowerCase().includes(term)) && matchesProgress(p, progress));
-    const sorted = [...filtered].sort((a, b) =>
-      sort === "size"
-        ? b.reactions - a.reactions
+  // Mirror the view into the URL (without navigating) so it can be shared or bookmarked.
+  const syncUrl = useCallback((next: { q: string; sort: PathwaySort; selected: FacetSelection }) => {
+    const url = new URL(window.location.href);
+    for (const k of ["q", "sort", "group", "show", ...FACETS.map((f) => f.param)]) url.searchParams.delete(k);
+    if (next.q.trim()) url.searchParams.set("q", next.q.trim());
+    if (next.sort !== "name") url.searchParams.set("sort", next.sort);
+    for (const f of FACETS) {
+      const v = next.selected[f.id];
+      if (v?.length) url.searchParams.set(f.param, v.join(","));
+    }
+    window.history.replaceState(null, "", url);
+  }, []);
+
+  const update = (patch: Partial<{ q: string; sort: PathwaySort; selected: FacetSelection }>) => {
+    const next = { q, sort, selected, ...patch };
+    if (patch.q !== undefined) setQ(patch.q);
+    if (patch.sort !== undefined) setSort(patch.sort);
+    if (patch.selected !== undefined) setSelected(patch.selected);
+    syncUrl(next);
+  };
+
+  const toggle = (facet: GroupingId, value: string) => {
+    const cur = selected[facet] ?? [];
+    const v = cur.includes(value) ? cur.filter((x) => x !== value) : [...cur, value];
+    update({ selected: { ...selected, [facet]: v } });
+  };
+
+  // Each pathway's value under every filter, worked out once.
+  const tagged = useMemo(
+    () =>
+      pathways.map((p) => ({
+        p,
+        tags: Object.fromEntries(FACETS.map((f) => [f.id, groupOf(p, f.id)])) as Record<
+          GroupingId,
+          ReturnType<typeof groupOf>
+        >,
+      })),
+    [pathways],
+  );
+
+  const term = q.trim().toLowerCase();
+  const passes = useCallback(
+    (t: (typeof tagged)[number], skip?: GroupingId) =>
+      (!term || t.p.name.toLowerCase().includes(term)) &&
+      FACETS.every((f) => f.id === skip || !selected[f.id]?.length || selected[f.id]!.includes(t.tags[f.id].id)),
+    [term, selected],
+  );
+
+  // Options for each filter, with how many pathways each would show given the other filters.
+  const options = useMemo(
+    () =>
+      FACETS.map((f) => {
+        const seen = new Map<string, { id: string; name: string; order: number; count: number }>();
+        for (const t of tagged) {
+          const g = t.tags[f.id];
+          const e = seen.get(g.id) ?? { ...g, count: 0 };
+          if (passes(t, f.id)) e.count++;
+          seen.set(g.id, e);
+        }
+        return { ...f, values: [...seen.values()].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name)) };
+      }),
+    [tagged, passes],
+  );
+
+  const shown = useMemo(() => {
+    const list = tagged.filter((t) => passes(t));
+    return list.sort((x, y) => {
+      const a = x.p;
+      const b = y.p;
+      return sort === "size"
+        ? b.reactions - a.reactions || a.name.localeCompare(b.name)
         : sort === "least"
           ? done(a) - done(b) || b.reactions - a.reactions
           : sort === "most"
             ? done(b) - done(a) || b.reactions - a.reactions
-            : a.name.localeCompare(b.name),
-    );
-    const grouped = groupItems(sorted, group);
-    // Grouped by completeness, "least complete first" should also put the least complete group first.
-    if (group === "progress" && sort === "least") grouped.reverse();
-    return { groups: grouped, shown: filtered.length };
-  }, [pathways, q, sort, group, progress]);
+            : a.name.localeCompare(b.name);
+    });
+  }, [tagged, passes, sort]);
+
+  const active = FACETS.flatMap((f) =>
+    (selected[f.id] ?? []).map((v) => ({
+      facet: f.id,
+      value: v,
+      name: options.find((o) => o.id === f.id)?.values.find((x) => x.id === v)?.name ?? v,
+    })),
+  );
 
   return (
     <div className="mt-8">
       <div className="flex flex-wrap items-end gap-4">
         <div className="min-w-64 flex-1">
           <label htmlFor="pw-filter" className="mb-1 block text-sm font-medium">
-            Filter
+            Name contains
           </label>
           <input
             id="pw-filter"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => update({ q: e.target.value })}
             placeholder="e.g. fatty acid"
             className="w-full rounded-lg border border-line px-3 py-2 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
           />
         </div>
-        <GroupBySelect value={group} onChange={setGroup} id="pw-group" />
-        <ProgressSelect value={progress} onChange={setProgress} id="pw-progress" />
         <div>
           <label htmlFor="pw-sort" className="mb-1 block text-sm font-medium">
             Sort by
@@ -69,7 +139,7 @@ export function PathwayBrowser({
           <select
             id="pw-sort"
             value={sort}
-            onChange={(e) => setSort(e.target.value as PathwaySort)}
+            onChange={(e) => update({ sort: e.target.value as PathwaySort })}
             className="rounded-lg border border-line bg-white px-3 py-2"
           >
             {SORTS.map((s) => (
@@ -80,36 +150,75 @@ export function PathwayBrowser({
           </select>
         </div>
       </div>
-      <p className="mt-3 text-sm text-muted" aria-live="polite">
-        Showing {shown} of {pathways.length} pathways.
-      </p>
 
-      {groups.length === 0 && <p className="mt-10 text-muted">No pathways match these filters.</p>}
-      <div className="mt-6 space-y-10">
-        {groups.map((g) => (
-          <section key={g.id} aria-labelledby={`grp-${g.id}`}>
-            <h2 id={`grp-${g.id}`} className="mb-3 text-sm font-semibold uppercase tracking-wide text-faint">
-              {g.name} <span className="font-normal">· {g.items.length}</span>
-            </h2>
-            <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
-              {g.items.map((p) => (
-                <li key={p.id} className="min-w-0 border-b border-line">
-                  <Link
-                    href={`/pathways/${p.id}`}
-                    className="flex items-center justify-between gap-3 py-3 hover:text-accent"
+      <div className="mt-5 space-y-3 rounded-xl border border-line bg-surface p-4">
+        {options.map((f) => (
+          <div
+            key={f.id}
+            role="group"
+            aria-labelledby={`facet-${f.id}`}
+            className="flex flex-col gap-2 sm:flex-row sm:items-baseline"
+          >
+            <span id={`facet-${f.id}`} className="w-40 shrink-0 text-sm font-medium">
+              {f.label}
+            </span>
+            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+              {f.values.map((v) => {
+                const on = selected[f.id]?.includes(v.id) ?? false;
+                return (
+                  <label
+                    key={v.id}
+                    className={`relative inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap gap-1.5 rounded-full border px-3 py-1 text-sm has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
+                      on ? "border-accent bg-accent text-white" : "border-line bg-white hover:border-accent"
+                    } ${!on && v.count === 0 ? "text-faint" : ""}`}
                   >
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">{p.name}</span>
-                      <span className="text-xs text-faint">{p.reactions.toLocaleString("en-US")} reactions</span>
-                    </span>
-                    <Completeness total={p.reactions} gaps={p.gapReactions} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
+                    <input type="checkbox" className="sr-only" checked={on} onChange={() => toggle(f.id, v.id)} />
+                    {v.name}
+                    <span className={on ? "text-white" : "text-faint"}>{v.count}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
         ))}
       </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        <p className="text-muted" aria-live="polite">
+          Showing {shown.length} of {pathways.length} pathways.
+        </p>
+        {(active.length > 0 || term) && (
+          <button type="button" onClick={() => update({ q: "", selected: {} })} className="link">
+            Clear all filters
+          </button>
+        )}
+      </div>
+
+      {shown.length === 0 ? (
+        <p className="mt-10 text-muted">No pathways match these filters.</p>
+      ) : (
+        <ul className="mt-4 border-t border-line">
+          {shown.map(({ p, tags }) => (
+            <li key={p.id} className="border-b border-line">
+              <Link
+                href={`/pathways/${p.id}`}
+                className="grid grid-cols-[auto_auto] justify-start gap-x-6 gap-y-1 py-2.5 hover:text-accent lg:justify-stretch lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)_7rem_11rem] lg:items-center"
+              >
+                <span className="col-span-2 min-w-0 font-medium lg:col-span-1">{p.name}</span>
+                <span className="col-span-2 min-w-0 truncate text-xs text-faint lg:col-span-1">
+                  {[tags.class.name, tags.process.name, tags.compartment.id === "other" ? null : tags.compartment.name]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                <span className="text-xs text-faint tabular-nums lg:text-right lg:text-sm">
+                  {p.reactions.toLocaleString("en-US")} {p.reactions === 1 ? "reaction" : "reactions"}
+                </span>
+                <Completeness total={p.reactions} gaps={p.gapReactions} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -1,33 +1,55 @@
 import { expect, test } from "@playwright/test";
 
-test("pathways list groups, filters and sorts by completeness", async ({ page }) => {
+test("pathways list is one sorted list with multi-select filters", async ({ page }) => {
   await page.goto("/pathways");
   await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("heading", { name: /Building/ })).toBeVisible();
+  const total = Number((await page.getByText(/^Showing \d+ of \d+ pathways\.$/).textContent())?.match(/of (\d+)/)?.[1]);
+  const showing = async () =>
+    Number((await page.getByText(/^Showing \d+ of \d+ pathways\.$/).textContent())?.match(/Showing (\d+)/)?.[1]);
+  expect(await showing()).toBe(total);
+  // No group headings: the list is sorted as a whole.
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(0);
 
-  // Retry until the page has hydrated and reacts to the select.
+  const types = page.getByRole("group", { name: "Molecule type" });
+  // Retry until the page has hydrated and reacts to the filter.
   await expect(async () => {
-    await page.getByLabel("Group by").selectOption("compartment");
-    await expect(page.getByRole("heading", { name: /Mitochondria/ })).toBeVisible({ timeout: 1000 });
+    await types.getByText(/^Lipids/).click();
+    await expect(page).toHaveURL(/type=lipid/, { timeout: 1000 });
   }).toPass();
-  await expect(page).toHaveURL(/group=compartment/);
+  const lipids = await showing();
+  expect(lipids).toBeLessThan(total);
 
-  await page.getByLabel("Show").selectOption("complete");
-  await expect(page.getByText(/^Showing \d+ of \d+ pathways\.$/)).toBeVisible();
-  const pcts = await page.locator("li").getByText(/% complete$/).allTextContents();
-  expect(pcts.length).toBeGreaterThan(0);
-  expect(pcts.every((t) => t.startsWith("100%"))).toBe(true);
+  // A second value in the same filter widens the list.
+  await types.getByText(/^Carbohydrates/).click();
+  expect(await showing()).toBeGreaterThan(lipids);
+  await expect(page).toHaveURL(/type=lipid%2Ccarbohydrate|type=lipid,carbohydrate/);
 
-  await page.getByLabel("Show").selectOption("any");
-  await page.getByLabel("Group by").selectOption("progress");
+  // Another filter narrows it.
+  const both = await showing();
+  await page.getByRole("group", { name: "Where in the cell" }).getByText(/^Mitochondria/).click();
+  expect(await showing()).toBeLessThan(both);
+
+  // Sorting applies across the whole filtered list.
+  await page.getByRole("button", { name: "Clear all filters" }).click();
+  expect(await showing()).toBe(total);
+  await page.getByRole("group", { name: "Completeness" }).getByText(/^Under 25%/).click();
+  await page.getByRole("group", { name: "Completeness" }).getByText(/^25–49%/).click();
   await page.getByLabel("Sort by").selectOption("least");
-  const first = await page.locator("li").getByText(/% complete$/).first().textContent();
-  expect(parseInt(first ?? "100", 10)).toBeLessThan(25);
+  const pcts = (await page.locator("main li").getByText(/% complete$/).allTextContents()).map((t) => parseInt(t, 10));
+  expect(pcts.length).toBeGreaterThan(1);
+  expect(pcts.every((v) => v < 50)).toBe(true);
+  expect([...pcts].sort((a, b) => a - b)).toEqual(pcts);
 
   // The URL keeps the view.
   await page.reload();
   await expect(page.getByLabel("Sort by")).toHaveValue("least");
-  await expect(page.getByLabel("Group by")).toHaveValue("progress");
+  await expect(page.getByRole("group", { name: "Completeness" }).getByRole("checkbox", { checked: true })).toHaveCount(2);
+
+  // Older links still work.
+  await page.goto("/pathways?group=compartment&show=complete");
+  const all = await page.locator("main li").getByText(/% complete$/).allTextContents();
+  expect(all.length).toBeGreaterThan(0);
+  expect(all.every((t) => t.startsWith("100%"))).toBe(true);
 });
 
 test("overview map regroups and dims by completeness", async ({ page }) => {
