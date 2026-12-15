@@ -113,3 +113,44 @@ test("a share link is opt-in, opens the same list, and can be deleted", async ({
   await other.reload();
   await expect(other.getByText(/expired or was deleted/)).toBeVisible();
 });
+
+test("reaction fluxes draw as arrow thickness, pointing the way they run", async ({ page }) => {
+  await page.goto("/overlay");
+  await page.getByRole("button", { name: "Load flux example" }).click();
+  await page.getByRole("button", { name: "Map my data" }).click();
+  await expect(page.getByRole("status").getByText(/and 12\s+reactions/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pathways with your reactions" })).toBeVisible();
+  await page.getByRole("link", { name: "Glycolysis / Gluconeogenesis" }).first().click();
+
+  const legend = page.getByTestId("flux-legend");
+  await expect(legend).toContainText("fluxes from −2.00 to +2.00");
+  await expect(legend).toContainText("negative = backwards");
+  await page.waitForFunction(() => {
+    const cy = (window as unknown as { __pathwayMap?: { edges: (s: string) => { length: number } } }).__pathwayMap;
+    return !!cy && cy.edges(".flux").length > 0;
+  });
+  const edges = await page.evaluate(() => {
+    type E = { data: (k: string) => unknown; hasClass: (c: string) => boolean };
+    const cy = (window as unknown as { __pathwayMap: { edges: (s?: string) => E[] & { map: <T>(f: (e: E) => T) => T[] } } }).__pathwayMap;
+    const pick = (id: string) =>
+      cy.edges().filter((e: E) => e.data("reaction") === id).map((e: E) => ({
+        w: Number(e.data("fw") ?? 0),
+        fwd: e.hasClass("flux-fwd"),
+        rev: e.hasClass("flux-rev"),
+        flipped: e.data("flipped") === 1,
+        zero: e.hasClass("flux-zero"),
+      }));
+    return { pgk: pick("MAR04368"), hex: pick("MAR04394"), gapd: pick("MAR04373"), g6pp: pick("MAR04521"), none: cy.edges(".flux-none").length };
+  });
+  // PGK (flux 2) is drawn thicker than hexokinase (flux 1).
+  expect(edges.pgk[0].w).toBeGreaterThan(edges.hex[0].w);
+  // GAPD is written 1,3-BPG → GAP in Human-GEM, so its negative flux runs against the model's direction:
+  // the arrowhead sits at the drawn source, unless the map already turned the reaction around.
+  for (const e of edges.gapd) {
+    expect(e.rev).toBe(!e.flipped);
+    expect(e.fwd).toBe(e.flipped);
+  }
+  for (const e of edges.g6pp) expect(e.zero).toBe(true);
+  expect(edges.none).toBeGreaterThan(0);
+  await page.screenshot({ path: "test-results/flux-map.png" });
+});

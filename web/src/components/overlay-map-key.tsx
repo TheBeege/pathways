@@ -2,10 +2,19 @@
 /** Map key and sample switcher for the user's data overlay, shared by the pathway maps. */
 import {
   COMPARE_COLORS,
+  FLUX_COLOR,
+  FLUX_NONE_COLOR,
+  FLUX_ZERO_COLOR,
   HIT_COLOR,
   NO_VALUE_COLOR,
   currentSample,
   divergingColor,
+  fluxRange,
+  fluxScale,
+  fluxWidth,
+  hasColorValues,
+  hasFlux,
+  hasNodeHits,
   overlayRange,
   overlayScale,
   setOverlaySample,
@@ -40,10 +49,15 @@ export function OverlayLegend({ overlay }: { overlay: StoredOverlay }) {
       </span>
     );
   }
-  if (!overlay.hasValues) {
+  const flux = hasFlux(overlay) ? <FluxLegend overlay={overlay} /> : null;
+  if (!hasNodeHits(overlay)) return <span data-testid="overlay-legend">{flux}</span>;
+  if (!hasColorValues(overlay)) {
     return (
-      <span className="flex items-center gap-1.5" data-testid="overlay-legend">
-        <Swatch color={HIT_COLOR} /> in your list (uncolored: not in it)
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="overlay-legend">
+        <span className="flex items-center gap-1.5">
+          <Swatch color={HIT_COLOR} /> in your list (uncolored: not in it)
+        </span>
+        {flux}
       </span>
     );
   }
@@ -76,6 +90,51 @@ export function OverlayLegend({ overlay }: { overlay: StoredOverlay }) {
         <Swatch color={NO_VALUE_COLOR} /> in your list, no value{sample ? " in this sample" : ""}
       </span>
       <span>uncolored: not in your list</span>
+      {flux}
+    </span>
+  );
+}
+
+function Line({ width, color, dashed }: { width: number; color: string; dashed?: boolean }) {
+  return (
+    <svg width="28" height="14" aria-hidden="true" className="shrink-0">
+      <line x1="1" y1="7" x2="27" y2="7" stroke={color} strokeWidth={width} strokeDasharray={dashed ? "3 3" : undefined} />
+    </svg>
+  );
+}
+
+/** Reaction values (flux): line width for size, arrowheads for direction. */
+export function FluxLegend({ overlay }: { overlay: StoredOverlay }) {
+  const scale = fluxScale(overlay);
+  const range = fluxRange(overlay);
+  const sample = overlay.samples && overlay.samples.length > 1 ? overlay.samples[currentSample(overlay)] : null;
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="flux-legend">
+      <span className="flex items-center gap-1" role="img" aria-label={`Line width shows flux size, from 0 (thin) to ${fmt(scale).replace("+", "")} (thick)`}>
+        flux
+        <Line width={fluxWidth(0, scale)} color={FLUX_COLOR} />
+        <span className="tabular-nums">0</span>
+        <Line width={fluxWidth(scale / 2, scale)} color={FLUX_COLOR} />
+        <Line width={fluxWidth(scale, scale)} color={FLUX_COLOR} />
+        <span className="tabular-nums">{fmt(scale).replace("+", "")}</span>
+      </span>
+      <span>
+        {sample ? <>{sample}: </> : null}
+        {range ? (
+          <>
+            fluxes from {fmt(range.min)} to {fmt(range.max)}
+          </>
+        ) : (
+          <>no fluxes</>
+        )}
+      </span>
+      <span>arrows point the way flux runs (negative = backwards)</span>
+      <span className="flex items-center gap-1">
+        <Line width={1.2} color={FLUX_ZERO_COLOR} /> zero
+      </span>
+      <span className="flex items-center gap-1">
+        <Line width={1} color={FLUX_NONE_COLOR} dashed /> no value
+      </span>
     </span>
   );
 }

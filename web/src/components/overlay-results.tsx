@@ -2,11 +2,11 @@
 /** Results of the data overlay: pathways by area (Reactome-style), matches, not-found names, two-list comparison, TSV downloads. */
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import type { CompareResult, OverlayHit, OverlayResult, PathwayEnrichment } from "@/lib/overlay";
+import type { CompareResult, OverlayHit, OverlayKind, OverlayResult, PathwayEnrichment, ReactionPathway } from "@/lib/overlay";
 import { COMPARE_COLORS, HIT_COLOR, divergingColor } from "@/lib/overlay-store";
 
+const hitKey = (h: { kind: OverlayKind; id: string }) => `${h.kind === "gene" ? "g" : h.kind === "molecule" ? "m" : "r"}:${h.id}`;
 export const fmtP = (p: number) => (p < 0.001 ? p.toExponential(1) : p.toFixed(3));
-const hitKey = (h: { kind: "gene" | "molecule"; id: string }) => `${h.kind === "gene" ? "g" : "m"}:${h.id}`;
 
 /** Save text as a file in the browser. */
 export function downloadTsv(filename: string, rows: (string | number | null | undefined)[][]) {
@@ -25,7 +25,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 function HitChip({ h, color }: { h: OverlayHit; color: string }) {
   return (
     <Link
-      href={h.kind === "gene" ? `/genes/${h.id}` : `/molecules/${h.id}`}
+      href={h.kind === "gene" ? `/genes/${h.id}` : h.kind === "molecule" ? `/molecules/${h.id}` : `/reactions/${h.id}`}
       className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs hover:bg-surface"
       title={h.input}
     >
@@ -189,6 +189,46 @@ export function EnrichmentResults({ result, name }: { result: OverlayResult; nam
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** Pathways holding the reactions in a flux list, most of your reactions first. */
+export function ReactionPathways({ rows, hasValues }: { rows: ReactionPathway[]; hasValues: boolean }) {
+  return (
+    <section>
+      <h2 className="text-xl font-semibold tracking-tight">Pathways with your reactions</h2>
+      <p className="mt-1 text-sm text-muted">
+        Open one to see {hasValues ? "your values as arrow thickness, pointing the way the flux runs" : "your reactions on the map"}.
+        Reactions aren&apos;t counted in the enrichment test, which uses genes and metabolites.
+      </p>
+      <div className="mt-3 overflow-x-auto rounded-xl border border-line">
+        <table className="w-full text-sm">
+          <thead className="bg-surface text-left text-xs uppercase tracking-wide text-faint">
+            <tr>
+              <th className="px-4 py-2.5 font-medium">Pathway</th>
+              <th className="px-4 py-2.5 text-right font-medium">Your reactions</th>
+              {hasValues && <th className="px-4 py-2.5 text-right font-medium">Carrying flux</th>}
+              <th className="px-4 py-2.5 text-right font-medium">Reactions in pathway</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.slice(0, 60).map((p) => (
+              <tr key={p.id}>
+                <td className="px-4 py-2.5">
+                  <Link className="link font-medium" href={`/pathways/${p.id}`}>
+                    {p.name}
+                  </Link>
+                </td>
+                <td className="px-4 py-2.5 text-right tabular-nums">{p.hits}</td>
+                {hasValues && <td className="px-4 py-2.5 text-right tabular-nums">{p.active}</td>}
+                <td className="px-4 py-2.5 text-right tabular-nums">{p.size}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.length > 60 && <p className="mt-2 text-sm text-muted">Showing the 60 pathways with the most of your reactions, of {rows.length}.</p>}
     </section>
   );
 }
