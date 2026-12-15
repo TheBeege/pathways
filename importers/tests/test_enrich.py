@@ -45,6 +45,40 @@ def test_parse_gene2pubmed_and_europepmc():
     assert p.authors[1]["name"] == "Ann Lee" and p.authors[1]["orcid"] is None
 
 
+def test_parse_kinetics_regulation_and_subunit():
+    proteins = {p.symbol: p for p in enrich.parse_uniprot(FIX / "uniprot.tsv")}
+    ldha = proteins["LDHA"]
+    km = [k for k in ldha.kinetics if k.kind == "km"]
+    assert [(k.substrate, k.value, k.unit, k.conditions) for k in km] == [
+        ("pyruvate", 53.91, "uM", "at pH 7.4"),
+        ("NADH", 16.38, "uM", "at pH 7.4"),
+    ]
+    assert km[0].pmids == ["35646544"] and "ECO" not in km[0].text
+    vmax = [k for k in ldha.kinetics if k.kind == "vmax"]
+    assert (vmax[0].value, vmax[0].unit, vmax[0].substrate) == (4.07, "umol/sec/g enzyme", "pyruvate")
+    assert [k.text for k in ldha.kinetics if k.kind == "ph"] == ["Optimum pH is 8.2."]
+    assert ldha.regulation.startswith("Inhibited by FLCN") and "PubMed" not in ldha.regulation
+    assert ldha.regulation_pmids == ["34381247"]
+    assert ldha.subunit.startswith("Homotetramer.") and "ECO" not in ldha.subunit
+    assert ldha.subunit_pmids == ["35646544", "25037916", "34381247"]
+
+    hk2 = proteins["HK2"]
+    atp = next(k for k in hk2.kinetics if k.kind == "km" and k.substrate == "ATP")
+    assert atp.conditions == "in the presence of 1 mM Mg(2+)"
+    vmax = next(k for k in hk2.kinetics if k.kind == "vmax")
+    assert (vmax.value, vmax.unit, vmax.substrate) == (12.5, "umol/min/mg enzyme", None)
+    kcat = next(k for k in hk2.kinetics if k.kind == "kcat")
+    assert (kcat.value, kcat.unit, kcat.substrate) == (81.0, "s⁻¹", "D-glucose")
+    assert [k.text for k in hk2.kinetics if k.kind == "temperature"] == ["Optimum temperature is 37 degrees Celsius."]
+    assert proteins["NOTINMODEL"].kinetics == [] and proteins["NOTINMODEL"].subunit is None
+
+
+def test_parse_kinetics_without_headings_and_odd_items():
+    ks = enrich.parse_kinetics("KM=2 mM for L-lactate; KM=0.5 uM for (S)-malate; Note=Activity is lower at 25 degrees.")
+    assert [(k.kind, k.substrate) for k in ks] == [("km", "L-lactate"), ("km", "(S)-malate"), ("note", None)]
+    assert enrich.parse_kinetics("") == []
+
+
 def test_parse_hpa_and_reactome():
     assert ("ENSG00000159399", "skeletal muscle", 150.2) in enrich.parse_hpa(FIX / "rna_tissue_consensus.tsv")
     genes = enrich.parse_reactome(FIX / "Ensembl2Reactome.txt", r"ENSG\d+")
@@ -79,6 +113,14 @@ def test_load_all(conn):  # noqa: F811
         ("Made-up disorder without MIM",),
     ]
     assert conn.execute("SELECT count(*) FROM gene_disease").fetchone()[0] == 2
+    assert conn.execute(
+        "SELECT substrate, value, unit, pmids FROM gene_kinetics WHERE gene_id = 'ENSG00000159399' AND kind = 'km' "
+        "ORDER BY substrate"
+    ).fetchall() == [("ATP", 0.61, "mM", ["23185017"]), ("D-glucose", 0.23, "mM", ["23185017"])]
+    reg, sub = conn.execute(
+        "SELECT activity_regulation, subunit FROM gene WHERE id = 'ENSG00000159399'"
+    ).fetchone()
+    assert reg.startswith("Hexokinase is an allosteric enzyme") and sub == "Monomer. Interacts with VDAC1."
 
     assert enrich.load_publications(conn, enrich.parse_gene2pubmed(FIX / "gene2pubmed.tsv")) >= 2
     assert conn.execute("SELECT publications FROM gene WHERE symbol = 'HK2'").fetchone() == (2,)

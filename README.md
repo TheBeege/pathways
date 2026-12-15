@@ -15,7 +15,7 @@ Also included:
 - **Good first gaps** with hints, and a [contributor guide](web/src/app/guide/page.tsx).
 - **Downloads** as TSV and SBML (L3V1 + fbc), a JSON API with an OpenAPI spec, and [CITATION.cff](CITATION.cff).
 - **Literature crawler.** Searches Europe PMC for each gap and asks Claude to suggest a fix. Suggestions go into the normal review queue, tagged as machine-suggested with the supporting quote.
-- **Enrichment** from UniProt (protein function, enzyme suggestions via Rhea), Human Protein Atlas (tissue expression) and Reactome (cross-links), plus 2D structure drawings.
+- **Enrichment** from UniProt (protein function, enzyme speed (Km, Vmax, kcat, pH and temperature optimum), regulation and subunits, enzyme suggestions via Rhea), Human Protein Atlas (tissue expression) and Reactome (cross-links), plus 2D structure drawings.
 
 The design and roadmap are in [docs/spec.md](docs/spec.md). Who it is for and what they need to do are in [docs/personas.md](docs/personas.md) and [docs/use-cases.md](docs/use-cases.md).
 

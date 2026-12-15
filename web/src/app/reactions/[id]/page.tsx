@@ -9,6 +9,7 @@ import { getReaction } from "@/lib/data";
 import { GAP_TYPES, citationUrl, isCurrency, reactionTitle } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
 import { GapQuality } from "@/components/gap-quality";
+import { EnzymeKineticsSection } from "@/components/enzyme-kinetics";
 import { SubmissionList } from "@/components/submission-list";
 import { Breadcrumbs, Card, CheckBadge, Container, Equation, ExternalId, GapBadge, Section } from "@/components/ui";
 
@@ -128,6 +129,8 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
               </details>
             )}
           </Section>
+
+          <EnzymeKineticsSection kinetics={r.kinetics} participants={r.participants.map((p) => p.name)} />
 
           <Section title="Evidence" count={r.evidence.length}>
             <p className="mb-3 text-sm text-muted">
