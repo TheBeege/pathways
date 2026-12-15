@@ -67,7 +67,7 @@ export default async function Home() {
                   <div className="text-xs font-medium uppercase tracking-wide text-faint">{p.category.name}</div>
                   <div className="mt-1 font-semibold group-hover:text-accent">{p.name}</div>
                 </div>
-                <div className="flex items-center justify-between text-sm text-muted">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-muted">
                   <span>{p.reactions} reactions</span>
                   <Completeness total={p.reactions} gaps={p.gapReactions} />
                 </div>
@@ -93,6 +93,12 @@ export default async function Home() {
                   className="inline-flex rounded-lg bg-accent px-4 py-2.5 font-medium text-white hover:bg-accent-strong"
                 >
                   Start with a good first gap
+                </Link>
+                <Link
+                  href="/contribute/paper"
+                  className="inline-flex rounded-lg border border-line bg-white px-4 py-2.5 font-medium hover:border-accent"
+                >
+                  Add evidence from a paper
                 </Link>
                 <Link className="link text-sm" href="/guide">
                   Read the 5-minute guide

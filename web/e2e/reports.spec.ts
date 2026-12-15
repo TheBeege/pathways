@@ -46,3 +46,14 @@ test("missing citations don't count against completeness", async ({ page }) => {
   await page.goto("/pathways/glycolysis-gluconeogenesis");
   await expect(page.getByText("95% complete").first()).toBeVisible();
 });
+
+test("the Report a problem link opens the form, and sign-in brings you back to it", async ({ page }) => {
+  await page.goto("/reactions/MAR04388");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("link", { name: "Report a problem" }).click();
+  await page.getByRole("link", { name: /Sign in to report/ }).click();
+  await page.getByLabel("Demo sign-in: your display name").fill(`Rae ${Math.random().toString(36).slice(2, 6)}`);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page).toHaveURL(/MAR04388#report$/);
+  await expect(page.getByLabel("What's wrong?")).toBeVisible();
+});

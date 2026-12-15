@@ -8,6 +8,7 @@ import type { ReactionRow } from "@/lib/data";
 import { COMPARTMENT_COLORS, COMPARTMENT_NAMES, GAP_TYPES, reactionTitle } from "@/lib/domain";
 import { buildGraph, elkPositions } from "@/lib/map-layout";
 import { CheckBadge, Equation, GapBadge } from "./ui";
+import { MapGestures, zoomCytoscape } from "./map-gestures";
 import { HIT_COLOR, divergingColor, overlayScale, saveOverlay, useOverlay } from "@/lib/overlay-store";
 
 const MAX_REACTIONS = 220;
@@ -56,6 +57,12 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             id: n.id,
             kind: "reaction",
             label: n.side ? `${n.label}\n${n.side}` : n.label,
+            fullName: (() => {
+              const r = byId.get(n.id.slice(2));
+              if (!r) return n.label;
+              const genes = r.genes.map((g) => g.symbol).filter(Boolean).join(", ");
+              return `${reactionTitle(r.name, r.id, r.participants)}${genes ? ` (${genes})` : ""}`;
+            })(),
             gap: gaps.length > 0 ? 1 : 0,
             orphan: gaps.includes("orphan_reaction") ? 1 : 0,
           },
@@ -81,7 +88,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       });
     }
     return els;
-  }, [graph, reactions, deadEndKeys]);
+  }, [graph, reactions, deadEndKeys, byId]);
 
   // ELK runs in the browser and is large, so it loads only when a map is drawn.
   const [positions, setPositions] = useState<{ graph: typeof graph; pos: Map<string, { x: number; y: number }> } | null>(null);
@@ -130,6 +137,8 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             "text-halign": "center",
             "text-wrap": "ellipsis",
             "text-max-width": "120px",
+            // Hide labels that would be too small to read; zoom in to see them.
+            "min-zoomed-font-size": 7,
             width: "data(w)",
             height: 22,
           },
@@ -156,13 +165,14 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             "text-margin-x": 4,
             "text-wrap": "wrap",
             "text-max-width": "260px",
+            "min-zoomed-font-size": 7,
             "text-justification": "left",
             "line-height": 1.3,
           },
         },
         {
           selector: "node[kind='reaction'][gap=1]",
-          style: { "background-color": "#f59e0b" },
+          style: { "background-color": "#d97706", "border-width": 1.5, "border-color": "#92400e" },
         },
         {
           selector: "node[kind='reaction'][orphan=1]",
@@ -172,14 +182,14 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
           selector: "edge",
           style: {
             width: 1.4,
-            "line-color": "#94a3b8",
-            "target-arrow-color": "#94a3b8",
+            "line-color": "#64748b",
+            "target-arrow-color": "#64748b",
             "target-arrow-shape": "triangle",
             "arrow-scale": 0.8,
             "curve-style": "bezier",
           },
         },
-        { selector: "edge[reversible=1]", style: { "source-arrow-shape": "triangle", "source-arrow-color": "#94a3b8" } },
+        { selector: "edge[reversible=1]", style: { "source-arrow-shape": "triangle", "source-arrow-color": "#64748b" } },
         { selector: ":selected", style: { "overlay-color": "#0f766e", "overlay-opacity": 0.15, "overlay-padding": 6 } },
         { selector: ".faded", style: { opacity: 0.2 } },
         {
@@ -216,6 +226,16 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       });
     }
     instance.on("dragfree", "node", () => setMoved(true));
+    // Labels are cut short on the map; show the full name on hover.
+    instance.on("mouseover", "node", (e) => {
+      const d = e.target.data();
+      const el = instance.container();
+      if (el) el.title = d.fullName ?? d.label ?? "";
+    });
+    instance.on("mouseout", "node", () => {
+      const el = instance.container();
+      if (el) el.title = "";
+    });
     // Fitting a whole pathway usually makes labels unreadable. Frame the biggest connected part
     // at a readable zoom instead; the Fit button shows everything.
     const main = instance
@@ -409,7 +429,9 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       </div>
       <div className="flex flex-col lg:flex-row">
         <div className="relative min-w-0 flex-1">
-          <div ref={box} className="h-[620px] w-full bg-white" role="img" aria-label="Pathway map. The reaction table below lists the same information." />
+          <MapGestures onZoom={(f, x, y) => zoomCytoscape(cy.current, f, x, y)}>
+            <div ref={box} className="h-[620px] w-full bg-white" role="img" aria-label="Pathway map. The reaction table below lists the same information." />
+          </MapGestures>
           {!usePreset && !autoPositions && (
             <p className="absolute inset-0 flex items-center justify-center text-sm text-muted">Drawing the map…</p>
           )}
@@ -418,7 +440,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
               <span className="h-2.5 w-2.5 rounded-full bg-accent" /> reaction (enzyme)
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> has a gap
+              <span className="h-2.5 w-2.5 rounded-full border border-[#92400e] bg-[#d97706]" /> has a gap
             </span>
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-gap" /> no enzyme / dead end
@@ -449,8 +471,8 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
               <p className="font-medium text-ink">Click anything on the map</p>
               <p className="mt-1">
                 Dots are reactions, labelled with their enzyme genes and, below, the cofactors they use (such as
-                NAD+ → NADH). Boxes are metabolites, outlined by where in the cell they are. Scroll to zoom, drag to
-                pan.
+                NAD+ → NADH). Boxes are metabolites, outlined by where in the cell they are. Drag to move around; zoom with
+                the + and − buttons, Ctrl (⌘) + scroll, or a pinch. Hover over a label to see a name in full.
               </p>
               <p className="mt-3 text-xs text-faint">
                 {usePreset
