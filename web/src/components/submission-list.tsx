@@ -111,14 +111,24 @@ export function SubmissionList({
                 <FlagButton submissionId={s.id} flagged={s.my_flag} />
               )}
             </div>
-            <VoteButtons
-              submissionId={s.id}
-              score={s.score}
-              myVote={s.my_vote}
-              disabled={s.status !== "open" || !viewerId || viewerId === s.user_id}
-              reason={!viewerId ? "Sign in to review" : viewerId === s.user_id ? "You can't review your own work" : s.status !== "open" ? "Review closed" : undefined}
-              weight={viewer?.weight ?? 1}
-            />
+            {s.status === "open" ? (
+              <VoteButtons
+                submissionId={s.id}
+                score={s.score}
+                myVote={s.my_vote}
+                disabled={!viewerId || viewerId === s.user_id}
+                reason={!viewerId ? "Sign in to review" : viewerId === s.user_id ? "You can't review your own work" : undefined}
+                weight={viewer?.weight ?? 1}
+              />
+            ) : (
+              // Decided: voting is over, so show the outcome instead of buttons that can't be used.
+              <div className="flex flex-col items-end gap-0.5 text-xs text-faint" data-testid="review-closed">
+                <span>
+                  Review closed · {s.votes} {s.votes === 1 ? "vote" : "votes"}, score {s.score}
+                </span>
+                {s.my_vote !== null && <span>You {s.my_vote === 1 ? "approved" : "voted against"} this</span>}
+              </div>
+            )}
             {curator && viewerId !== s.user_id && <CuratorControls submissionId={s.id} status={s.status} />}
           </div>
         </li>

@@ -61,6 +61,9 @@ test("points come only from outcomes, and a revert takes them back", async ({ br
   await expect(milestones.getByText("First contribution accepted")).toBeVisible();
   await expect(milestones.getByText("Enzyme finder")).toBeVisible();
   await expect(ada.locator("#points")).toContainText("Enzyme assigned to an orphan reaction");
+  // Decided work shows the outcome, not vote buttons.
+  await expect(ada.getByRole("button", { name: /Approve/ })).toHaveCount(0);
+  await expect(ada.getByTestId("review-closed").first()).toContainText("Review closed");
   const csv = await (await ada.request.get(`/api/contributors/${encodeURIComponent(adaId)}/credit?format=csv`)).text();
   expect(csv.split("\n")[0]).toContain("agent_orcid");
   expect(csv).toContain("enzyme_assigned");
