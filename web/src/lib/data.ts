@@ -319,7 +319,9 @@ export async function search(q: string, limit = 6): Promise<SearchHit[]> {
                   OR upper(id) = ANY($5::text[]), false) AS exact
          FROM molecule)
        SELECT * FROM m WHERE exact OR name ILIKE ANY($1::text[])
-       ORDER BY exact DESC, (name ILIKE ANY($2::text[])) DESC, length(name) LIMIT $3`,
+       -- Ties (L-lactate vs D-lactate) go to the one in more reactions, usually the one people mean.
+       ORDER BY exact DESC, (name ILIKE ANY($2::text[])) DESC, length(name),
+                (SELECT count(*) FROM reaction_participant rp WHERE rp.molecule_id = m.id) DESC LIMIT $3`,
       [likes, prefixes, limit, lower, ids, term],
     ),
     // "LDH-A" finds LDHA: symbols are compared without punctuation.

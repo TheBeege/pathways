@@ -21,7 +21,7 @@ test("flow map shows which pathways feed which", async ({ page }) => {
   // Find a pathway, then see what feeds it.
   await expect(async () => {
     await page.getByPlaceholder("Find a pathway…").fill("glycolysis");
-    await page.getByRole("button", { name: "Glycolysis / Gluconeogenesis" }).click({ timeout: 1000 });
+    await page.getByRole("option", { name: "Glycolysis / Gluconeogenesis" }).click({ timeout: 1000 });
   }).toPass();
   await expect(page.getByRole("link", { name: "Open pathway" })).toBeVisible();
   await expect(page.getByText(/^(Fed by|Feeds)$/).first()).toBeVisible();
@@ -42,4 +42,46 @@ test("flow map shows which pathways feed which", async ({ page }) => {
   await page.getByRole("link", { name: "More links" }).click();
   await expect(page).toHaveURL(/links=more.*layout=neighborhood/);
   await expect(page.getByRole("link", { name: "More links" })).toHaveAttribute("aria-current", "true");
+});
+
+test("a plain wheel scrolls the page past the flow map; Ctrl + wheel zooms it", async ({ page }) => {
+  await page.goto("/map/flow");
+  await page.waitForLoadState("networkidle");
+  const map = page.getByTestId("flow-map");
+  const box = (await map.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 80);
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+  await expect(page.getByText(/scroll to zoom the map/)).toBeVisible();
+
+  const view = await map.getAttribute("viewBox");
+  const b2 = (await map.boundingBox())!;
+  await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -300);
+  await page.keyboard.up("Control");
+  await expect.poll(() => map.getAttribute("viewBox")).not.toBe(view);
+});
+
+test("find a pathway from the keyboard, and pathway pages list what feeds them", async ({ page }) => {
+  await page.goto("/map/flow");
+  await page.waitForLoadState("networkidle");
+  const find = page.getByRole("combobox", { name: "Find a pathway" });
+  await expect(async () => {
+    await find.fill("");
+    await find.pressSequentially("pyruvate");
+    await expect(page.getByRole("option").first()).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await find.press("ArrowDown");
+  await find.press("ArrowUp");
+  await find.press("Enter");
+  await expect(page.getByRole("region", { name: /Links for Pyruvate metabolism/ })).toBeVisible();
+  await expect(page.getByText(/Pyruvate metabolism selected\. Fed by \d+ and feeds \d+ pathways/)).toBeAttached();
+
+  await page.goto("/pathways/glycolysis-gluconeogenesis");
+  const connects = page.locator("#connections");
+  await expect(connects.getByRole("heading", { name: "How it connects" })).toBeVisible();
+  await expect(connects.getByRole("heading", { name: /^(Fed by|Feeds)$/ }).first()).toBeVisible();
+  await expect(connects.getByRole("link").nth(1)).toHaveAttribute("href", /^\/(pathways\/|map\/flow)/);
 });
