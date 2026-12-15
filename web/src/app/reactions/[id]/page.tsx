@@ -13,6 +13,7 @@ import { DiseaseList } from "@/components/disease-list";
 import { GAP_TYPES, citationUrl, isCurrency, reactionLocation, reactionTitle } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
 import { GapQuality } from "@/components/gap-quality";
+import { EnzymeKineticsSection } from "@/components/enzyme-kinetics";
 import { SubmissionList } from "@/components/submission-list";
 import { TrustBadge, TrustLine } from "@/components/trust";
 import { EVIDENCE_TYPES, type EvidenceType } from "@/lib/trust";
@@ -155,6 +156,8 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
               <DiseaseList diseases={diseases} showGenes />
             </Section>
           )}
+
+          <EnzymeKineticsSection kinetics={r.kinetics} participants={r.participants.map((p) => p.name)} />
 
           <Section title="Evidence" count={r.evidence.length} id="evidence">
             {r.trust && <TrustLine trust={r.trust} />}

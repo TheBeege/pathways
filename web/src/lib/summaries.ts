@@ -6,7 +6,7 @@
  * The main route is a first guess from the matched Reactome pathway that curators can edit.
  *
  * Production only gets new tables when the Sync data workflow runs migrations, so every read
- * here tolerates migration 015 not having run yet.
+ * here tolerates migration 016 not having run yet.
  */
 import { query, transaction } from "./db";
 import type { Viewer } from "./auth";
