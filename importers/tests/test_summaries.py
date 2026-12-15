@@ -25,16 +25,31 @@ def test_best_match_prefers_the_closest_gene_set():
 
 def test_main_route_drops_side_reactions():
     reactions = {
+        "HK": ({"HK1"}, {"glc", "g6p"}),
+        "GPI": ({"GPI"}, {"g6p", "f6p"}),
         "PFK": ({"PFKM"}, {"f6p", "fbp"}),
         "ALDO": ({"ALDOA"}, {"fbp", "dhap", "g3p"}),
         "ALDO_SIDE": ({"ALDOA"}, {"s17bp", "dhap", "e4p"}),  # same enzyme, other sugar
         "ADH": ({"ADH1A"}, {"ethanol", "acetaldehyde"}),  # enzyme not in the Reactome pathway
         "NO_GENE": (set(), {"f6p"}),
     }
-    genes = {"PFKM", "ALDOA"}
-    assert s.main_route(reactions, genes, {"f6p", "fbp", "dhap", "g3p"}) == ["ALDO", "PFK"]
+    genes = {"HK1", "GPI", "PFKM", "ALDOA"}
+    mols = {"glc", "g6p", "f6p", "fbp", "dhap", "g3p"}
+    assert s.main_route(reactions, genes, mols) == ["ALDO", "GPI", "HK", "PFK"]
     # Without metabolite links, the enzyme alone decides.
-    assert s.main_route(reactions, genes, set()) == ["ALDO", "ALDO_SIDE", "PFK"]
+    assert s.main_route(reactions, genes, set()) == ["ALDO", "ALDO_SIDE", "GPI", "HK", "PFK"]
+    # Metabolite ids that don't line up (acid vs anion ChEBI ids) would drop nearly every step:
+    # fall back to the enzymes.
+    assert s.main_route(reactions, genes, {"glc"}) == ["ALDO", "ALDO_SIDE", "GPI", "HK", "PFK"]
+
+
+def test_only_metabolism_pathways_are_candidates(tmp_path):
+    rel = tmp_path / "rel.txt"
+    rel.write_text(
+        "R-HSA-1430728\tR-HSA-70326\nR-HSA-70326\tR-HSA-70171\nR-HSA-162582\tR-HSA-418555\nR-MMU-1\tR-MMU-2\n"
+    )
+    meta = s.descendants(s.parse_relations(rel), s.METABOLISM)
+    assert meta == {"R-HSA-70326", "R-HSA-70171"}
 
 
 def test_parse_summation_strips_html():
@@ -62,7 +77,7 @@ def test_run_stores_summary_and_route_and_keeps_curator_edits(conn, monkeypatch,
     def fake_fetch(stid, cache, refresh):
         return json.loads((FIX / f"{stid}.json").read_text())
 
-    assert s.run(conn, tmp_path, fetch=fake_fetch) == (1, 1)
+    assert s.run(conn, tmp_path, fetch=fake_fetch, metabolism={"R-HSA-70171"}) == (1, 1)
     text, url = conn.execute(
         "SELECT text, url FROM pathway_summary WHERE pathway_id = %s AND source_id = 'reactome'", (pid,)
     ).fetchone()
@@ -72,6 +87,6 @@ def test_run_stores_summary_and_route_and_keeps_curator_edits(conn, monkeypatch,
     # A curator takes the step off the route; the next sync keeps that.
     conn.execute("UPDATE pathway_route_step SET on_route = false, origin = 'curator'")
     conn.commit()
-    s.run(conn, tmp_path, fetch=fake_fetch)
+    s.run(conn, tmp_path, fetch=fake_fetch, metabolism={"R-HSA-70171"})
     assert conn.execute("SELECT on_route, origin FROM pathway_route_step").fetchall() == [(False, "curator")]
     assert conn.execute("SELECT count(*) FROM pathway_summary").fetchone()[0] == 1
