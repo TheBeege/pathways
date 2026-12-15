@@ -576,3 +576,36 @@ export async function getExpression(geneId: string): Promise<{ tissue: string; n
     [geneId],
   )) as unknown as { tissue: string; ntpm: number }[];
 }
+
+export interface GeneDisease {
+  disease: string;
+  mim_id: string | null;
+  genes: { id: string; symbol: string }[];
+}
+
+/** Diseases UniProt links to any of these genes, one entry per disease with the genes behind it. */
+export async function getGeneDiseases(geneIds: string[]): Promise<GeneDisease[]> {
+  if (!geneIds.length) return [];
+  const rows = await query(
+    `SELECT d.disease, d.mim_id, g.id AS gene_id, COALESCE(g.symbol, g.id) AS symbol
+     FROM gene_disease d JOIN gene g ON g.id = d.gene_id
+     WHERE d.gene_id = ANY($1::text[])
+     ORDER BY d.disease, g.symbol`,
+    [geneIds],
+  );
+  const byDisease = new Map<string, GeneDisease>();
+  for (const r of rows) {
+    const key = r.disease as string;
+    const entry = byDisease.get(key) ?? { disease: key, mim_id: (r.mim_id as string) ?? null, genes: [] };
+    entry.genes.push({ id: r.gene_id as string, symbol: r.symbol as string });
+    byDisease.set(key, entry);
+  }
+  return [...byDisease.values()];
+}
+
+/** Gene ids (from the given list) that UniProt links to at least one disease. */
+export async function diseaseLinkedGenes(geneIds: string[]): Promise<Set<string>> {
+  if (!geneIds.length) return new Set();
+  const rows = await query(`SELECT DISTINCT gene_id FROM gene_disease WHERE gene_id = ANY($1::text[])`, [geneIds]);
+  return new Set(rows.map((r) => r.gene_id as string));
+}
