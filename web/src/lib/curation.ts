@@ -437,6 +437,8 @@ export interface SubmissionView {
   gap_type: GapType;
   reaction_id: string | null;
   reaction_name: string | null;
+  /** Compartments the reaction's participants are in; tells same-name reactions apart. */
+  reaction_compartments: string[] | null;
   molecule_id: string | null;
   molecule_name: string | null;
   compartment_id: string | null;
@@ -501,6 +503,8 @@ export async function listSubmissions(opts: {
   if (opts.flagged) where.push(`EXISTS (SELECT 1 FROM flag f WHERE f.submission_id = s.id AND f.status = 'open')`);
   const rows = await query(
     `SELECT s.id::int AS id, s.kind, s.gap_type, s.reaction_id, r.name AS reaction_name, s.molecule_id, m.name AS molecule_name,
+            (SELECT array_agg(DISTINCT rp.compartment_id ORDER BY rp.compartment_id) FROM reaction_participant rp
+              WHERE rp.reaction_id = s.reaction_id) AS reaction_compartments,
             s.compartment_id, s.gene_id, ge.symbol AS gene_symbol, s.citation_kind, s.citation, s.note,
             s.user_id, u.name AS user_name, s.status, s.created_at::text AS created_at,
             COALESCE((SELECT sum(value * weight) FROM vote v WHERE v.submission_id = s.id), 0)::int AS score,
