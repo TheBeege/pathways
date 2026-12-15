@@ -50,19 +50,15 @@ test("exits to neighbouring pathways are drawn and open the neighbour", async ({
   const n = await exits.count();
   expect(n).toBeGreaterThan(0);
   expect(n).toBeLessThanOrEqual(3);
-  await page.getByRole("radio", { name: "All reactions" }).check({ force: true });
-  await page.waitForFunction(() => {
+  // The main-route view already draws the exit beside glucose-6-phosphate. Find it and tap it in
+  // one step: the map is rebuilt as the page settles, so a node found earlier may be gone.
+  const target = await page.waitForFunction(() => {
     const cy = (window as unknown as { __pathwayMap?: Cy }).__pathwayMap;
-    return !!cy && cy.nodes("[kind='exit']").length > 0;
+    const exit = cy?.nodes("[kind='exit']")[0];
+    if (!exit) return null;
+    exit.emit("tap");
+    return String(exit.data("pathway"));
   });
-  const target = await page.evaluate(() => {
-    const cy = (window as unknown as { __pathwayMap: Cy }).__pathwayMap;
-    return String(cy.nodes("[kind='exit']")[0].data("pathway"));
-  });
-  // Tap the exit node as a click would.
-  await page.evaluate(() => {
-    const cy = (window as unknown as { __pathwayMap: Cy }).__pathwayMap;
-    cy.nodes("[kind='exit']")[0].emit("tap");
-  });
-  await page.waitForURL(`**/pathways/${target}`);
+  const id = await target.jsonValue();
+  await page.waitForURL(`**/pathways/${id}`);
 });
