@@ -9,7 +9,8 @@ import { COMPARTMENT_COLORS, COMPARTMENT_NAMES, GAP_TYPES, reactionTitle } from 
 import { buildGraph, elkPositions } from "@/lib/map-layout";
 import { CheckBadge, Equation, GapBadge } from "./ui";
 import { MapGestures, zoomCytoscape } from "./map-gestures";
-import { HIT_COLOR, divergingColor, overlayScale, saveOverlay, useOverlay } from "@/lib/overlay-store";
+import { overlayColor, saveOverlay, useOverlay } from "@/lib/overlay-store";
+import { OverlayLegend, SampleStepper } from "./overlay-map-key";
 
 const MAX_REACTIONS = 220;
 
@@ -322,24 +323,17 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
   useEffect(() => {
     const c = cy.current;
     if (!c) return;
-    const scale = overlay ? overlayScale(overlay) : 1;
-    const colorOf = (v: number | null | undefined) =>
-      v === undefined ? null : v === null || !overlay?.hasValues ? HIT_COLOR : divergingColor(v / scale);
     c.batch(() => {
       c.nodes().forEach((n) => {
         n.removeData("ov");
         if (!overlay || !showOverlay) return;
         const id: string = n.id().slice(2);
         if (n.data("kind") === "reaction") {
-          const r = byId.get(id);
-          const vals = (r?.genes ?? []).filter((g) => g.id in overlay.genes).map((g) => overlay.genes[g.id]);
-          if (!vals.length) return;
-          const nums = vals.filter((v): v is number => v !== null);
-          const v = nums.length ? nums.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)) : null;
-          n.data("ov", colorOf(v));
+          const color = overlayColor(overlay, "gene", (byId.get(id)?.genes ?? []).map((g) => g.id));
+          if (color) n.data("ov", color);
         } else {
-          const mol = id.split("#")[0].split("@")[0];
-          if (mol in overlay.molecules) n.data("ov", colorOf(overlay.molecules[mol]));
+          const color = overlayColor(overlay, "molecule", [id.split("#")[0].split("@")[0]]);
+          if (color) n.data("ov", color);
         }
       });
     });
@@ -392,6 +386,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
               <input type="checkbox" checked={showOverlay} onChange={(e) => setShowOverlay(e.target.checked)} className="h-3.5 w-3.5 accent-[#7c3aed]" />
               {overlay.name}: {overlayHits} {overlayHits === 1 ? "hit" : "hits"} here
             </label>
+            {showOverlay && <SampleStepper overlay={overlay} />}
             <button onClick={() => saveOverlay(null)} className="text-xs text-violet-700 hover:underline" aria-label="Clear overlay">
               Clear
             </button>
@@ -445,18 +440,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full border-2 border-dashed border-gap" /> no enzyme / dead end
             </span>
-            {overlay && showOverlay && (
-              overlay.hasValues ? (
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-10 rounded-sm" style={{ background: `linear-gradient(90deg, ${divergingColor(-1)}, ${divergingColor(0)}, ${divergingColor(1)})` }} />
-                  your data (−{overlayScale(overlay).toFixed(1)} to +{overlayScale(overlay).toFixed(1)})
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: HIT_COLOR }} /> in your list
-                </span>
-              )
-            )}
+            {overlay && showOverlay && <OverlayLegend overlay={overlay} />}
             {compartments.map((c) => (
               <span key={c} className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-sm border-2" style={{ borderColor: COMPARTMENT_COLORS[c] }} />

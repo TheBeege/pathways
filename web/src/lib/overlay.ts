@@ -4,10 +4,13 @@
  */
 import { query } from "./db";
 import { isCurrency } from "./domain";
+import { processOf } from "./grouping";
 
 export interface OverlayInput {
   id: string;
   value: number | null;
+  /** One value per sample column, when the list has several (value = values[0]). */
+  values?: (number | null)[];
 }
 
 export interface OverlayHit {
@@ -16,6 +19,7 @@ export interface OverlayHit {
   kind: "gene" | "molecule";
   id: string;
   label: string;
+  values?: (number | null)[];
 }
 
 export interface PathwayEnrichment {
@@ -27,6 +31,20 @@ export interface PathwayEnrichment {
   moleculeHits: number;
   p: number;
   q: number;
+  /** Which of your items are in this pathway, as "g:<gene id>" / "m:<molecule id>". */
+  hitIds: string[];
+}
+
+/** Pathways grouped by what they do (the same areas as the pathways list), Reactome-style. */
+export interface AreaEnrichment {
+  id: string;
+  name: string;
+  /** Distinct genes and metabolites from your list in any pathway of this area. */
+  hits: number;
+  /** Distinct genes and metabolites in this area's pathways (in the tested set). */
+  size: number;
+  bestQ: number;
+  pathways: string[];
 }
 
 export interface OverlayMatch {
@@ -43,7 +61,10 @@ export interface OverlayResult {
   /** Close names for unmatched inputs ("2-hydroxyglutarate" → "(S)-2-hydroxyglutarate"). */
   suggestions: Record<string, OverlayMatch[]>;
   enrichment: PathwayEnrichment[];
+  areas: AreaEnrichment[];
   hasValues: boolean;
+  /** Names of the value columns (samples); empty when the list has no values. */
+  columns: string[];
   test: EnrichmentInfo;
 }
 
@@ -66,6 +87,8 @@ export interface OverlayOptions {
   background?: string;
   /** Leave hub metabolites (water, ATP, NAD+…) out of the test. Default true. */
   excludeHubs?: boolean;
+  /** Names of the value columns, from parseOverlayTable. */
+  columns?: string[];
 }
 
 export interface EnrichOptions {
@@ -77,35 +100,60 @@ export interface EnrichOptions {
 export const MAX_OVERLAY_LINES = 5000;
 const MAX_SUGGESTED = 40;
 
+const NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i;
+export const MAX_SAMPLES = 50;
+
 /** One identifier per line, optionally followed by a number (tab, comma, space or semicolon separated). */
 export function parseOverlay(text: string): OverlayInput[] {
-  const out: OverlayInput[] = [];
+  return parseOverlayTable(text).items;
+}
+
+/**
+ * One identifier per line, followed by zero or more numbers (one per sample, e.g. time points).
+ * A first row with words instead of numbers ("gene, 0h, 6h") names the value columns.
+ */
+export function parseOverlayTable(text: string): { items: OverlayInput[]; columns: string[] } {
+  const items: OverlayInput[] = [];
   const seen = new Set<string>();
-  const lines = text.split(/\r?\n/).slice(0, MAX_OVERLAY_LINES);
-  for (const [i, raw] of lines.entries()) {
+  let columns: string[] | null = null;
+  let width = 0;
+  let first = true;
+  for (const raw of text.split(/\r?\n/).slice(0, MAX_OVERLAY_LINES)) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
     let id: string;
-    let valueText: string | undefined;
+    let cells: string[];
     if (/[\t,;]/.test(line)) {
-      const parts = line.split(/\s*[\t,;]\s*/);
+      const parts = line.split(/[\t,;]/).map((c) => c.trim());
       id = parts[0];
-      valueText = parts[1];
+      cells = parts.slice(1);
     } else {
-      // "citric acid 1.5": a trailing number is the value; the rest (spaces allowed) is the id.
-      const m = line.match(/^(.*?)\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)$/i);
-      id = m ? m[1] : line;
-      valueText = m?.[2];
+      // "citric acid 1.5 2.0": trailing numbers are values; the rest (spaces allowed) is the id.
+      const tokens = line.split(/\s+/);
+      let k = tokens.length;
+      while (k > 1 && NUMBER.test(tokens[k - 1])) k--;
+      id = tokens.slice(0, k).join(" ");
+      cells = tokens.slice(k);
+    }
+    cells = cells.slice(0, MAX_SAMPLES);
+    const wasFirst = first;
+    first = false;
+    // A header row such as "gene, log2FC" names the columns.
+    if (wasFirst && cells.some((c) => c !== "" && !NUMBER.test(c))) {
+      columns = cells.map((c, i) => c.replace(/^"|"$/g, "") || `Value ${i + 1}`);
+      continue;
     }
     id = id.trim().replace(/^"|"$/g, "");
-    const value = valueText !== undefined && valueText !== "" ? Number(valueText) : NaN;
-    // Skip a header row such as "gene, log2FC".
-    if (i === 0 && valueText !== undefined && Number.isNaN(value)) continue;
     if (!id || seen.has(id.toLowerCase())) continue;
     seen.add(id.toLowerCase());
-    out.push({ id, value: Number.isFinite(value) ? value : null });
+    const values = cells.map((c) => (NUMBER.test(c) ? Number(c) : null));
+    while (values.length && values[values.length - 1] === null) values.pop();
+    width = Math.max(width, values.length);
+    items.push({ id, value: values[0] ?? null, values });
   }
-  return out;
+  const names = (columns ?? []).slice(0, width);
+  for (let i = names.length; i < width; i++) names.push(width === 1 ? "Value" : `Sample ${i + 1}`);
+  return { items, columns: names };
 }
 
 function normalize(id: string): string {
@@ -189,7 +237,9 @@ export async function resolveOverlay(inputs: OverlayInput[], opts: OverlayOption
     merged: [],
     suggestions: {},
     enrichment: [],
+    areas: [],
     hasValues: false,
+    columns: [],
     test: { universe: 0, tested: 0, background: null, excludeHubs, hubsLeftOut: [], dataVersion: null },
   };
   if (!inputs.length) return empty;
@@ -218,7 +268,7 @@ export async function resolveOverlay(inputs: OverlayInput[], opts: OverlayOption
       continue;
     }
     taken.set(key, input.id);
-    hits.push({ input: input.id, value: input.value, ...best });
+    hits.push({ input: input.id, value: input.value, values: input.values ?? [input.value], ...best });
   }
 
   let background: EnrichOptions | null = null;
@@ -240,7 +290,7 @@ export async function resolveOverlay(inputs: OverlayInput[], opts: OverlayOption
 
   const geneIds = hits.filter((h) => h.kind === "gene").map((h) => h.id);
   const moleculeIds = hits.filter((h) => h.kind === "molecule").map((h) => h.id);
-  const [{ results, info }, suggestions, dataVersion] = await Promise.all([
+  const [{ results, areas, info }, suggestions, dataVersion] = await Promise.all([
     enrichWithInfo(geneIds, moleculeIds, { ...background, excludeHubs }),
     suggest(unmatched),
     humanGemVersion(),
@@ -253,7 +303,11 @@ export async function resolveOverlay(inputs: OverlayInput[], opts: OverlayOption
     merged,
     suggestions,
     enrichment: results,
-    hasValues: hits.some((h) => h.value !== null),
+    areas,
+    hasValues: hits.some((h) => (h.values ?? [h.value]).some((v) => v !== null)),
+    columns: hits.some((h) => (h.values ?? [h.value]).some((v) => v !== null))
+      ? (opts.columns?.length ? opts.columns : ["Value"])
+      : [],
     test: {
       ...info,
       background: backgroundInfo,
@@ -261,6 +315,69 @@ export async function resolveOverlay(inputs: OverlayInput[], opts: OverlayOption
       hubsLeftOut: hits.filter((h) => h.kind === "molecule" && hubIds.has(h.id)).map((h) => h.label),
       dataVersion,
     },
+  };
+}
+
+/** Two lists side by side (iPath-style ID overlap): what is only in one, what is in both, and where. */
+export interface CompareResult {
+  names: [string, string];
+  a: OverlayResult;
+  b: OverlayResult;
+  onlyA: OverlayHit[];
+  onlyB: OverlayHit[];
+  both: { a: OverlayHit; b: OverlayHit }[];
+  pathways: ComparePathway[];
+}
+
+export interface ComparePathway {
+  id: string;
+  name: string;
+  size: number;
+  aHits: number;
+  bHits: number;
+  /** Items in this pathway that are in both lists. */
+  both: number;
+  aQ: number;
+  bQ: number;
+}
+
+export const hitKey = (h: { kind: "gene" | "molecule"; id: string }) => `${h.kind === "gene" ? "g" : "m"}:${h.id}`;
+
+export async function compareOverlay(
+  a: OverlayInput[],
+  b: OverlayInput[],
+  opts: OverlayOptions & { names?: [string, string] } = {},
+): Promise<CompareResult> {
+  const [ra, rb] = await Promise.all([resolveOverlay(a, opts), resolveOverlay(b, opts)]);
+  const inA = new Map(ra.hits.map((h) => [hitKey(h), h]));
+  const inB = new Map(rb.hits.map((h) => [hitKey(h), h]));
+  const both = ra.hits.filter((h) => inB.has(hitKey(h))).map((h) => ({ a: h, b: inB.get(hitKey(h))! }));
+  const pathways = new Map<string, ComparePathway>();
+  const row = (e: PathwayEnrichment) =>
+    pathways.get(e.id) ?? { id: e.id, name: e.name, size: e.size, aHits: 0, bHits: 0, both: 0, aQ: 1, bQ: 1 };
+  for (const e of ra.enrichment) {
+    const r = row(e);
+    r.aHits = e.hits;
+    r.aQ = e.q;
+    r.both = e.hitIds.filter((k) => inB.has(k)).length;
+    pathways.set(e.id, r);
+  }
+  for (const e of rb.enrichment) {
+    const r = row(e);
+    r.bHits = e.hits;
+    r.bQ = e.q;
+    pathways.set(e.id, r);
+  }
+  return {
+    names: opts.names ?? ["List 1", "List 2"],
+    a: ra,
+    b: rb,
+    onlyA: ra.hits.filter((h) => !inB.has(hitKey(h))),
+    onlyB: rb.hits.filter((h) => !inA.has(hitKey(h))),
+    both,
+    pathways: [...pathways.values()].sort(
+      (x, y) => Math.min(x.aQ, x.bQ) - Math.min(y.aQ, y.bQ) || y.aHits + y.bHits - (x.aHits + x.bHits),
+    ),
   };
 }
 
@@ -295,16 +412,16 @@ async function enrichWithInfo(
   geneIds: string[],
   moleculeIds: string[],
   opts: EnrichOptions,
-): Promise<{ results: PathwayEnrichment[]; info: { universe: number; tested: number } }> {
-  const none = { results: [], info: { universe: 0, tested: 0 } };
+): Promise<{ results: PathwayEnrichment[]; areas: AreaEnrichment[]; info: { universe: number; tested: number } }> {
+  const none = { results: [], areas: [], info: { universe: 0, tested: 0 } };
   if (!geneIds.length && !moleculeIds.length) return none;
   const excluded = opts.excludeHubs === false ? [] : [...(await hubMoleculeIds())].map((m) => `m:${m}`);
   const hasBackground = !!(opts.backgroundGenes?.length || opts.backgroundMolecules?.length);
   const backgroundMembers = hasBackground
     ? [...(opts.backgroundGenes ?? []).map((g) => `g:${g}`), ...(opts.backgroundMolecules ?? []).map((m) => `m:${m}`)]
     : null;
-  const rows = await query(
-    `WITH members AS (
+  const params = [geneIds.map((g) => `g:${g}`), moleculeIds.map((m) => `m:${m}`), excluded, backgroundMembers];
+  const tested = `WITH members AS (
        SELECT DISTINCT pr.pathway_id, 'g:' || c.gene_id AS member
        FROM pathway_reaction pr
        JOIN claim c ON c.reaction_id = pr.reaction_id AND c.predicate = 'catalyzed_by' AND c.status = 'accepted'
@@ -316,15 +433,18 @@ async function enrichWithInfo(
        SELECT m.* FROM members m JOIN pathway p ON p.id = m.pathway_id AND p.kind = 'metabolic'
        WHERE NOT (m.member = ANY($3::text[]))
          AND ($4::text[] IS NULL OR m.member = ANY($4::text[]))
-     )
-     SELECT p.id, p.name, count(*)::int AS size,
+     )`;
+  const rows = await query(
+    `${tested}
+     SELECT p.id, p.name, p.kind, count(*)::int AS size,
             count(*) FILTER (WHERE x.member = ANY($1::text[]))::int AS gene_hits,
             count(*) FILTER (WHERE x.member = ANY($2::text[]))::int AS molecule_hits,
+            coalesce(array_agg(x.member) FILTER (WHERE x.member = ANY($1::text[]) OR x.member = ANY($2::text[])), '{}') AS hit_ids,
             (SELECT count(DISTINCT member)::int FROM metabolic) AS universe,
             (SELECT count(DISTINCT member)::int FROM metabolic WHERE member = ANY($1::text[]) OR member = ANY($2::text[])) AS drawn
      FROM metabolic x JOIN pathway p ON p.id = x.pathway_id
-     GROUP BY p.id, p.name`,
-    [geneIds.map((g) => `g:${g}`), moleculeIds.map((m) => `m:${m}`), excluded, backgroundMembers],
+     GROUP BY p.id, p.name, p.kind`,
+    params,
   );
   if (!rows.length) return none;
   const N = rows[0].universe as number;
@@ -339,6 +459,7 @@ async function enrichWithInfo(
         hits,
         geneHits: r.gene_hits as number,
         moleculeHits: r.molecule_hits as number,
+        hitIds: (r.hit_ids as string[]) ?? [],
         p: hits ? hypergeomSf(hits, N, r.size as number, n) : 1,
         q: 1,
       };
@@ -352,7 +473,38 @@ async function enrichWithInfo(
     prev = Math.min(prev, (results[i].p * m) / (i + 1));
     results[i].q = Math.min(1, prev);
   }
-  return { results, info: { universe: N, tested: n } };
+
+  // Areas: distinct members over each area's pathways, so a gene in three glycolysis-like pathways counts once.
+  const area = new Map<string, { id: string; name: string }>();
+  for (const r of rows) area.set(r.id as string, processOf(r.name as string, r.kind as string));
+  const hitAreas = new Set(results.map((r) => area.get(r.id)!.id));
+  const areaRows = hitAreas.size
+    ? await query(
+        `${tested}
+         SELECT a.area, count(DISTINCT x.member)::int AS size,
+                count(DISTINCT x.member) FILTER (WHERE x.member = ANY($1::text[]) OR x.member = ANY($2::text[]))::int AS hits
+         FROM metabolic x
+         JOIN unnest($5::text[], $6::text[]) AS a(pathway_id, area) ON a.pathway_id = x.pathway_id
+         GROUP BY a.area`,
+        [...params, [...area.keys()], [...area.values()].map((a) => a.id)],
+      )
+    : [];
+  const areas: AreaEnrichment[] = areaRows
+    .filter((a) => (a.hits as number) > 0)
+    .map((a) => {
+      const inArea = results.filter((r) => area.get(r.id)!.id === a.area);
+      const name = [...area.values()].find((x) => x.id === a.area)!.name;
+      return {
+        id: a.area as string,
+        name,
+        hits: a.hits as number,
+        size: a.size as number,
+        bestQ: Math.min(1, ...inArea.map((r) => r.q)),
+        pathways: inArea.map((r) => r.id),
+      };
+    })
+    .sort((a, b) => a.bestQ - b.bestQ || b.hits - a.hits);
+  return { results, areas, info: { universe: N, tested: n } };
 }
 
 const logFactCache: number[] = [0];

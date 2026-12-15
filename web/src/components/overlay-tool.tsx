@@ -1,10 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
-import { overlayAction } from "@/app/actions";
-import type { OverlayResult } from "@/lib/overlay";
-import { HIT_COLOR, divergingColor, saveOverlay, useOverlay } from "@/lib/overlay-store";
+import { compareOverlayAction, createOverlayShareAction, deleteOverlayShareAction, overlayAction } from "@/app/actions";
+import type { CompareResult, OverlayHit, OverlayResult } from "@/lib/overlay";
+import type { SharedOverlay } from "@/lib/overlay-share";
+import { saveOverlay, useOverlay, type Membership, type StoredOverlay } from "@/lib/overlay-store";
+import { CompareResults, EnrichmentResults, MatchedList, NotFound } from "./overlay-results";
 
 const EXAMPLE = `# Glycolysis up, TCA cycle down (made-up example)
 gene\tlog2FC
@@ -28,28 +29,96 @@ pyruvate\t1.0
 citrate\t-1.4
 succinate\t-0.6`;
 
-const fmtP = (p: number) => (p < 0.001 ? p.toExponential(1) : p.toFixed(3));
+const EXAMPLE_A = `# Made-up example: genes up in a tumor sample
+HK2
+PFKP
+PKM
+LDHA
+SLC2A1
+GAPDH
+G6PD
+PHGDH
+L-lactate`;
 
-export function OverlayTool() {
+const EXAMPLE_B = `# Made-up example: genes up in matched normal tissue
+GAPDH
+PKM
+CS
+IDH2
+OGDH
+SDHB
+FH
+MDH2
+citrate`;
+
+type Mode = "one" | "compare";
+export interface SharedProp {
+  payload: SharedOverlay;
+  expiresAt: string;
+}
+
+export function OverlayTool({ shared }: { shared?: SharedProp | null }) {
   const current = useOverlay();
-  const [text, setText] = useState("");
-  const [name, setName] = useState("");
-  const [background, setBackground] = useState("");
-  const [excludeHubs, setExcludeHubs] = useState(true);
+  const sp = shared?.payload;
+  const [mode, setMode] = useState<Mode>(sp?.list2 ? "compare" : "one");
+  const [text, setText] = useState(sp?.list ?? "");
+  const [text2, setText2] = useState(sp?.list2 ?? "");
+  const [names, setNames] = useState<[string, string]>(sp?.names ?? ["", ""]);
+  const [name, setName] = useState(sp?.name ?? "");
+  const [background, setBackground] = useState(sp?.background ?? "");
+  const [excludeHubs, setExcludeHubs] = useState(sp?.excludeHubs ?? true);
   const [result, setResult] = useState<OverlayResult | null>(null);
+  const [compared, setCompared] = useState<CompareResult | null>(null);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+
+  const listNames = (): [string, string] => [names[0].trim() || "List 1", names[1].trim() || "List 2"];
 
   const run = () => {
     setError(null);
     start(async () => {
       try {
+        if (mode === "compare") {
+          const r = await compareOverlayAction(text, text2, { background, excludeHubs, names: listNames() });
+          setResult(null);
+          setCompared(r);
+          const genes: Record<string, null> = {};
+          const molecules: Record<string, null> = {};
+          const member: NonNullable<StoredOverlay["compare"]> = { names: r.names, genes: {}, molecules: {} };
+          const mark = (hits: OverlayHit[], bit: 1 | 2) => {
+            for (const h of hits) {
+              (h.kind === "gene" ? genes : molecules)[h.id] = null;
+              const t = h.kind === "gene" ? member.genes : member.molecules;
+              t[h.id] = ((t[h.id] ?? 0) | bit) as Membership;
+            }
+          };
+          mark(r.a.hits, 1);
+          mark(r.b.hits, 2);
+          if (r.a.hits.length || r.b.hits.length)
+            saveOverlay({
+              name: name.trim() || `${r.names[0]} vs ${r.names[1]}`,
+              createdAt: Date.now(),
+              hasValues: false,
+              genes,
+              molecules,
+              background: r.a.test.background ? { genes: r.a.test.background.genes, molecules: r.a.test.background.molecules } : null,
+              excludeHubs,
+              compare: member,
+            });
+          return;
+        }
         const r = await overlayAction(text, { background, excludeHubs });
+        setCompared(null);
         setResult(r);
         if (r.hits.length) {
           const genes: Record<string, number | null> = {};
           const molecules: Record<string, number | null> = {};
-          for (const h of r.hits) (h.kind === "gene" ? genes : molecules)[h.id] = h.value;
+          const series: NonNullable<StoredOverlay["series"]> = { genes: {}, molecules: {} };
+          for (const h of r.hits) {
+            (h.kind === "gene" ? genes : molecules)[h.id] = h.value;
+            (h.kind === "gene" ? series.genes : series.molecules)[h.id] = h.values ?? [h.value];
+          }
+          const many = r.columns.length > 1;
           saveOverlay({
             name: name.trim() || "My data",
             createdAt: Date.now(),
@@ -58,6 +127,7 @@ export function OverlayTool() {
             molecules,
             background: r.test.background ? { genes: r.test.background.genes, molecules: r.test.background.molecules } : null,
             excludeHubs,
+            ...(many ? { samples: r.columns, series, sample: 0 } : {}),
           });
         }
       } catch {
@@ -87,11 +157,27 @@ export function OverlayTool() {
 
   const genes = result?.hits.filter((h) => h.kind === "gene") ?? [];
   const mols = result?.hits.filter((h) => h.kind === "molecule") ?? [];
-  const maxAbs = Math.max(1, ...(result?.hits.map((h) => Math.abs(h.value ?? 0)) ?? [1]));
+  const canRun = mode === "one" ? !!text.trim() : !!text.trim() && !!text2.trim();
+  const sharePayload: SharedOverlay = {
+    name: name.trim() || (mode === "compare" ? `${listNames()[0]} vs ${listNames()[1]}` : "Shared data"),
+    list: text,
+    background,
+    excludeHubs,
+    ...(mode === "compare" ? { list2: text2, names: listNames() } : {}),
+  };
 
   return (
     <div className="space-y-8">
-      {current && !result && (
+      {shared && (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm">
+          <p>
+            <span className="font-medium">Shared with a link:</span> {shared.payload.name}. It&apos;s stored on Pathways
+            until {new Date(shared.expiresAt).toLocaleDateString("en-US", { dateStyle: "medium" })}. Press “Map my data”
+            to see it; that replaces any overlay you have on now.
+          </p>
+        </div>
+      )}
+      {current && !result && !compared && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm">
           <span>
             <span className="font-medium">Overlay on:</span> {current.name}, with {Object.keys(current.genes).length} genes
@@ -102,21 +188,74 @@ export function OverlayTool() {
           </button>
         </div>
       )}
+      <div role="radiogroup" aria-label="What to paste" className="inline-flex rounded-lg border border-line p-0.5 text-sm">
+        {(
+          [
+            ["one", "One list"],
+            ["compare", "Compare two lists"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            role="radio"
+            aria-checked={mode === id}
+            onClick={() => setMode(id)}
+            className={`rounded-md px-3 py-1 ${mode === id ? "bg-accent text-white" : "hover:bg-surface"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="grid gap-4 lg:grid-cols-[1fr_16rem]">
-        <div>
-          <label htmlFor="overlay-text" className="mb-1 block text-sm font-medium">
-            Genes or metabolites
-          </label>
-          <textarea
-            id="overlay-text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={12}
-            spellCheck={false}
-            className="w-full rounded-lg border border-line px-3 py-2 font-mono text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
-            placeholder={"HK2\t2.1\nPKM\t2.4\nL-lactate\t3.1\n…"}
-          />
-        </div>
+        {mode === "one" ? (
+          <div>
+            <label htmlFor="overlay-text" className="mb-1 block text-sm font-medium">
+              Genes or metabolites
+            </label>
+            <textarea
+              id="overlay-text"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={12}
+              spellCheck={false}
+              className="w-full rounded-lg border border-line px-3 py-2 font-mono text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+              placeholder={"HK2\t2.1\nPKM\t2.4\nL-lactate\t3.1\n…"}
+            />
+            <p className="mt-1 text-xs text-muted">
+              Several samples or time points? Add more value columns, with a header row naming them (gene, 0h, 6h, 24h).
+              Maps then get ◀ ▶ buttons to step through them.
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[0, 1].map((i) => (
+              <div key={i}>
+                <label htmlFor={`overlay-list-${i + 1}`} className="mb-1 block text-sm font-medium">
+                  List {i + 1}
+                </label>
+                <input
+                  aria-label={`Name for list ${i + 1}`}
+                  value={names[i]}
+                  onChange={(e) => setNames((n) => (i === 0 ? [e.target.value, n[1]] : [n[0], e.target.value]))}
+                  className="mb-2 w-full rounded-lg border border-line px-3 py-1.5 text-sm"
+                  placeholder={i === 0 ? "e.g. Tumor" : "e.g. Normal"}
+                />
+                <textarea
+                  id={`overlay-list-${i + 1}`}
+                  value={i === 0 ? text : text2}
+                  onChange={(e) => (i === 0 ? setText : setText2)(e.target.value)}
+                  rows={10}
+                  spellCheck={false}
+                  className="w-full rounded-lg border border-line px-3 py-2 font-mono text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
+                  placeholder={i === 0 ? "HK2\nPKM\nLDHA\n…" : "HK2\nCS\nIDH2\n…"}
+                />
+              </div>
+            ))}
+            <p className="text-xs text-muted sm:col-span-2">
+              Maps color items only in list 1, only in list 2, or in both. Values are ignored in this mode.
+            </p>
+          </div>
+        )}
         <div className="space-y-4 text-sm">
           <div>
             <label htmlFor="overlay-name" className="mb-1 block font-medium">
@@ -171,15 +310,22 @@ export function OverlayTool() {
           <div className="flex flex-wrap gap-2">
             <button
               onClick={run}
-              disabled={pending || !text.trim()}
+              disabled={pending || !canRun}
               className="rounded-lg bg-accent px-4 py-2 font-medium text-white hover:bg-accent-strong disabled:opacity-60"
             >
-              {pending ? "Mapping…" : "Map my data"}
+              {pending ? "Mapping…" : mode === "compare" ? "Compare lists" : "Map my data"}
             </button>
             <button
               onClick={() => {
-                setText(EXAMPLE);
-                setName("Example: Warburg shift");
+                if (mode === "compare") {
+                  setText(EXAMPLE_A);
+                  setText2(EXAMPLE_B);
+                  setNames(["Tumor", "Normal"]);
+                  setName("Example: tumor vs normal");
+                } else {
+                  setText(EXAMPLE);
+                  setName("Example: Warburg shift");
+                }
               }}
               className="rounded-lg border border-line px-3 py-2 hover:bg-surface"
             >
@@ -194,6 +340,13 @@ export function OverlayTool() {
           )}
         </div>
       </div>
+
+      {compared && (
+        <div aria-live="polite" className="space-y-8">
+          <CompareResults result={compared} />
+          <ShareLink payload={sharePayload} />
+        </div>
+      )}
 
       {result && (
         <div className="space-y-8">
@@ -215,112 +368,88 @@ export function OverlayTool() {
           </div>
 
           {result.enrichment.length > 0 && (
-            <section>
-              <h2 className="text-xl font-semibold tracking-tight">Pathways with your hits</h2>
-              <p className="mt-1 text-sm text-muted">
-                Ranked by over-representation (hypergeometric test, Benjamini–Hochberg adjusted). Size counts the
-                pathway&apos;s genes and metabolites that are in the tested set.
-              </p>
+            <div>
+              <EnrichmentResults result={result} name={name.trim() || "My data"} />
               <TestInfo info={result.test} matched={result.hits.length} />
-              <div className="mt-4 overflow-x-auto rounded-xl border border-line">
-                <table className="w-full text-sm">
-                  <thead className="bg-surface text-left text-xs uppercase tracking-wide text-faint">
-                    <tr>
-                      <th className="px-4 py-2.5 font-medium">Pathway</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Hits</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Size</th>
-                      <th className="px-4 py-2.5 text-right font-medium">p</th>
-                      <th className="px-4 py-2.5 text-right font-medium">q</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {result.enrichment.slice(0, 40).map((e) => (
-                      <tr key={e.id} className={e.q < 0.05 ? "bg-violet-50/50" : ""}>
-                        <td className="px-4 py-2.5">
-                          <Link className="link font-medium" href={`/pathways/${e.id}`}>
-                            {e.name}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">
-                          {e.hits}
-                          <span className="ml-1 text-xs text-faint">
-                            ({e.geneHits}g, {e.moleculeHits}m)
-                          </span>
-                        </td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">{e.size}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">{fmtP(e.p)}</td>
-                        <td className={`px-4 py-2.5 text-right tabular-nums ${e.q < 0.05 ? "font-semibold" : ""}`}>{fmtP(e.q)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+            </div>
           )}
 
-          {result.hits.length > 0 && (
-            <section>
-              <h2 className="text-xl font-semibold tracking-tight">Matched</h2>
-              <ul className="mt-3 flex flex-wrap gap-1.5">
-                {result.hits.map((h) => (
-                  <li key={`${h.kind}:${h.id}`}>
-                    <Link
-                      href={h.kind === "gene" ? `/genes/${h.id}` : `/molecules/${h.id}`}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs hover:bg-surface"
-                      title={h.input}
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-sm ring-1 ring-black/10"
-                        style={{ background: h.value === null ? HIT_COLOR : divergingColor(h.value / maxAbs) }}
-                      />
-                      {h.label}
-                      {h.value !== null && <span className="tabular-nums text-faint">{h.value}</span>}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {result.unmatched.length > 0 && (
-            <section>
-              <h2 className="text-base font-semibold">Not found ({result.unmatched.length})</h2>
-              {Object.keys(result.suggestions).length > 0 && (
-                <ul className="mt-2 space-y-1 text-sm">
-                  {Object.entries(result.suggestions).map(([input, options]) => (
-                    <li key={input}>
-                      <span className="text-muted">“{input}”: did you mean </span>
-                      {options.map((o, i) => (
-                        <span key={o.id}>
-                          {i > 0 && <span className="text-muted"> or </span>}
-                          <button onClick={() => applySuggestion(input, o.label)} className="link font-medium">
-                            {o.label}
-                          </button>
-                        </span>
-                      ))}
-                      <span className="text-muted">?</span>
-                    </li>
-                  ))}
-                  <li className="text-xs text-faint">Picking one updates your list; map it again to include it.</li>
-                </ul>
-              )}
-              <p className="mt-2 text-sm text-muted">
-                {result.unmatched
-                  .filter((u) => !result.suggestions[u])
-                  .slice(0, 200)
-                  .join(", ")}
-              </p>
-            </section>
-          )}
+          {result.hits.length > 0 && <MatchedList result={result} />}
+          <NotFound result={result} onPick={applySuggestion} />
+          {result.hits.length > 0 && <ShareLink payload={sharePayload} />}
         </div>
       )}
     </div>
   );
 }
 
+/** Opt-in: store the pasted lists under a random link that expires. */
+function ShareLink({ payload }: { payload: SharedOverlay }) {
+  const [link, setLink] = useState<{ url: string; token: string; deleteKey: string; expiresAt: string } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, start] = useTransition();
+  const create = () =>
+    start(async () => {
+      setMsg(null);
+      const r = await createOverlayShareAction(payload);
+      if ("error" in r) return setMsg(r.error);
+      setLink({ ...r, url: `${window.location.origin}/overlay?share=${r.token}` });
+    });
+  const remove = () =>
+    start(async () => {
+      if (!link) return;
+      const ok = await deleteOverlayShareAction(link.token, link.deleteKey);
+      setLink(null);
+      setMsg(ok ? "Link deleted. Your list is no longer stored on Pathways." : "That link was already gone.");
+    });
+  return (
+    <section className="rounded-xl border border-line px-4 py-3 text-sm">
+      <h2 className="font-semibold">Share these results</h2>
+      {!link ? (
+        <>
+          <p className="mt-1 text-muted">
+            Your list stays in this browser unless you make a link. A link stores what you pasted on Pathways for 30
+            days, so anyone who has the link can open it.
+          </p>
+          <button onClick={create} disabled={busy} className="mt-2 rounded-lg border border-line px-3 py-1.5 hover:bg-surface disabled:opacity-60">
+            {busy ? "Creating…" : "Create a share link"}
+          </button>
+        </>
+      ) : (
+        <div className="mt-2 space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <label htmlFor="share-url" className="sr-only">
+              Share link
+            </label>
+            <input id="share-url" readOnly value={link.url} className="min-w-0 flex-1 rounded-lg border border-line px-2 py-1.5 font-mono text-xs" onFocus={(e) => e.target.select()} />
+            <button
+              onClick={() => navigator.clipboard?.writeText(link.url).then(() => setMsg("Copied."), () => setMsg("Select the link and copy it."))}
+              className="rounded-lg border border-line px-3 py-1.5 hover:bg-surface"
+            >
+              Copy
+            </button>
+            <button onClick={remove} disabled={busy} className="rounded-lg border border-red-200 px-3 py-1.5 text-red-800 hover:bg-red-50">
+              Delete link
+            </button>
+          </div>
+          <p className="text-muted">
+            Stored on Pathways until {new Date(link.expiresAt).toLocaleDateString("en-US", { dateStyle: "medium" })}. Only
+            this page can delete it early, so delete it before you close the page if you change your mind.
+          </p>
+        </div>
+      )}
+      {msg && (
+        <p role="status" className="mt-2 text-muted">
+          {msg}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function TestInfo({ info, matched }: { info: OverlayResult["test"]; matched: number }) {
   return (
-    <div className="mt-3 space-y-1 rounded-lg border border-line px-3 py-2 text-sm text-muted">
+    <div className="mt-4 space-y-1 rounded-lg border border-line px-3 py-2 text-sm text-muted">
       <p>
         Tested <strong className="text-ink">{info.tested}</strong> of your {matched} matched items (the rest are in no
         metabolic pathway{info.excludeHubs ? " or are hubs" : ""}) against{" "}
