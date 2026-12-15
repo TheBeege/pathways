@@ -51,6 +51,11 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
         <Link className="link" href="/gaps/checks">
           Dead ends grouped by pathway
         </Link>
+        . Have a paper that settles one?{" "}
+        <Link className="link" href="/contribute/paper">
+          Add evidence from a paper
+        </Link>
+        .
       </p>
 
       <div className="mt-8 flex flex-wrap gap-2" role="tablist" aria-label="Gap type">
@@ -101,7 +106,7 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
       <form action="/gaps" className="mt-6 flex flex-wrap items-end gap-3">
         {type && <input type="hidden" name="type" value={type} />}
         {good && <input type="hidden" name="good" value="1" />}
-        <div>
+        <div className="w-full sm:w-auto">
           <label htmlFor="gap-pathway" className="mb-1 block text-sm font-medium">
             Pathway
           </label>
@@ -109,7 +114,7 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
             id="gap-pathway"
             name="pathway"
             defaultValue={pathwayId ?? ""}
-            className="w-80 max-w-full rounded-lg border border-line bg-white px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm sm:w-80"
           >
             <option value="">All pathways</option>
             {pathways

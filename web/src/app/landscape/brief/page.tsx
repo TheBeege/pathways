@@ -88,7 +88,7 @@ export default async function BriefPage({ searchParams }: PageProps<"/landscape/
       <div className="print:hidden">
         <Breadcrumbs
           items={[
-            { href: "/landscape", label: "Landscape" },
+            { href: "/landscape", label: "Funding view" },
             ...(area ? [{ href: `/landscape/${area.id}`, label: area.name }] : []),
             { label: "Briefing" },
           ]}

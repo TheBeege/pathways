@@ -10,6 +10,7 @@ import { groupItems, groupOf, matchesProgress, type GroupingId, type ProgressFil
 import type { PathwayEnrichment } from "@/lib/overlay";
 import { GroupBySelect, ProgressSelect, useUrlState } from "./grouping-controls";
 import { saveOverlay, useOverlay } from "@/lib/overlay-store";
+import { MapGestures, zoomCytoscape } from "./map-gestures";
 
 const GROUP_COLORS = [
   "#dcfce7",
@@ -267,7 +268,9 @@ export function OverviewMap({
         </div>
       </div>
       <div className="relative">
-        <div ref={box} className="h-[min(78vh,820px)] min-h-[480px] w-full bg-white" role="img" aria-label="Overview map of metabolic pathways. The pathways page lists them all." />
+        <MapGestures onZoom={(f, x, y) => zoomCytoscape(cy.current, f, x, y)}>
+          <div ref={box} className="h-[min(78vh,820px)] min-h-[480px] w-full bg-white" role="img" aria-label="Overview map of metabolic pathways. The pathways page lists them all." />
+        </MapGestures>
         <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-white/90 px-3 py-2 text-xs text-muted shadow-sm ring-1 ring-line">
           <span className="h-2.5 w-16 rounded-sm" style={{ background: `linear-gradient(90deg, ${completenessColor(0)}, ${completenessColor(1)})` }} />
           many gaps → complete · zoom in for names

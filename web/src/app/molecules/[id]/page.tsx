@@ -62,9 +62,12 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
             <h1 className="text-3xl font-semibold tracking-tight">{m.name}</h1>
             <Follow kind="molecule" id={m.id} path={`/molecules/${m.id}`} />
-            <a href="#reports" className="text-sm text-muted hover:text-ink hover:underline">
+            <a href="#report" className="text-sm text-muted hover:text-ink hover:underline">
               Report a problem
             </a>
+            <Link href="/contribute/paper" className="text-sm text-muted hover:text-ink hover:underline">
+              Add evidence from a paper
+            </Link>
           </div>
           <p className="mt-2 text-muted">
             {m.formula && <span className="font-mono">{m.formula}</span>}
@@ -120,7 +123,7 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
               <ExternalId label="PubChem" id={m.pubchem_id} href={m.pubchem_id ? `https://pubchem.ncbi.nlm.nih.gov/compound/${m.pubchem_id}` : undefined} />
               <ExternalId label="MetaNetX" id={m.metanetx_id} href={m.metanetx_id ? `https://www.metanetx.org/chem_info/${m.metanetx_id}` : undefined} />
               <ExternalId label="KEGG" id={m.kegg_id} href={m.kegg_id ? `https://www.kegg.jp/entry/${m.kegg_id}` : undefined} />
-              <ExternalId label="Pathways" id={m.id} />
+              <ExternalId label="Human-GEM" id={m.id} />
             </dl>
           </Section>
           {m.smiles && (
