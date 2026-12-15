@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Flow, FlowDetail, FlowNode } from "@/lib/flow";
 import { FLOW_LAYOUTS, flowLabel, type FlowLayout } from "@/lib/flow-label";
 import { completenessColor } from "./overview-map";
@@ -37,6 +37,8 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
   const [view, setView] = useState<View>(full);
   const [focus, setFocus] = useState<string | null>(null);
   const [find, setFind] = useState("");
+  const [active, setActive] = useState(0);
+  const listId = useId();
   const byId = useMemo(() => new Map(flow.nodes.map((n) => [n.id, n])), [flow.nodes]);
 
   const neighbours = useMemo(() => {
@@ -51,6 +53,8 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
     () => (term.length >= 2 ? flow.nodes.filter((n) => n.name.toLowerCase().includes(term)) : []),
     [term, flow.nodes],
   );
+
+  const shownMatches = matches.slice(0, 12);
 
   // Zoom around a point given in SVG coordinates.
   const zoomAt = useCallback(
@@ -79,19 +83,21 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
     [view],
   );
 
-  // On phones the whole map would be too small to read: start zoomed in on central carbon
-  // metabolism instead, and let people drag around or tap Fit.
+  // Fitting the whole map makes its labels too small to read (about 7px on a laptop). Start
+  // zoomed in on central carbon metabolism at a readable size instead; Fit shows everything.
   useEffect(() => {
     const el = svg.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    if (!r.width || r.width >= 700) return;
-    const scale = 0.85;
+    if (!r.width) return;
+    const fitScale = Math.min(r.width / full.w, r.height / full.h);
+    const scale = r.width < 700 ? 0.85 : 1;
+    if (fitScale >= scale * 0.9) return;
     const w = r.width / scale;
     const h = r.height / scale;
     const c = flow.nodes.find((n) => n.id === "glycolysis-gluconeogenesis") ?? flow.nodes[0];
     if (c) setView({ x: c.x + c.w / 2 - w / 2, y: c.y + c.h / 2 - h / 2, w, h });
-  }, [flow.nodes]);
+  }, [flow.nodes, full.w, full.h]);
 
   // Drag to pan, pinch to zoom.
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -144,35 +150,66 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
   return (
     <div className="overflow-hidden rounded-xl border border-line">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2.5 text-sm">
-        <label className="relative flex items-center gap-2">
-          <span className="sr-only">Find a pathway</span>
+        <div className="relative flex items-center gap-2">
+          <label htmlFor={`${listId}-find`} className="sr-only">
+            Find a pathway
+          </label>
           <input
+            id={`${listId}-find`}
+            role="combobox"
+            aria-expanded={shownMatches.length > 0}
+            aria-controls={`${listId}-list`}
+            aria-autocomplete="list"
+            aria-activedescendant={shownMatches.length ? `${listId}-opt-${Math.min(active, shownMatches.length - 1)}` : undefined}
             value={find}
-            onChange={(e) => setFind(e.target.value)}
+            onChange={(e) => {
+              setFind(e.target.value);
+              setActive(0);
+            }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && matches[0]) centerOn(matches[0]);
+              if (e.key === "ArrowDown" && shownMatches.length) {
+                e.preventDefault();
+                setActive((a) => (a + 1) % shownMatches.length);
+              } else if (e.key === "ArrowUp" && shownMatches.length) {
+                e.preventDefault();
+                setActive((a) => (a - 1 + shownMatches.length) % shownMatches.length);
+              } else if (e.key === "Enter" && shownMatches.length) {
+                e.preventDefault();
+                centerOn(shownMatches[Math.min(active, shownMatches.length - 1)]);
+                setFind("");
+              } else if (e.key === "Escape") {
+                setFind("");
+              }
             }}
             placeholder="Find a pathway…"
             className="w-52 rounded-md border border-line bg-white px-2.5 py-1.5"
           />
-          {matches.length > 0 && (
-            <ul className="absolute left-0 top-full z-10 mt-1 max-h-64 w-72 overflow-auto rounded-md bg-white py-1 shadow ring-1 ring-line">
-              {matches.slice(0, 12).map((n) => (
-                <li key={n.id}>
-                  <button
-                    className="w-full px-3 py-1.5 text-left hover:bg-surface"
-                    onClick={() => {
-                      centerOn(n);
-                      setFind("");
-                    }}
-                  >
-                    {n.name}
-                  </button>
+          {shownMatches.length > 0 && (
+            <ul
+              id={`${listId}-list`}
+              role="listbox"
+              aria-label="Matching pathways"
+              className="absolute left-0 top-full z-30 mt-1 max-h-64 w-72 overflow-auto rounded-md bg-white py-1 shadow ring-1 ring-line"
+            >
+              {shownMatches.map((n, i) => (
+                <li
+                  key={n.id}
+                  id={`${listId}-opt-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                  className={`cursor-pointer px-3 py-1.5 ${i === active ? "bg-accent-soft" : "hover:bg-surface"}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    centerOn(n);
+                    setFind("");
+                  }}
+                >
+                  {n.name}
                 </li>
               ))}
             </ul>
           )}
-        </label>
+        </div>
         <div className="flex items-center gap-1 rounded-md bg-white p-0.5 ring-1 ring-line" role="group" aria-label="How many links">
           {(
             [
@@ -242,7 +279,7 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
             if (!moved.current && e.target === e.currentTarget) setFocus(null);
           }}
           role="img"
-          aria-label="Flow map: arrows show which pathways feed which. The pathways page lists them all."
+          aria-label="Flow map: arrows show which pathways feed which. Use Find a pathway to pick one; each pathway's page also lists what feeds it and what it feeds."
         >
           <defs>
             <marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -375,10 +412,15 @@ export function FlowMap({ flow, detail, layout }: { flow: Flow; detail: FlowDeta
         </MapGestures>
         <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-white/90 px-3 py-2 text-xs text-muted shadow-sm ring-1 ring-line">
           <span className="h-2.5 w-16 rounded-sm" style={{ background: `linear-gradient(90deg, ${completenessColor(0)}, ${completenessColor(1)})` }} />
-          many gaps → complete · arrows point from maker to user
+          many gaps → complete · arrows point from maker to user · Fit shows the whole map
         </div>
+        <p className="sr-only" aria-live="polite">
+          {focused && neighbours
+            ? `${focused.name} selected. Fed by ${neighbours.ins.length} and feeds ${neighbours.outs.length} pathways; the list follows the map.`
+            : ""}
+        </p>
         {focused && neighbours && (
-          <div className="absolute right-3 top-3 max-h-[70%] w-72 overflow-auto rounded-lg bg-white/95 p-3 text-sm shadow ring-1 ring-line">
+          <div role="region" aria-label={`Links for ${focused.name}`} className="absolute right-3 top-3 max-h-[70%] w-72 overflow-auto rounded-lg bg-white/95 p-3 text-sm shadow ring-1 ring-line">
             <p className="font-semibold leading-snug">{focused.name}</p>
             <p className="mt-1 text-muted">
               {focused.reactions} reactions ·{" "}
@@ -414,7 +456,9 @@ function FlowList({
       <ul className="mt-1 space-y-1">
         {edges.map((e) => (
           <li key={e.id}>
-            <span className="font-medium">{byId.get(e[pick])?.name}</span>
+            <Link href={`/pathways/${e[pick]}`} className="font-medium hover:text-accent hover:underline">
+              {byId.get(e[pick])?.name}
+            </Link>
             <span className="block text-xs text-muted">via {e.examples.slice(0, 3).join(", ")}</span>
           </li>
         ))}

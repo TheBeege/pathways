@@ -123,7 +123,7 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
               <ExternalId label="PubChem" id={m.pubchem_id} href={m.pubchem_id ? `https://pubchem.ncbi.nlm.nih.gov/compound/${m.pubchem_id}` : undefined} />
               <ExternalId label="MetaNetX" id={m.metanetx_id} href={m.metanetx_id ? `https://www.metanetx.org/chem_info/${m.metanetx_id}` : undefined} />
               <ExternalId label="KEGG" id={m.kegg_id} href={m.kegg_id ? `https://www.kegg.jp/entry/${m.kegg_id}` : undefined} />
-              <ExternalId label="Pathways" id={m.id} />
+              <ExternalId label="Human-GEM" id={m.id} />
             </dl>
           </Section>
           {m.smiles && (

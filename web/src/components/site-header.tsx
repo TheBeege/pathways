@@ -5,6 +5,7 @@ import { SearchBox } from "./search-box";
 import { signOutAction } from "@/app/actions";
 import { unreadCount } from "@/lib/notify";
 import { BellIcon } from "./moderation-controls";
+import { MobileMenu } from "./mobile-menu";
 
 const NAV = [
   { href: "/map", label: "Map" },
@@ -35,12 +36,14 @@ export async function SiteHeader() {
     </Link>
   );
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
+    <>
       {demoMode && (
         <div className="bg-ink px-4 py-1.5 text-center text-xs text-white">
           Demo preview: contributions are saved temporarily and reset when the server restarts.
         </div>
       )}
+      {/* Sticky only on wider screens: on a phone it would take a fifth of the screen. */}
+      <header className="z-30 border-b border-line bg-white/95 backdrop-blur md:sticky md:top-0">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
         <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight" aria-label="Pathways home">
           <Logo />
@@ -50,7 +53,7 @@ export async function SiteHeader() {
           <SearchBox />
         </div>
         {user && <div className="ml-auto md:hidden">{bell}</div>}
-        <details className={`group relative md:hidden ${user ? "" : "ml-auto"}`}>
+        <MobileMenu className={`group relative md:hidden ${user ? "" : "ml-auto"}`}>
           <summary className="flex h-10 cursor-pointer list-none items-center rounded-md px-3 text-sm font-medium hover:bg-surface [&::-webkit-details-marker]:hidden">
             Menu
           </summary>
@@ -75,7 +78,7 @@ export async function SiteHeader() {
               </Link>
             )}
           </nav>
-        </details>
+        </MobileMenu>
         <nav aria-label="Main" className="hidden flex-wrap items-center gap-1 text-sm md:flex">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} className="rounded-md px-2.5 py-2 text-muted hover:bg-surface hover:text-ink">
@@ -106,6 +109,7 @@ export async function SiteHeader() {
         </nav>
       </div>
     </header>
+    </>
   );
 }
 

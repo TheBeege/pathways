@@ -22,7 +22,8 @@ import { LandscapePending } from "@/components/landscape-pending";
 
 export async function generateMetadata({ params }: PageProps<"/landscape/[area]">): Promise<Metadata> {
   const { area } = await params;
-  return { title: `${area.replace(/-/g, " ")}: what is still unknown` };
+  const name = (await landscapeReady()) ? (await getLandscape()).areas.find((a) => a.id === area)?.name : undefined;
+  return { title: `${name ?? area.replace(/-/g, " ")}: what is still unknown` };
 }
 
 export default async function AreaPage({ params }: PageProps<"/landscape/[area]">) {
@@ -38,7 +39,7 @@ export default async function AreaPage({ params }: PageProps<"/landscape/[area]"
 
   return (
     <Container className="py-10">
-      <Breadcrumbs items={[{ href: "/landscape", label: "Landscape" }, { label: area.name }]} />
+      <Breadcrumbs items={[{ href: "/landscape", label: "Funding view" }, { label: area.name }]} />
       <h1 className="mt-3 text-3xl font-semibold tracking-tight">{area.name}</h1>
       <p className="mt-2 max-w-3xl text-lg text-muted">{area.description}</p>
       <p className="mt-4 max-w-3xl">{headline(area, scope)}</p>
@@ -58,6 +59,22 @@ export default async function AreaPage({ params }: PageProps<"/landscape/[area]"
         <KnowledgeBar counts={area} height="h-6" label={area.name} />
         <LevelLegend className="mt-4" />
       </section>
+
+      <nav aria-label="On this page" className="mt-6 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        <span className="text-faint">On this page:</span>
+        {[
+          ["work", "What it would take"],
+          ...(detail.topGaps.length > 0 ? [["top", "Most connected unknowns"]] : []),
+          ["diseases", "Linked diseases"],
+          ["people", "Who works on this"],
+          ["pathways", "Pathways"],
+          ["trend", "Change over time"],
+        ].map(([id, label]) => (
+          <a key={id} href={`#${id}`} className="link">
+            {label}
+          </a>
+        ))}
+      </nav>
 
       <section className="mt-12" aria-labelledby="work">
         <h2 id="work" className="text-2xl font-semibold tracking-tight">

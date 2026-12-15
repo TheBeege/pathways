@@ -199,7 +199,7 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
           </Section>
           <Section title="Identifiers">
             <dl>
-              <ExternalId label="Pathways" id={r.id} />
+              <ExternalId label="Human-GEM" id={r.id} />
               <ExternalId label="Rhea" id={r.rhea_id} href={rheaNum ? `https://www.rhea-db.org/rhea/${rheaNum}` : undefined} />
               {r.ec_codes.map((ec) => (
                 <ExternalId key={ec} label="EC" id={ec} href={`https://enzyme.expasy.org/EC/${ec}`} />

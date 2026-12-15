@@ -57,6 +57,12 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             id: n.id,
             kind: "reaction",
             label: n.side ? `${n.label}\n${n.side}` : n.label,
+            fullName: (() => {
+              const r = byId.get(n.id.slice(2));
+              if (!r) return n.label;
+              const genes = r.genes.map((g) => g.symbol).filter(Boolean).join(", ");
+              return `${reactionTitle(r.name, r.id, r.participants)}${genes ? ` (${genes})` : ""}`;
+            })(),
             gap: gaps.length > 0 ? 1 : 0,
             orphan: gaps.includes("orphan_reaction") ? 1 : 0,
           },
@@ -82,7 +88,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       });
     }
     return els;
-  }, [graph, reactions, deadEndKeys]);
+  }, [graph, reactions, deadEndKeys, byId]);
 
   // ELK runs in the browser and is large, so it loads only when a map is drawn.
   const [positions, setPositions] = useState<{ graph: typeof graph; pos: Map<string, { x: number; y: number }> } | null>(null);
@@ -131,6 +137,8 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             "text-halign": "center",
             "text-wrap": "ellipsis",
             "text-max-width": "120px",
+            // Hide labels that would be too small to read; zoom in to see them.
+            "min-zoomed-font-size": 7,
             width: "data(w)",
             height: 22,
           },
@@ -157,6 +165,7 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
             "text-margin-x": 4,
             "text-wrap": "wrap",
             "text-max-width": "260px",
+            "min-zoomed-font-size": 7,
             "text-justification": "left",
             "line-height": 1.3,
           },
@@ -217,6 +226,16 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
       });
     }
     instance.on("dragfree", "node", () => setMoved(true));
+    // Labels are cut short on the map; show the full name on hover.
+    instance.on("mouseover", "node", (e) => {
+      const d = e.target.data();
+      const el = instance.container();
+      if (el) el.title = d.fullName ?? d.label ?? "";
+    });
+    instance.on("mouseout", "node", () => {
+      const el = instance.container();
+      if (el) el.title = "";
+    });
     // Fitting a whole pathway usually makes labels unreadable. Frame the biggest connected part
     // at a readable zoom instead; the Fit button shows everything.
     const main = instance
@@ -452,8 +471,8 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
               <p className="font-medium text-ink">Click anything on the map</p>
               <p className="mt-1">
                 Dots are reactions, labelled with their enzyme genes and, below, the cofactors they use (such as
-                NAD+ → NADH). Boxes are metabolites, outlined by where in the cell they are. Scroll to zoom, drag to
-                pan.
+                NAD+ → NADH). Boxes are metabolites, outlined by where in the cell they are. Drag to move around; zoom with
+                the + and − buttons, Ctrl (⌘) + scroll, or a pinch. Hover over a label to see a name in full.
               </p>
               <p className="mt-3 text-xs text-faint">
                 {usePreset
