@@ -1,6 +1,7 @@
 import { goodGapSql, hasQualityTables } from "./quality";
 import { query, queryOne, type Row } from "./db";
 import { networkClusters } from "./grouping";
+import { getEvidenceTypes, withTrust, type Trust } from "./trust";
 import { categoryOf, isCurrency, type GapType, type Participant } from "./domain";
 
 export interface Stats {
@@ -80,6 +81,8 @@ export interface ReactionRow {
   genes: { id: string; symbol: string }[];
   gaps: GapType[];
   evidence: number;
+  /** How sure we are (null on a database without migration 012). */
+  trust?: Trust | null;
 }
 
 const REACTION_ROW_SQL = `
@@ -115,7 +118,7 @@ export async function getPathwayReactions(pathwayId: string): Promise<ReactionRo
     `${REACTION_ROW_SQL} JOIN pathway_reaction pr ON pr.reaction_id = r.id WHERE pr.pathway_id = $1 ORDER BY r.id`,
     [pathwayId],
   );
-  return rows.map(toReactionRow);
+  return withTrust(rows.map(toReactionRow));
 }
 
 export async function getPathwayDeadEnds(pathwayId: string) {
@@ -159,9 +162,12 @@ export async function getReaction(id: string) {
   );
   const pubs = await getPublications(evidence.filter((e) => e.kind === "pmid").map((e) => e.ref as string));
   for (const e of evidence) if (e.kind === "pmid") e.publication = pubs.get(e.ref as string) ?? null;
+  const types = await getEvidenceTypes(id);
+  for (const e of evidence) e.evidence_type = types.get(`${e.kind}:${e.ref}`) ?? null;
   // Newest papers first; ones without details (not fetched yet, DOIs, links) after.
   evidence.sort((a, b) => (b.publication?.year ?? 0) - (a.publication?.year ?? 0));
-  return { ...detail, ...toReactionRow(row), pathways, geneClaims, evidence } as Row & ReactionRow & {
+  const [withLevel] = await withTrust([toReactionRow(row)]);
+  return { ...detail, ...withLevel, pathways, geneClaims, evidence } as Row & ReactionRow & {
     pathways: Row[];
     geneClaims: Row[];
     evidence: Row[];
@@ -250,7 +256,7 @@ export async function getGene(id: string) {
      ORDER BY r.id LIMIT 300`,
     [g.id],
   );
-  return { ...g, reactions: reactions.map(toReactionRow) } as Row & { reactions: ReactionRow[] };
+  return { ...g, reactions: await withTrust(reactions.map(toReactionRow)) } as Row & { reactions: ReactionRow[] };
 }
 
 export interface SearchHit {
@@ -346,6 +352,23 @@ export async function search(q: string, limit = 6): Promise<SearchHit[]> {
       [likes, prefixes, limit, ids, term, lower],
     ),
   ]);
+  // A gene symbol search ("LDHA") also lists the reactions that gene's enzyme catalyses.
+  const exactGenes = genes.filter((g) => g.exact).slice(0, 2);
+  const seen = new Set(reactions.map((r) => r.id as string));
+  const geneReactions = exactGenes.length
+    ? (
+        await query(
+          `SELECT r.id, r.name, r.ec_codes, g.symbol,
+                  (SELECT string_agg(DISTINCT c.name, ', ')
+                     FROM reaction_participant rp JOIN compartment c ON c.id = rp.compartment_id
+                    WHERE rp.reaction_id = r.id) AS compartments
+             FROM claim cl JOIN reaction r ON r.id = cl.reaction_id JOIN gene g ON g.id = cl.gene_id
+            WHERE cl.gene_id = ANY($1::text[]) AND cl.predicate = 'catalyzed_by' AND cl.status = 'accepted'
+            ORDER BY g.symbol, length(r.name), r.id LIMIT $2`,
+          [exactGenes.map((g) => g.id), limit],
+        )
+      ).filter((r) => !seen.has(r.id as string))
+    : [];
   const hits: SearchHit[] = [
     ...pathways.map((p) => ({
       type: "pathway" as const,
@@ -378,6 +401,15 @@ export async function search(q: string, limit = 6): Promise<SearchHit[]> {
       detail: [r.ec_codes?.length ? `EC ${r.ec_codes[0]}` : r.id, r.compartments].filter(Boolean).join(" · "),
       href: `/reactions/${r.id}`,
       exact: !!r.exact,
+    })),
+    ...geneReactions.map((r) => ({
+      type: "reaction" as const,
+      id: r.id,
+      label: r.name,
+      detail: [`Catalysed by ${r.symbol}`, r.ec_codes?.length ? `EC ${r.ec_codes[0]}` : null, r.compartments]
+        .filter(Boolean)
+        .join(" · "),
+      href: `/reactions/${r.id}`,
     })),
   ];
   // Kinds with an exact match come first, so "lactate" leads with the metabolite, not LDHA.
@@ -579,6 +611,37 @@ export async function getExpression(geneId: string): Promise<{ tissue: string; n
   )) as unknown as { tissue: string; ntpm: number }[];
 }
 
+export interface PathwayCredit {
+  contributors: { id: string; name: string; accepted: number; last: string }[];
+  lastChanged: string | null;
+  lastChangedBy: string | null;
+}
+
+/** People whose accepted contributions improved this pathway's reactions, and when it last changed. */
+export async function getPathwayCredit(id: string): Promise<PathwayCredit> {
+  const contributors = (await query(
+    `SELECT u.id, u.name, count(*)::int AS accepted, max(coalesce(s.resolved_at, s.created_at))::text AS last
+       FROM submission s
+       JOIN pathway_reaction pr ON pr.reaction_id = s.reaction_id AND pr.pathway_id = $1
+       JOIN app_user u ON u.id = s.user_id
+      WHERE s.status = 'accepted'
+      GROUP BY u.id, u.name
+      ORDER BY accepted DESC, last DESC, u.name`,
+    [id],
+  )) as PathwayCredit["contributors"];
+  const layout = await queryOne(
+    `SELECT l.updated_at::text AS at, u.name FROM pathway_layout l LEFT JOIN app_user u ON u.id = l.updated_by WHERE l.pathway_id = $1`,
+    [id],
+  );
+  const latest = contributors.reduce<{ at: string; name: string } | null>(
+    (best, c) => (!best || new Date(c.last) > new Date(best.at) ? { at: c.last, name: c.name } : best),
+    null,
+  );
+  let last = latest;
+  if (layout && (!last || new Date(layout.at as string) > new Date(last.at))) last = { at: layout.at as string, name: (layout.name as string) ?? null };
+  return { contributors, lastChanged: last?.at ?? null, lastChangedBy: last?.name ?? null };
+}
+
 export interface GeneDisease {
   disease: string;
   mim_id: string | null;
@@ -590,7 +653,7 @@ export interface GeneDisease {
 export async function getGeneDiseases(geneIds: string[]): Promise<GeneDisease[]> {
   if (!geneIds.length) return [];
   const rows = await query(
-    // to_jsonb: works before migration 012 reaches the database (description is then null).
+    // to_jsonb: works before migration 013 reaches the database (description is then null).
     `SELECT d.disease, d.mim_id, to_jsonb(d) ->> 'description' AS description, g.id AS gene_id, COALESCE(g.symbol, g.id) AS symbol
      FROM gene_disease d JOIN gene g ON g.id = d.gene_id
      WHERE d.gene_id = ANY($1::text[])

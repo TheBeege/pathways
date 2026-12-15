@@ -11,6 +11,8 @@ import { GAP_TYPES, citationUrl, isCurrency, reactionTitle } from "@/lib/domain"
 import { ContributeForm } from "@/components/contribute-form";
 import { GapQuality } from "@/components/gap-quality";
 import { SubmissionList } from "@/components/submission-list";
+import { TrustBadge, TrustLine } from "@/components/trust";
+import { EVIDENCE_TYPES, type EvidenceType } from "@/lib/trust";
 import { Breadcrumbs, Card, CheckBadge, Container, Equation, ExternalId, GapBadge, Section } from "@/components/ui";
 
 export async function generateMetadata({ params }: PageProps<"/reactions/[id]">): Promise<Metadata> {
@@ -60,6 +62,11 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
         {title !== r.name && r.name !== r.id && <p className="mt-1 text-muted">{r.name}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {r.gaps.length ? r.gaps.map((g) => <GapBadge key={g} type={g} size="md" />) : <CheckBadge>No open gaps</CheckBadge>}
+          {r.trust && (
+            <a href="#evidence" className="rounded-full hover:opacity-80">
+              <TrustBadge trust={r.trust} size="md" />
+            </a>
+          )}
           {r.spontaneous && <span className="rounded-full bg-surface px-2.5 py-1 text-sm text-muted">Spontaneous</span>}
         </div>
       </div>
@@ -142,7 +149,8 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
             </Section>
           )}
 
-          <Section title="Evidence" count={r.evidence.length}>
+          <Section title="Evidence" count={r.evidence.length} id="evidence">
+            {r.trust && <TrustLine trust={r.trust} />}
             <p className="mb-3 text-sm text-muted">
               Know a paper about this reaction?{" "}
               <Link className="link" href={`/contribute/paper?add=${encodeURIComponent(r.id)}`}>
@@ -151,7 +159,7 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
             </p>
             {r.evidence.length ? (
               <>
-                <EvidenceSummary evidence={r.evidence} />
+                {!r.trust && <EvidenceSummary evidence={r.evidence} />}
                 <ul className="space-y-3 text-sm">
                   {r.evidence.map((e) => (
                     <li key={`${e.kind}-${e.ref}-${e.predicate}`}>
@@ -164,9 +172,6 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
                           {[e.publication.authors, e.publication.year && `(${e.publication.year})`, e.publication.journal]
                             .filter(Boolean)
                             .join(" ")}
-                          {e.publication.is_review && (
-                            <span className="ml-2 rounded bg-surface px-1.5 py-0.5 text-xs text-muted">Review</span>
-                          )}
                           {(e.publication.species as string[]).map((sp) => (
                             <span
                               key={sp}
@@ -175,6 +180,11 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
                               {sp}
                             </span>
                           ))}
+                        </p>
+                      )}
+                      {e.evidence_type && (
+                        <p className="mt-1">
+                          <EvidenceTypeTag type={e.evidence_type as EvidenceType} />
                         </p>
                       )}
                       <p className="mt-0.5 text-xs text-faint">
@@ -289,5 +299,20 @@ function EvidenceSummary({ evidence }: { evidence: { publication?: { species: st
       {reviews ? `, and ${reviews} ${reviews === 1 ? "is a review" : "are reviews"}` : ""}. Species tags come from
       PubMed&apos;s subject indexing (MeSH), so they say what a paper studied, not how strong its evidence is.
     </p>
+  );
+}
+
+/** What kind of evidence one citation is, with its Evidence & Conclusion Ontology term. */
+function EvidenceTypeTag({ type }: { type: EvidenceType }) {
+  const t = EVIDENCE_TYPES[type];
+  const strong = type === "human";
+  return (
+    <span
+      className={`rounded px-1.5 py-0.5 text-xs ${strong ? "bg-green-50 text-green-800" : "bg-surface text-muted"}`}
+      title={t.eco ? `Evidence & Conclusion Ontology term ${t.eco}` : "PubMed doesn't say what this paper studied, or we haven't fetched its details yet"}
+    >
+      {t.label}
+      {t.eco && <span className="ml-1 font-mono text-[11px] opacity-80">{t.eco}</span>}
+    </span>
   );
 }
