@@ -33,6 +33,8 @@ interface Props {
   layout?: Record<string, [number, number]> | null;
   layoutBy?: string | null;
   canEditLayout?: boolean;
+  /** Reactions whose enzyme genes UniProt links to a disease, for the "Outline disease-linked reactions" toggle. */
+  diseaseReactionIds?: string[];
 }
 
 type Selection =
@@ -40,11 +42,12 @@ type Selection =
   | { kind: "molecule"; id: string; compartment: string; name: string; copies: number }
   | null;
 
-export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, canEditLayout }: Props) {
+export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, canEditLayout, diseaseReactionIds = [] }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
   const [showCofactors, setShowCofactors] = useState(false);
   const [highlightGaps, setHighlightGaps] = useState(false);
+  const [outlineDisease, setOutlineDisease] = useState(false);
   const [force, setForce] = useState(false);
   const [selected, setSelected] = useState<Selection>(null);
   const overlay = useOverlay();
@@ -241,6 +244,10 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
         { selector: ":selected", style: { "overlay-color": "#0f766e", "overlay-opacity": 0.15, "overlay-padding": 6 } },
         { selector: ".faded", style: { opacity: 0.2 } },
         {
+          selector: "node.disease",
+          style: { "underlay-color": "#be123c", "underlay-opacity": 0.5, "underlay-padding": 9, "underlay-shape": "ellipse" },
+        },
+        {
           selector: "node[kind='molecule'][ov]",
           style: { "background-color": "data(ov)", "border-width": 2 },
         },
@@ -371,6 +378,18 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
     });
   }, [highlightGaps, elements]);
 
+  // Ring the reactions whose enzymes are linked to a disease.
+  useEffect(() => {
+    const c = cy.current;
+    if (!c) return;
+    const ids = new Set(diseaseReactionIds);
+    c.batch(() => {
+      c.nodes("[kind='reaction']").forEach((n) => {
+        n.toggleClass("disease", outlineDisease && ids.has(n.id().slice(2)));
+      });
+    });
+  }, [outlineDisease, diseaseReactionIds, elements]);
+
   // Color nodes with the user's overlay: values on a blue–red scale, or a single hit color.
   useEffect(() => {
     const c = cy.current;
@@ -459,6 +478,12 @@ export function PathwayMap({ pathwayId, reactions, deadEnds, layout, layoutBy, c
           <input type="checkbox" checked={highlightGaps} onChange={(e) => setHighlightGaps(e.target.checked)} className="h-4 w-4 accent-[#b45309]" />
           Highlight gaps
         </label>
+        {diseaseReactionIds.length > 0 && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={outlineDisease} onChange={(e) => setOutlineDisease(e.target.checked)} className="h-4 w-4 accent-[#be123c]" />
+            Outline disease-linked reactions ({diseaseReactionIds.length})
+          </label>
+        )}
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={showCofactors} onChange={(e) => setShowCofactors(e.target.checked)} className="h-4 w-4 accent-[#0f766e]" />
           Show cofactors (ATP, NADH, water…)
