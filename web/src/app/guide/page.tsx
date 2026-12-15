@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ACCEPT_SCORE, GAP_TYPES, POINTS, RATE_LIMITS, TRUSTED_AFTER, VOTE_WEIGHT } from "@/lib/domain";
+import { ACCEPT_SCORE, GAP_TYPES, CREDIT_ACTIVITIES, RATE_LIMITS, TRUSTED_AFTER, VOTE_WEIGHT } from "@/lib/domain";
 import { Container } from "@/components/ui";
 
 export const metadata: Metadata = {
@@ -118,8 +118,13 @@ export default function GuidePage() {
 
         <h2 className={h2}>Credit</h2>
         <p>
-          You get {POINTS.accepted} points for each accepted contribution and {POINTS.vote} for each review. Contributions
-          are published under CC BY 4.0 and credited to you; with ORCID sign-in they are tied to your ORCID iD.
+          Points come only from outcomes: {CREDIT_ACTIVITIES.enzyme_assigned.points} for naming the enzyme of an orphan
+          reaction, {CREDIT_ACTIVITIES.chemistry_mapped.points} for mapping chemistry or explaining a dead end,{" "}
+          {CREDIT_ACTIVITIES.citation_added.points} for a citation, and {CREDIT_ACTIVITIES.review_confirmed.points} for a
+          review that matches the final decision. A reverted contribution loses its points, and so do the approvals it
+          got. The <Link className="link" href="/leaderboard#how">leaderboard</Link> lists every value. Contributions
+          are published under CC BY 4.0 and credited to you; with ORCID sign-in they are tied to your ORCID iD, and your
+          contributor page has a credit record you can download.
         </p>
 
         <h2 className={h2}>House rules</h2>

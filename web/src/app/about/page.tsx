@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getStats } from "@/lib/data";
-import { ACCEPT_SCORE, GAP_ORDER, GAP_TYPES, POINTS } from "@/lib/domain";
+import { ACCEPT_SCORE, GAP_ORDER, GAP_TYPES } from "@/lib/domain";
 import { Container } from "@/components/ui";
 
 export const metadata: Metadata = { title: "About, sources & licenses" };
@@ -76,8 +76,8 @@ export default async function AboutPage() {
             flags. The <Link className="link" href="/guide">contributor guide</Link> has the details.
           </li>
           <li>
-            You earn {POINTS.accepted} points per accepted contribution and {POINTS.vote} per review, shown on the{" "}
-            <Link className="link" href="/leaderboard">leaderboard</Link>.
+            Accepted work earns points (more for harder gaps), and reviews earn points when they match the final
+            decision. They&apos;re shown on the <Link className="link" href="/leaderboard">leaderboard</Link>.
           </li>
         </ol>
 

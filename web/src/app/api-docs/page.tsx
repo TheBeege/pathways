@@ -13,6 +13,7 @@ const ENDPOINTS = [
   ["/api/genes/ENSG00000156515", "One gene and the reactions it catalyzes."],
   ["/api/gaps?type=orphan_reaction&page=1&pageSize=50", "Gaps, with the same filters as the gaps page: type, status, ease, cands, mol, does, where, disease, papers, pathway and q. Comma-separate values to match any of them. Includes counts for each filter value."],
   ["/api/pathways/glycolysis-gluconeogenesis?format=sbml", "A pathway as SBML (also ?format=tsv)."],
+  ["/api/contributors/0000-0002-1825-0097/credit", "A contributor's credit record: one event per accepted contribution, fixed report or confirmed review, with points (also ?format=csv)."],
   ["/api/export/reactions.tsv", "Bulk downloads; see the Downloads page for all files."],
 ];
 
