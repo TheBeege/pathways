@@ -295,3 +295,21 @@ export async function restoreGapAction(_: ActionState, form: FormData): Promise<
   const { restoreGap } = await import("@/lib/quality");
   return run(() => restoreGap(user, Number(form.get("dismissalId"))));
 }
+
+/** Beta tester feedback. Signed-in testers are linked to their account; everyone else can send it too. */
+export async function betaFeedbackAction(_: ActionState, form: FormData): Promise<ActionState> {
+  // A hidden field people never see. Bots that fill every field get a quiet "thanks".
+  if (String(form.get("website") ?? "")) return { ok: true, at: Date.now() };
+  const { headers } = await import("next/headers");
+  const { parseFeedback, saveFeedback } = await import("@/lib/beta-store");
+  const h = await headers();
+  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null;
+  const user = await getUser();
+  try {
+    await saveFeedback(parseFeedback(form), user, ip);
+  } catch (err) {
+    if (err instanceof CurationError) return { error: err.message };
+    throw err;
+  }
+  return { ok: true, at: Date.now() };
+}

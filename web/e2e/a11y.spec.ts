@@ -31,6 +31,8 @@ const PAGES = [
   "/cite",
   "/about",
   "/signin",
+  "/beta",
+  "/beta/feedback",
 ];
 
 for (const path of PAGES) {
@@ -52,7 +54,7 @@ for (const path of PAGES) {
 test("no serious accessibility problems on signed-in curator pages", async ({ browser }) => {
   const { demoUser } = await import("./helpers");
   const page = await demoUser(browser, "Ally", { curator: true });
-  for (const path of ["/review", "/review?tab=flags", "/review?tab=log", "/notifications", "/reactions/MAR04394"]) {
+  for (const path of ["/review", "/review?tab=flags", "/review?tab=log", "/notifications", "/reactions/MAR04394", "/beta/responses"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).exclude("canvas").analyze();
