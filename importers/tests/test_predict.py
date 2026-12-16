@@ -1,4 +1,4 @@
-from pathways_import import predict
+from pathways_import import chemistry, predict
 from pathways_import.enrich import Activity
 from pathways_import.predict import Enzyme, ReactionFacts
 
@@ -170,3 +170,85 @@ def test_similarity_benchmark_reports_the_hard_case_separately():
 
 def test_similarity_benchmark_needs_enough_known_answers():
     assert predict.evaluate_similarity([HEXOKINASE]) == []
+
+
+# ------------------------------------------------------------------ missing steps at dead ends
+
+
+def part(reaction: str, molecule: str, compartment: str, produce: bool, consume: bool) -> predict.Participation:
+    return predict.Participation(reaction, molecule, compartment, produce, consume)
+
+
+def met(id: str, name: str, smiles: str, formula: str) -> predict.Metabolite:
+    return predict.Metabolite(id, name, smiles, formula)
+
+
+GLC = met("MAM_GLC", "glucose", GLUCOSE, "C6H12O6")
+G6PM = met("MAM_G6P", "glucose-6-phosphate", G6P, "C6H13O9P")
+FRU = met("MAM_FRU", "fructose", FRUCTOSE, "C6H12O6")
+MOLECULES = {m.id: m for m in (GLC, G6PM, FRU)}
+
+
+def test_dead_ends_are_the_metabolites_that_can_only_flow_one_way():
+    flow = [
+        part("R1", "MAM_GLC", "c", True, False),  # only made
+        part("R2", "MAM_G6P", "c", True, True),  # reversible: fine
+    ]
+    assert predict.dead_ends_from(flow) == [predict.DeadEnd("MAM_GLC", "c", "consumer")]
+    # Taking a reaction away strands what it was the only producer of...
+    chain = flow + [part("R3", "MAM_G6P", "c", False, True)]
+    assert {d.molecule_id for d in predict.dead_ends_from(chain, frozenset({"R2"}))} == {"MAM_GLC", "MAM_G6P"}
+    # ...but a metabolite left with no reactions at all is simply gone from the model, not stranded.
+    assert {d.molecule_id for d in predict.dead_ends_from(flow, frozenset({"R2"}))} == {"MAM_GLC"}
+
+
+def test_a_missing_step_joins_two_stranded_metabolites_with_borrowed_chemistry():
+    # Somewhere else in the model, something already phosphorylates a sugar like this.
+    index = chemistry.SimilarityIndex({"MAR04394": chemistry.reaction_fingerprint([GLUCOSE], [G6P])})
+    dead = [predict.DeadEnd("MAM_GLC", "c", "consumer"), predict.DeadEnd("MAM_G6P", "c", "producer")]
+    rows = predict.missing_steps(dead, MOLECULES, index, {"MAR04394": "hexokinase"}, {"MAR04394": ["HK1"]})
+    assert {r.molecule_id for r in rows} == {"MAM_GLC", "MAM_G6P"}  # one step, both gaps
+    row = next(r for r in rows if r.molecule_id == "MAM_GLC")
+    assert row.suggests == "reaction" and row.gap_type == "dead_end_metabolite"
+    assert row.detail["from"] == "MAM_GLC" and row.detail["to"] == "MAM_G6P"
+    assert row.detail["partner_stranded"] is True
+    assert "hexokinase" in row.why and "HK1" in row.why
+    assert "how gap-filling guesses go wrong" in row.why
+
+
+def test_a_missing_step_needs_a_partner_and_chemistry_that_fits():
+    index = chemistry.SimilarityIndex({"MAR04394": chemistry.reaction_fingerprint([GLUCOSE], [G6P])})
+    only_one = [predict.DeadEnd("MAM_GLC", "c", "consumer")]
+    assert predict.missing_steps(only_one, MOLECULES, index, {}, {}) == []
+    # Same formula, so no step is needed between them: the filter drops the pair.
+    same_formula = [predict.DeadEnd("MAM_GLC", "c", "consumer"), predict.DeadEnd("MAM_FRU", "c", "producer")]
+    assert predict.missing_steps(same_formula, MOLECULES, index, {}, {}) == []
+    # Stranded in different compartments: a single reaction wouldn't join them.
+    apart = [predict.DeadEnd("MAM_GLC", "c", "consumer"), predict.DeadEnd("MAM_G6P", "m", "producer")]
+    assert predict.missing_steps(apart, MOLECULES, index, {}, {}) == []
+
+
+def test_the_missing_step_benchmark_puts_back_a_reaction_it_was_not_shown():
+    # A chain where R2 is the only maker of G6P and the only user of glucose: remove it and both strand.
+    flow = [
+        part("R1", "MAM_GLC", "c", True, False),
+        part("R2", "MAM_GLC", "c", False, True),
+        part("R2", "MAM_G6P", "c", True, False),
+        part("R3", "MAM_G6P", "c", False, True),
+    ]
+    index = chemistry.SimilarityIndex(
+        {
+            "R2": chemistry.reaction_fingerprint([GLUCOSE], [G6P]),  # hidden when R2 is the held-out one
+            "MAR_FRU": chemistry.reaction_fingerprint([FRUCTOSE], [F6P]),  # the same chemistry on another sugar
+        }
+    )
+    metrics = {
+        m.metric: m
+        for m in predict.evaluate_missing_steps(
+            flow, MOLECULES, index, {"MAR_FRU": "fructokinase"}, {}, min_cases=1
+        )
+    }
+    assert metrics["coverage"].value == 1.0
+    # R2 itself is hidden from the index, so the suggestion has to come from the other reaction.
+    assert metrics["hit_rate"].value == 1.0
+    assert metrics["hit_rate"].sample == 1

@@ -9,6 +9,9 @@ Methods so far:
 - reaction_similarity: an orphan reaction (nobody knows its enzyme) changes the same chemistry as
   a reaction some human enzyme is known to catalyze. The idea behind BridgIT: compare what the
   reaction does to the molecules, not which molecules it uses, and carry the enzyme across.
+- missing_step: one dead-end metabolite can only be made and another can only be used up, in the
+  same compartment, and a step from one to the other would be chemistry the model already does
+  somewhere. Classic gap-filling, with the model itself as the donor pool.
 - citation_hint: a reaction with no citation is already assigned to a gene, and UniProt's
   catalytic-activity annotation for that gene cites papers for exactly this chemistry (same
   Rhea reaction, or same EC number). Those papers are the obvious candidates for the missing
@@ -22,6 +25,8 @@ The numbers land in prediction_benchmark and show on /predictions/methods.
 from __future__ import annotations
 
 import logging
+import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,7 +43,8 @@ log = logging.getLogger(__name__)
 
 CITATION_HINT = "citation_hint"
 REACTION_SIMILARITY = "reaction_similarity"
-METHODS = (CITATION_HINT, REACTION_SIMILARITY)
+MISSING_STEP = "missing_step"
+METHODS = (CITATION_HINT, REACTION_SIMILARITY, MISSING_STEP)
 
 # How sure each kind of citation match is. A Rhea id is the same reaction; an EC number is the
 # same kind of chemistry, which the paper may describe for a different substrate.
@@ -316,6 +322,227 @@ def evaluate_similarity(
     ]
 
 
+# ------------------------------------------------------------------ missing steps at dead ends
+
+
+@dataclass
+class Metabolite:
+    id: str
+    name: str
+    smiles: str | None
+    formula: str | None
+
+
+@dataclass
+class Participation:
+    reaction_id: str
+    molecule_id: str
+    compartment_id: str
+    can_produce: bool
+    can_consume: bool
+
+
+@dataclass
+class DeadEnd:
+    molecule_id: str
+    compartment_id: str
+    needs: str  # 'producer' (only consumed here) or 'consumer' (only produced here)
+
+
+def dead_ends_from(flow: list[Participation], skip_reactions: frozenset[str] = frozenset()) -> list[DeadEnd]:
+    """Which metabolites can only be made, or only be used up, with some reactions taken away.
+
+    The same rule the gap view uses, in Python, so a benchmark can ask what would happen if a
+    reaction we know about were missing.
+    """
+    state: dict[tuple[str, str], list[bool]] = {}
+    for p in flow:
+        if p.reaction_id in skip_reactions:
+            continue
+        s = state.setdefault((p.molecule_id, p.compartment_id), [False, False])
+        s[0] = s[0] or p.can_produce
+        s[1] = s[1] or p.can_consume
+    out = []
+    for (mol, comp), (produced, consumed) in state.items():
+        if produced and consumed:
+            continue
+        out.append(DeadEnd(mol, comp, "producer" if consumed else "consumer"))
+    return out
+
+
+def _atoms(formula: str | None) -> Counter[str]:
+    """Element counts from a formula like C6H12O6, ignoring anything exotic."""
+    return Counter(
+        {el: int(n or 1) for el, n in re.findall(r"([A-Z][a-z]?)(\d*)", formula or "") if el}
+    )
+
+
+def _close_enough(a: Metabolite, b: Metabolite, max_difference: int = 12) -> bool:
+    """A cheap filter before the chemistry: one enzymatic step rarely rebuilds a molecule."""
+    diff = _atoms(a.formula) - _atoms(b.formula)
+    other = _atoms(b.formula) - _atoms(a.formula)
+    changed = sum(n for el, n in (diff + other).items() if el != "H")
+    return 0 < changed <= max_difference
+
+
+def missing_steps(
+    dead_ends: list[DeadEnd],
+    molecules: dict[str, Metabolite],
+    index: chemistry.SimilarityIndex,
+    reference_names: dict[str, str],
+    reference_enzymes: dict[str, list[str]],
+    exclude: frozenset[str] = frozenset(),
+    per_gap: int = 2,
+) -> list[Prediction]:
+    """A reaction that would let a stranded metabolite carry flux, borrowing chemistry the model
+    already does somewhere.
+
+    For a metabolite that can only be made here, the missing step consumes it; for one that can
+    only be used up, the missing step makes it. The other end of that step has to be another
+    stranded metabolite in the same compartment, so one reaction would free two gaps at once.
+    Letting the other end be any metabolite in the compartment was tried and dropped: it answers
+    nearly every gap, but on the held-out test it picks the right partner 7% of the time, which is
+    a shortlist not worth reading (see docs/predictions.md).
+
+    Pairs are filtered by formula first (one enzymatic step rarely rebuilds a molecule), then
+    scored by how much a step between them looks like a reaction the model already has.
+    """
+    stranded: dict[str, list[DeadEnd]] = {}
+    for d in dead_ends:
+        if d.molecule_id in molecules and molecules[d.molecule_id].smiles:
+            stranded.setdefault(d.compartment_id, []).append(d)
+    dead_ids = {(d.compartment_id, d.molecule_id) for d in dead_ends}
+
+    out: list[Prediction] = []
+    for compartment, here in stranded.items():
+        partners = [molecules[d.molecule_id] for d in here]
+        found: dict[str, list[Prediction]] = {}
+        for d in here:
+            a = molecules[d.molecule_id]
+            best: list[Prediction] = []
+            for b in partners:
+                if a.id == b.id or not _close_enough(a, b):
+                    continue
+                # The step runs away from a metabolite that can only be made, and towards one
+                # that can only be used up.
+                src, dst = (a, b) if d.needs == "consumer" else (b, a)
+                fp = chemistry.reaction_fingerprint([src.smiles or ""], [dst.smiles or ""])
+                near = index.neighbours(fp, k=1, exclude=exclude)
+                if not near:
+                    continue
+                n = near[0]
+                both = (compartment, b.id) in dead_ids
+                enzymes = reference_enzymes.get(n.id, [])
+                score = round(min(0.8, n.similarity * (0.8 if both else 0.7)), 2)
+                why = (
+                    f"{a.name} can only be "
+                    + ("made" if d.needs == "consumer" else "used up")
+                    + f" in this compartment. A step {src.name} → {dst.name} would be "
+                    f"{round(n.similarity * 100)}% like {reference_names.get(n.id, n.id)} ({n.id})"
+                    + (f", which {', '.join(enzymes[:2])} catalyzes" if enzymes else "")
+                    + (
+                        f", and {b.name} is stranded here too, so one reaction would free both."
+                        if both
+                        else f", and {b.name} is already active in this compartment."
+                    )
+                    + " Nothing says this step is real: it is chemistry that fits a hole, which is how "
+                    "gap-filling guesses go wrong."
+                )
+                best.append(
+                    Prediction(
+                        method=MISSING_STEP,
+                        gap_type="dead_end_metabolite",
+                        suggests="reaction",
+                        value=b.id,
+                        label=f"A reaction {src.name} → {dst.name}",
+                        why=why,
+                        score=score,
+                        molecule_id=a.id,
+                        compartment_id=compartment,
+                        detail={
+                            "from": src.id,
+                            "to": dst.id,
+                            "partner": b.id,
+                            "partner_stranded": both,
+                            "like_reaction": n.id,
+                            "like_name": reference_names.get(n.id),
+                            "similarity": round(n.similarity, 3),
+                            "enzymes": enzymes[:3],
+                        },
+                    )
+                )
+            best.sort(key=lambda p: (-p.score, p.value))
+            found[a.id] = best[:per_gap]
+        for rows in found.values():
+            out.extend(rows)
+    return out
+
+
+def evaluate_missing_steps(
+    flow: list[Participation],
+    molecules: dict[str, Metabolite],
+    index: chemistry.SimilarityIndex,
+    names: dict[str, str],
+    enzymes: dict[str, list[str]],
+    sample: int = 400,
+    min_cases: int = MIN_BENCHMARK_CASES,
+) -> list[Metric]:
+    """Take away a reaction the model has, and see whether the method puts it back.
+
+    For each held-out reaction, the dead ends are recomputed as if it had never been there, the
+    reaction is hidden from the chemistry index too, and the method is scored on whether it
+    proposes a step between that reaction's own substrate and product.
+    """
+    pairs: dict[str, tuple[set[str], set[str]]] = {}
+    for p in flow:
+        subs, prods = pairs.setdefault(p.reaction_id, (set(), set()))
+        if p.can_consume:
+            subs.add(p.molecule_id)
+        if p.can_produce:
+            prods.add(p.molecule_id)
+    # Only simple steps: a reaction with a dozen participants is not what this method proposes.
+    simple = sorted(rid for rid, (s, p) in pairs.items() if 1 <= len(s) <= 3 and 1 <= len(p) <= 3)
+    if len(simple) < min_cases:
+        return []
+    cases = simple  # stops once `sample` removals have actually stranded something
+
+    before = {(d.molecule_id, d.compartment_id) for d in dead_ends_from(flow)}
+    answered = hits = eligible = 0
+    for rid in cases:
+        gone = frozenset({rid})
+        after = [d for d in dead_ends_from(flow, gone) if (d.molecule_id, d.compartment_id) not in before]
+        if not after:
+            continue  # taking it away broke nothing, so there is nothing to re-derive
+        eligible += 1
+        predictions = missing_steps(after, molecules, index, names, enzymes, exclude=gone)
+        if predictions:
+            answered += 1
+            subs, prods = pairs[rid]
+            if any(p.detail.get("from") in subs and p.detail.get("to") in prods for p in predictions):
+                hits += 1
+        if eligible >= sample:
+            break
+    return [
+        Metric(
+            MISSING_STEP,
+            "coverage",
+            (answered / eligible) if eligible else 0.0,
+            eligible,
+            f"Reactions taken out of the model one at a time, keeping the {eligible} whose removal actually "
+            f"stranded a metabolite: {answered} of those left two stranded metabolites this method could "
+            "join back up.",
+        ),
+        Metric(
+            MISSING_STEP,
+            "hit_rate",
+            (hits / answered) if answered else 0.0,
+            answered,
+            f"{hits} of those {answered} were proposed back: the method suggested a step between the very "
+            "metabolites of the reaction that had been removed.",
+        ),
+    ]
+
+
 # ------------------------------------------------------------------ measuring a method
 
 
@@ -477,6 +704,37 @@ def reaction_chemistry(conn: psycopg.Connection, only_orphans: bool = False) -> 
     return list(rows.values())
 
 
+def participant_flow(conn: psycopg.Connection) -> list[Participation]:
+    """Every participant of every metabolic reaction, and which way it can flow."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT f.reaction_id, f.molecule_id, f.compartment_id, f.can_produce, f.can_consume
+               FROM participant_flow f
+               JOIN reaction_kind k ON k.reaction_id = f.reaction_id AND k.kind = 'metabolic'
+               WHERE NOT EXISTS (SELECT 1 FROM placeholder_molecule pm WHERE pm.molecule_id = f.molecule_id)"""
+        )
+        out = [Participation(*row) for row in cur.fetchall()]
+    conn.commit()
+    return out
+
+
+def gap_dead_ends(conn: psycopg.Connection) -> set[tuple[str, str]]:
+    """The dead-end metabolites actually filed as gaps (artifacts and dismissals already left out)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT molecule_id, compartment_id FROM gap WHERE gap_type = 'dead_end_metabolite'")
+        out = {(mol, comp) for mol, comp in cur.fetchall()}
+    conn.commit()
+    return out
+
+
+def metabolites(conn: psycopg.Connection) -> dict[str, Metabolite]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, name, smiles, formula FROM molecule")
+        out = {mid: Metabolite(mid, name, smiles, formula) for mid, name, smiles, formula in cur.fetchall()}
+    conn.commit()
+    return out
+
+
 def load_predictions(conn: psycopg.Connection, method: str, predictions: list[Prediction], version: str | None) -> int:
     """Replace one method's predictions. Each method stands alone, so one failing leaves the rest."""
     with conn.transaction(), conn.cursor() as cur:
@@ -561,6 +819,25 @@ def run_all(
             load_predictions(conn, CITATION_HINT, citation_hints(reactions_needing_citations(conn), activities), None)
             if benchmark:
                 load_metrics(conn, evaluate_citations(reactions_with_citations(conn), activities))
+        if MISSING_STEP in want:
+            everything = reaction_chemistry(conn)
+            index = chemistry.SimilarityIndex(
+                {r.id: fp for r in everything if (fp := r.fingerprint())}
+            )
+            names = {r.id: r.name for r in everything}
+            enzymes = {r.id: [e.symbol or e.gene_id for e in r.enzymes] for r in everything}
+            mols = metabolites(conn)
+            flow = participant_flow(conn)
+            filed = gap_dead_ends(conn)
+            stranded = [d for d in dead_ends_from(flow) if (d.molecule_id, d.compartment_id) in filed]
+            load_predictions(
+                conn,
+                MISSING_STEP,
+                missing_steps(stranded, mols, index, names, enzymes),
+                None,
+            )
+            if benchmark:
+                load_metrics(conn, evaluate_missing_steps(flow, mols, index, names, enzymes))
         if REACTION_SIMILARITY in want:
             everything = reaction_chemistry(conn)
             orphan_ids = gap_reaction_ids(conn, "orphan_reaction")
