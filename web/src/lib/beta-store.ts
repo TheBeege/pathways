@@ -1,9 +1,9 @@
 /** Saving and reading beta tester feedback. Server only. */
-import crypto from "node:crypto";
 import { csvCell } from "./csv";
 import { isMissingTable, query, transaction } from "./db";
 import type { Viewer } from "./auth";
 import { CurationError } from "./curation";
+import { hashSender } from "./sender";
 import {
   BETA_LIMITS,
   BETA_QUESTIONS,
@@ -18,13 +18,6 @@ const MAX_NOTE = 2000;
 function clip(v: FormDataEntryValue | null | undefined, max = MAX_NOTE): string | undefined {
   const s = typeof v === "string" ? v.trim().slice(0, max) : "";
   return s || undefined;
-}
-
-/** A keyed hash of the sender's address, so the address itself is never stored. */
-export function hashSender(ip: string | null): string | null {
-  if (!ip) return null;
-  const key = process.env.AUTH_SECRET || "pathways-demo-secret-not-for-production";
-  return crypto.createHmac("sha256", key).update(`beta:${ip}`).digest("base64url").slice(0, 22);
 }
 
 export interface ParsedFeedback {
@@ -73,17 +66,29 @@ export function parseFeedback(form: FormData): ParsedFeedback {
 }
 
 export async function saveFeedback(fb: ParsedFeedback, user: Viewer | null, ip: string | null): Promise<number> {
-  const ipHash = hashSender(ip);
+  const ipHash = hashSender(ip, "beta");
   try {
     return await transaction(async (q) => {
-      const [row] = await q(
-        `SELECT count(*)::int AS total,
-                count(*) FILTER (WHERE ($1::text IS NOT NULL AND ip_hash = $1) OR ($2::text IS NOT NULL AND user_id = $2))::int AS mine
-         FROM beta_feedback WHERE created_at > now() - interval '24 hours'`,
-        [ipHash, user?.id ?? null],
-      );
-      if ((row.mine as number) >= BETA_LIMITS.perSender || (row.total as number) >= BETA_LIMITS.total) {
-        throw new CurationError("We've had a lot of feedback today. Please try again tomorrow, or email it to us.");
+      if (user) {
+        const [row] = await q(
+          `SELECT count(*)::int AS n FROM beta_feedback WHERE user_id = $1 AND created_at > now() - interval '24 hours'`,
+          [user.id],
+        );
+        if ((row.n as number) >= BETA_LIMITS.perUser) {
+          throw new CurationError("You've sent a lot of feedback today. Please email the rest to us, or try again tomorrow.");
+        }
+      } else {
+        const [row] = await q(
+          `SELECT count(*)::int AS total,
+                  count(*) FILTER (WHERE $1::text IS NOT NULL AND ip_hash = $1)::int AS mine
+           FROM beta_feedback WHERE user_id IS NULL AND created_at > now() - interval '24 hours'`,
+          [ipHash],
+        );
+        if ((row.mine as number) >= BETA_LIMITS.perAddress || (row.total as number) >= BETA_LIMITS.anonymousTotal) {
+          throw new CurationError(
+            "We've had a lot of feedback from this network today. Please sign in and send it again, or email it to us.",
+          );
+        }
       }
       const [r] = await q(
         `INSERT INTO beta_feedback (track, answers, rating, name, email, follow_up, user_id, ip_hash)
@@ -170,10 +175,10 @@ export function feedbackCsv(rows: FeedbackRow[]): string {
 }
 
 /** Feedback can hold email addresses, so only admins read it (and curators on demo sites without ORCID). */
+/**
+ * Responses hold testers' names and emails, so only admins read them. Not demo curators: a Vercel preview runs
+ * in demo mode on a copy of the production database.
+ */
 export async function canReadFeedback(user: Viewer | null): Promise<boolean> {
-  if (!user) return false;
-  if (user.role === "admin") return true;
-  const { demoCuratorsAllowed } = await import("./auth");
-  const { isCurator } = await import("./domain");
-  return demoCuratorsAllowed && isCurator(user.role);
+  return user?.role === "admin";
 }

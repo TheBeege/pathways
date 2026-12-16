@@ -1,3 +1,18 @@
-ignoredBuiltDependencies:
-  - sharp
-  - unrs-resolver
+# Packages whose install scripts may run. All three were skipped under
+# pnpm 10 as well and work without them (prebuilt binaries ship as
+# optional dependencies).
+allowBuilds:
+  esbuild: false
+  sharp: false
+  unrs-resolver: false
+
+# pnpm 12 holds back packages published less than a day ago (a supply-chain
+# guard). Next.js 16.5.2 is a security release, so it and its companions are
+# let through.
+minimumReleaseAgeExclude:
+  - next
+  - '@next/*'
+  - eslint-config-next
+  - '@babel/*'
+  - '@typescript-eslint/*'
+  - typescript-eslint

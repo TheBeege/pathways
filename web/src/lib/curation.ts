@@ -12,7 +12,7 @@ import {
   isCurator,
   parseCitation,
 } from "./domain";
-import type { Viewer } from "./auth";
+import { isDemoId, orcidEnabled, type Viewer } from "./auth";
 import { notify, notifyWatchers } from "./notify";
 
 export interface SubmissionInput {
@@ -39,6 +39,8 @@ async function acceptedCount(q: Query, userId: string): Promise<number> {
 
 /** How much this user's review counts. */
 export async function voteWeight(q: Query, user: Viewer): Promise<number> {
+  // Once real sign-in is on, throwaway demo accounts (ALLOW_DEMO_SIGNIN on a preview) can vote but never decide.
+  if (orcidEnabled && isDemoId(user.id)) return 0;
   if (isCurator(user.role)) return VOTE_WEIGHT.curator;
   return (await acceptedCount(q, user.id)) >= TRUSTED_AFTER ? VOTE_WEIGHT.trusted : VOTE_WEIGHT.member;
 }
@@ -136,6 +138,14 @@ export async function createSubmission(user: Viewer, input: SubmissionInput): Pr
 
   return transaction(async (q) => {
     await checkRate(q, user, "submissions");
+    // Stale or tampered forms: say so instead of failing on a foreign key.
+    const exists = async (table: "reaction" | "molecule" | "compartment", id: string | null | undefined) =>
+      !id || (await q(`SELECT 1 FROM ${table} WHERE id = $1`, [id])).length > 0;
+    if (!(await exists("reaction", input.reactionId))) throw new CurationError("That reaction could not be found. Please reload the page.");
+    if (!(await exists("molecule", input.moleculeId))) throw new CurationError("That molecule could not be found. Please reload the page.");
+    if (!(await exists("compartment", input.compartmentId))) {
+      throw new CurationError("That compartment could not be found. Please reload the page.");
+    }
     if (input.geneId) {
       const [gene] = await q(`SELECT id FROM gene WHERE id = $1`, [input.geneId]);
       if (!gene) throw new CurationError("Unknown gene.");

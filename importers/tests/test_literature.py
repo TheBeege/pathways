@@ -142,3 +142,72 @@ def test_run_ignores_low_confidence_and_made_up_quotes(conn):
         conn, StaticExtractor(Verdict(True, 0.95, "HK1", "Not in the abstract", "")), search=search, pause=0
     )
     assert fake.suggestions == 0
+
+
+class CheckingExtractor:
+    """Records whether a transaction was open while 'calling Claude', and can fail some papers."""
+
+    def __init__(self, conn, verdict, fail_pmids=()):
+        self.conn = conn
+        self.verdict = verdict
+        self.fail_pmids = set(fail_pmids)
+        self.open_during_call = []
+
+    def judge(self, gap, paper):
+        self.open_during_call.append(self.conn.info.transaction_status != psycopg.pq.TransactionStatus.IDLE)
+        if paper.pmid in self.fail_pmids:
+            raise RuntimeError("API error")
+        return self.verdict
+
+
+def test_run_holds_no_transaction_across_calls_and_skips_failed_papers(conn):
+    abstract = "Recombinant human HK1 phosphorylates glucose to glucose-6-phosphate."
+    papers = [Paper("1", None, "Bad", abstract), Paper("2", None, "Good", abstract)]
+    verdict = Verdict(True, 0.9, "HK1", "Recombinant human HK1 phosphorylates glucose", "Direct assay.")
+    extractor = CheckingExtractor(conn, verdict, fail_pmids={"1"})
+    stats = literature.run(conn, extractor, search=lambda q, page_size: papers, pause=0)
+    assert extractor.open_during_call and not any(extractor.open_during_call)
+    assert stats.suggestions >= 1 and any(f.endswith(":1") for f in stats.failed)
+    assert conn.execute("SELECT citation FROM submission WHERE origin = 'literature'").fetchall() == [("2",)]
+
+
+def test_run_retries_gap_next_time_when_every_paper_failed(conn):
+    papers = [Paper("1", None, "Bad", "x")]
+    extractor = CheckingExtractor(conn, None, fail_pmids={"1"})
+    stats = literature.run(conn, extractor, search=lambda q, page_size: papers, pause=0)
+    assert stats.gaps >= 1 and stats.suggestions == 0
+    assert conn.execute("SELECT count(*) FROM literature_search").fetchone()[0] == 0
+
+
+def test_run_stops_after_many_failing_gaps(conn):
+    def down(q, page_size):
+        raise OSError("Europe PMC is down")
+
+    # Only one gap is searchable in the fixture, so stop after the first failure.
+    with pytest.raises(literature.TooManyFailures):
+        literature.run(conn, StaticExtractor(None), search=down, pause=0, max_failures_in_a_row=1)
+
+
+def test_run_reconnects_when_the_connection_drops(conn):
+    url = os.environ["TEST_DATABASE_URL"]
+    abstract = "Recombinant human HK1 phosphorylates glucose to glucose-6-phosphate."
+    verdict = Verdict(True, 0.9, "HK1", "Recombinant human HK1 phosphorylates glucose", "Direct assay.")
+    first = psycopg.connect(url)
+    reconnected = []
+
+    def reconnect():
+        c = psycopg.connect(url)
+        reconnected.append(c)
+        return c
+
+    def search(q, page_size):
+        first.close()  # what Neon does to a connection left idle too long
+        return [Paper("12345", None, "Hexokinase", abstract)]
+
+    try:
+        stats = literature.run(first, StaticExtractor(verdict), search=search, pause=0, reconnect=reconnect)
+    finally:
+        for c in reconnected:
+            c.close()
+    assert reconnected and stats.suggestions >= 1
+    assert conn.execute("SELECT count(*) FROM submission WHERE origin = 'literature'").fetchone()[0] >= 1
