@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import crypto from "node:crypto";
-import { demoCuratorsAllowed, getUser, orcidEnabled, signIn, signOut } from "@/lib/auth";
+import { demoCuratorsAllowed, demoSignInAllowed, getUser, signIn, signOut } from "@/lib/auth";
 import {
   castVote,
   createSubmission,
@@ -35,7 +35,7 @@ function formId(form: FormData, field: string): number {
 }
 
 export async function demoSignInAction(_: unknown, form: FormData): Promise<{ error?: string }> {
-  if (orcidEnabled && process.env.ALLOW_DEMO_SIGNIN !== "true") {
+  if (!demoSignInAllowed) {
     return { error: "Demo sign-in is turned off. Please sign in with ORCID." };
   }
   const name = String(form.get("name") ?? "").trim().slice(0, 60);
@@ -209,12 +209,16 @@ export async function compareOverlayAction(
 export async function createOverlayShareAction(
   payload: unknown,
 ): Promise<{ token: string; deleteKey: string; expiresAt: string } | { error: string }> {
-  const { cleanShare, createShare } = await import("@/lib/overlay-share");
+  const { cleanShare, createShare, ShareLimitError } = await import("@/lib/overlay-share");
   const clean = cleanShare(payload);
   if (!clean) return { error: "There's nothing to share, or the list is too long to share." };
   try {
-    return await createShare(clean);
-  } catch {
+    const user = await getUser();
+    const { clientIp, hashSender } = await import("@/lib/sender");
+    return await createShare(clean, user ? { userId: user.id } : { ipHash: hashSender(await clientIp(), "share") });
+  } catch (err) {
+    if (err instanceof ShareLimitError) return { error: err.message };
+    console.error("Couldn't create an overlay share link", err);
     return { error: "Couldn't create a link. Please try again." };
   }
 }
@@ -305,10 +309,9 @@ export async function restoreGapAction(_: ActionState, form: FormData): Promise<
 export async function betaFeedbackAction(_: ActionState, form: FormData): Promise<ActionState> {
   // A hidden field people never see. Bots that fill every field get a quiet "thanks".
   if (String(form.get("website") ?? "")) return { ok: true, at: Date.now() };
-  const { headers } = await import("next/headers");
   const { parseFeedback, saveFeedback } = await import("@/lib/beta-store");
-  const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null;
+  const { clientIp } = await import("@/lib/sender");
+  const ip = await clientIp();
   const user = await getUser();
   try {
     await saveFeedback(parseFeedback(form), user, ip);

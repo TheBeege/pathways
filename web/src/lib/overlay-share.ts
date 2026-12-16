@@ -3,7 +3,7 @@
  * random token, and they expire. Nothing is stored unless the user asks for a link.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { query } from "./db";
+import { query, transaction } from "./db";
 
 export interface SharedOverlay {
   name: string;
@@ -16,6 +16,22 @@ export interface SharedOverlay {
 }
 
 export const SHARE_DAYS = 30;
+
+/**
+ * Per day: links one signed-in person can make, and links one network address can make without signing in.
+ * Storage: bytes everyone together can add in a day, and the most stored at once (Neon's free tier is 0.5 GB).
+ */
+export const SHARE_LIMITS = {
+  perUser: 30,
+  perAddress: 5,
+  dailyBytes: 25_000_000,
+  storedBytes: 150_000_000,
+} as const;
+
+export class ShareLimitError extends Error {}
+
+/** Who made a link: a signed-in user id, or a keyed hash of an anonymous sender's address. */
+export type ShareOwner = { userId: string } | { ipHash: string | null };
 const MAX_CHARS = 800_000;
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -41,17 +57,44 @@ export function cleanShare(v: unknown): SharedOverlay | null {
   return out;
 }
 
-export async function createShare(payload: SharedOverlay): Promise<{ token: string; deleteKey: string; expiresAt: string }> {
+export async function createShare(
+  payload: SharedOverlay,
+  by: ShareOwner,
+): Promise<{ token: string; deleteKey: string; expiresAt: string }> {
   const token = randomBytes(12).toString("base64url");
   const deleteKey = randomBytes(18).toString("base64url");
-  await query(`DELETE FROM overlay_share WHERE expires_at < now()`);
-  const rows = await query(
-    `INSERT INTO overlay_share (token, payload, delete_key_hash, expires_at)
-     VALUES ($1, $2::jsonb, $3, now() + make_interval(days => $4::int))
-     RETURNING expires_at`,
-    [token, JSON.stringify(payload), hash(deleteKey), SHARE_DAYS],
-  );
-  return { token, deleteKey, expiresAt: new Date(rows[0].expires_at).toISOString() };
+  const json = JSON.stringify(payload);
+  const bytes = Buffer.byteLength(json);
+  const signedIn = "userId" in by;
+  const owner = signedIn ? `user:${by.userId}` : `ip:${by.ipHash ?? "unknown"}`;
+  return transaction(async (q) => {
+    await q(`DELETE FROM overlay_share WHERE expires_at < now()`);
+    const [row] = await q(
+      `SELECT count(*) FILTER (WHERE owner = $1 AND created_at > now() - interval '24 hours')::int AS mine,
+              COALESCE(sum(bytes) FILTER (WHERE created_at > now() - interval '24 hours'), 0)::bigint AS today,
+              COALESCE(sum(bytes), 0)::bigint AS stored
+       FROM overlay_share`,
+      [owner],
+    );
+    const limit = signedIn ? SHARE_LIMITS.perUser : SHARE_LIMITS.perAddress;
+    if ((row.mine as number) >= limit) {
+      throw new ShareLimitError(
+        signedIn
+          ? `You've made ${limit} share links today. Please try again tomorrow.`
+          : `This network has made ${limit} share links today. Sign in to make more, or try again tomorrow.`,
+      );
+    }
+    if (Number(row.today) + bytes > SHARE_LIMITS.dailyBytes || Number(row.stored) + bytes > SHARE_LIMITS.storedBytes) {
+      throw new ShareLimitError("Share links are full for today. Please try again tomorrow, or send the list itself.");
+    }
+    const rows = await q(
+      `INSERT INTO overlay_share (token, payload, delete_key_hash, expires_at, owner, bytes)
+       VALUES ($1, $2::jsonb, $3, now() + make_interval(days => $4::int), $5, $6)
+       RETURNING expires_at`,
+      [token, json, hash(deleteKey), SHARE_DAYS, owner, bytes],
+    );
+    return { token, deleteKey, expiresAt: new Date(rows[0].expires_at as string).toISOString() };
+  });
 }
 
 export async function getShare(token: string): Promise<{ payload: SharedOverlay; expiresAt: string } | null> {
