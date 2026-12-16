@@ -88,6 +88,17 @@ def _fetch(url: str, target: Path, attempts: int = 4, timeout: int = 120) -> Non
             time.sleep(5 * attempt)
 
 
+def refresh_gap(cur: psycopg.Cursor) -> None:
+    """Refresh the gap view without blocking the site's readers (CONCURRENTLY) once migration
+    020's unique index exists and the view is populated; a plain refresh otherwise."""
+    cur.execute(
+        "SELECT ispopulated AND to_regclass('public.gap_key') IS NOT NULL FROM pg_matviews "
+        "WHERE schemaname = 'public' AND matviewname = 'gap'"
+    )
+    row = cur.fetchone()
+    cur.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY gap" if row and row[0] else "REFRESH MATERIALIZED VIEW gap")
+
+
 def slugify(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
@@ -475,7 +486,7 @@ def load(conn: psycopg.Connection, model: Model, allow_community_loss: bool = Fa
         ).fetchone()[0]
         if lost:
             log.warning("%d evidence rows pointed at links this Human-GEM version no longer has; dropped", lost)
-        cur.execute("REFRESH MATERIALIZED VIEW gap")
+        refresh_gap(cur)
         cur.execute("SELECT to_regclass('public.gap_left_out') IS NOT NULL")
         if cur.fetchone()[0]:
             cur.execute("REFRESH MATERIALIZED VIEW gap_left_out")

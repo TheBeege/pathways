@@ -1,0 +1,11 @@
+-- Let the gap view refresh without blocking readers (code review #16).
+--
+-- A plain REFRESH MATERIALIZED VIEW takes an ACCESS EXCLUSIVE lock until its transaction
+-- commits, so every accepted contribution or dismissal, and the whole Human-GEM import, made
+-- the gap board, pathway pages and the API wait. REFRESH ... CONCURRENTLY only blocks other
+-- writers, but needs a unique index on plain columns covering every row.
+--
+-- Each branch of the view yields one row per reaction or per (molecule, compartment) for its
+-- gap type, so these four columns identify a row. Any migration that recreates the gap view
+-- must recreate this index too; the app falls back to a plain refresh if it's missing.
+CREATE UNIQUE INDEX gap_key ON gap (gap_type, reaction_id, molecule_id, compartment_id) NULLS NOT DISTINCT;

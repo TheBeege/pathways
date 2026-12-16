@@ -89,7 +89,14 @@ export async function queryOne<T extends Row = Row>(text: string, params: unknow
 /** Run statements in a transaction. Use the query function passed in, not the global one. */
 export async function transaction<T>(fn: (q: Query) => Promise<T>): Promise<T> {
   const { transaction: tx } = await db();
-  return tx(fn);
+  let refresh = false;
+  const result = await tx(async (q) => {
+    const out = await fn(q);
+    refresh = gapRefreshWanted.has(q);
+    return out;
+  });
+  if (refresh) await refreshGapView();
+  return result;
 }
 
 const tableChecks = new Map<string, { at: number; ok: Promise<boolean> }>();
@@ -125,4 +132,33 @@ export function isMissingTable(err: unknown): boolean {
 export function isMissingSchema(err: unknown): boolean {
   const code = (err as { code?: string } | null)?.code;
   return code === "42P01" || code === "42703" || /does not exist/.test(String(err));
+}
+
+/** Transactions that changed what the gap view shows, by their query function. */
+const gapRefreshWanted = new WeakSet<Query>();
+
+/**
+ * Ask for the gap view to be refreshed once this transaction commits. Refreshing inside the
+ * write transaction held the view's lock alongside the transaction's row locks, which blocked
+ * readers and let two curators' accept and revert deadlock (code review #16).
+ */
+export function refreshGapAfterCommit(q: Query): void {
+  gapRefreshWanted.add(q);
+}
+
+/**
+ * Refresh the gap view on its own. CONCURRENTLY (readers aren't blocked) once migration 021's
+ * unique index exists and the view is populated; a plain refresh otherwise. A failure is logged,
+ * not thrown: the change it follows is already committed, and the next refresh catches up.
+ */
+export async function refreshGapView(): Promise<void> {
+  try {
+    const row = await queryOne(
+      `SELECT ispopulated AND to_regclass('public.gap_key') IS NOT NULL AS ok FROM pg_matviews
+        WHERE schemaname = 'public' AND matviewname = 'gap'`,
+    );
+    await query(row?.ok ? `REFRESH MATERIALIZED VIEW CONCURRENTLY gap` : `REFRESH MATERIALIZED VIEW gap`);
+  } catch (err) {
+    console.error("Refreshing the gap view failed", err);
+  }
 }

@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { query, queryOne, transaction, type Query } from "./db";
+import { query, queryOne, refreshGapAfterCommit, transaction, type Query } from "./db";
 import {
   ACCEPT_SCORE,
   GAP_TYPES,
@@ -191,7 +191,7 @@ async function resolve(q: Query, sub: Record<string, unknown>, status: Decision,
      WHERE id = $1`,
     [id, status, by?.id ?? null, note ?? null, JSON.stringify(applied)],
   );
-  if (status === "accepted") await q(`REFRESH MATERIALIZED VIEW gap`);
+  if (status === "accepted") refreshGapAfterCommit(q);
   const label = await targetLabel(q, sub);
   await notify(q, {
     userId: sub.user_id as string,
@@ -282,7 +282,7 @@ async function revertIn(q: Query, user: Viewer, sub: Record<string, unknown>, no
      WHERE id = $1`,
     [id, user.id, note],
   );
-  await q(`REFRESH MATERIALIZED VIEW gap`);
+  refreshGapAfterCommit(q);
   await notify(q, {
     userId: sub.user_id as string,
     kind: "reverted",
