@@ -218,11 +218,11 @@ def test_papers_fetch_outside_a_transaction_in_chunks(conn, monkeypatch, tmp_pat
 
 
 def test_run_all_reconnects_when_the_connection_drops_during_a_download(conn, monkeypatch, tmp_path):  # noqa: F811
-    import os
-
     import psycopg
 
-    url = os.environ["TEST_DATABASE_URL"]
+    from .conftest import database_url
+
+    url = database_url()
     doomed = psycopg.connect(url)
 
     def fake_download(url_, dest, refresh=False):

@@ -100,6 +100,11 @@ def test_run_stores_summary_and_route_and_keeps_curator_edits(conn, monkeypatch,
     assert s.run(conn, tmp_path, fetch=down, metabolism={"R-HSA-70171"}) == (0, 1)
     assert conn.execute("SELECT count(*) FROM pathway_summary").fetchone()[0] == 1
 
+    # Reactome answers but has no record or no text: skip it and keep the stored summary too.
+    for empty in (None, {"summation": []}):
+        assert s.run(conn, tmp_path, fetch=lambda *a, e=empty: e, metabolism={"R-HSA-70171"}) == (0, 1)
+        assert conn.execute("SELECT text FROM pathway_summary").fetchone()[0].startswith("The reactions of glycolysis")
+
 
 def test_fetch_gives_up_when_reactome_is_down(monkeypatch, tmp_path):
     def unavailable(req, timeout):

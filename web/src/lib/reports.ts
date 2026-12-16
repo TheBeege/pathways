@@ -1,7 +1,7 @@
 /** Problem reports on reactions, metabolites and genes. Curators resolve or dismiss them. */
-import { query, queryOne, transaction } from "./db";
+import { isMissingTable, query, queryOne, transaction } from "./db";
 import type { Viewer } from "./auth";
-import { CurationError } from "./curation";
+import { assertActive, CurationError } from "./curation";
 import { notify } from "./notify";
 import {
   RATE_LIMITS,
@@ -11,15 +11,6 @@ import {
   type ReportProblem,
   type ReportTarget,
 } from "./domain";
-
-/**
- * True when the database hasn't had migration 008 yet (the report table is missing). The site
- * then hides existing reports instead of failing, until the migration runs.
- */
-function missingTable(err: unknown): boolean {
-  const e = err as { code?: string; message?: string };
-  return e?.code === "42P01" || /relation "report" does not exist/.test(e?.message ?? "");
-}
 
 export const REPORT_TARGETS: ReportTarget[] = ["reaction", "molecule", "gene"];
 
@@ -38,7 +29,7 @@ export interface ReportInput {
 const TARGET_TABLE: Record<ReportTarget, string> = { reaction: "reaction", molecule: "molecule", gene: "gene" };
 
 export async function createReport(user: Viewer, input: ReportInput): Promise<number> {
-  if (user.role === "banned") throw new CurationError("Your account can't contribute right now. Contact a curator.");
+  assertActive(user);
   if (!REPORT_PROBLEMS[input.problem].targets.includes(input.targetKind)) {
     throw new CurationError("That kind of problem doesn't apply here.");
   }
@@ -52,7 +43,7 @@ export async function createReport(user: Viewer, input: ReportInput): Promise<nu
   try {
     return await insertReport(user, input, details, citation);
   } catch (err) {
-    if (missingTable(err)) throw new CurationError("Problem reports aren't switched on yet. Please try again later.");
+    if (isMissingTable(err)) throw new CurationError("Problem reports aren't switched on yet. Please try again later.");
     throw err;
   }
 }
@@ -168,7 +159,7 @@ export async function listReports(opts: {
   try {
     return await runList(where, params, limit);
   } catch (err) {
-    if (missingTable(err)) return [];
+    if (isMissingTable(err)) return [];
     throw err;
   }
 }
@@ -198,7 +189,7 @@ export async function openReportCount(): Promise<number> {
     const row = await queryOne(`SELECT count(*)::int AS n FROM report WHERE status = 'open'`);
     return (row?.n as number) ?? 0;
   } catch (err) {
-    if (missingTable(err)) return 0;
+    if (isMissingTable(err)) return 0;
     throw err;
   }
 }

@@ -65,11 +65,13 @@ jobs:
           package_json_file: web/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+        if: matrix.db == 'pglite'
+      - run: pnpm typecheck
         if: matrix.db == 'pglite'
       # Migrations, then the snapshot's rows, into the empty Postgres (before the build, which reads it).
       - run: pnpm snapshot:to-postgres

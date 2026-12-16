@@ -1,6 +1,6 @@
 name: Sync data
 
-# Re-imports Human-GEM, then UniProt, Human Protein Atlas, Reactome, NCBI gene2pubmed and
+# Re-imports the pinned Human-GEM release (human_gem.RELEASE; see docs/human-gem-upgrades.md), then UniProt, Human Protein Atlas, Reactome, NCBI gene2pubmed and
 # Europe PMC paper records, then the gap-quality checks (Human-GEM QC,
 # fixes on Human-GEM's develop branch, enzyme hints), every week, and records a landscape snapshot for /landscape.
 # Needs a DATABASE_URL repository secret (e.g. the Neon connection string).

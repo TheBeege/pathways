@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getUser, isOrcid } from "@/lib/auth";
 import { getUserProfile, listSubmissions, viewerInfo } from "@/lib/curation";
-import { breakdown, creditEvents, leaderboard, milestones, pathwaysWorkedOn, reviewRecord } from "@/lib/credit";
+import { breakdown, contributorRank, creditEvents, milestones, pathwaysWorkedOn, reviewRecord } from "@/lib/credit";
 import { listPathways } from "@/lib/data";
 import { query } from "@/lib/db";
 import { CREDIT_ACTIVITIES } from "@/lib/domain";
@@ -25,16 +25,15 @@ export default async function ContributorPage({ params }: PageProps<"/contributo
   const [profile, viewer] = await Promise.all([getUserProfile(id), getUser()]);
   if (!profile) notFound();
   const own = viewer?.id === id;
-  const [submissions, events, board, record, worked] = await Promise.all([
+  const [submissions, events, rank, record, worked] = await Promise.all([
     listSubmissions({ userId: id, viewerId: viewer?.id }),
     creditEvents({ userId: id }),
-    leaderboard({ limit: 10000 }),
+    contributorRank(id),
     reviewRecord(query, id),
     own ? pathwaysWorkedOn(id) : Promise.resolve([]),
   ]);
   const earned = (await milestones(id, events)).filter((m) => m.earned);
   const points = events.reduce((s, e) => s + e.points, 0);
-  const rank = board.findIndex((r) => r.id === id);
   const parts = breakdown(events);
   const accepted = submissions.filter((s) => s.status === "accepted").length;
 
@@ -76,7 +75,7 @@ export default async function ContributorPage({ params }: PageProps<"/contributo
       )}
       <div className="mt-6 grid grid-cols-2 gap-6 sm:grid-cols-4">
         <Stat value={points} label="points" />
-        <Stat value={rank >= 0 ? `#${rank + 1}` : "–"} label="rank, all time" />
+        <Stat value={rank ? `#${rank}` : "–"} label="rank, all time" />
         <Stat value={accepted} label="accepted contributions" />
         <Stat
           value={record.decided ? `${Math.round((record.confirmed / record.decided) * 100)}%` : "–"}

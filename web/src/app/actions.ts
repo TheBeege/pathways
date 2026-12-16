@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { runAction } from "@/lib/run-action";
 import { redirect } from "next/navigation";
 import crypto from "node:crypto";
 import { demoCuratorsAllowed, demoSignInAllowed, getUser, signIn, signOut } from "@/lib/auth";
@@ -120,24 +121,13 @@ export interface ActionState {
   error?: string;
 }
 
-async function run(fn: () => Promise<unknown>): Promise<ActionState> {
-  try {
-    await fn();
-  } catch (err) {
-    if (err instanceof CurationError) return { error: err.message };
-    throw err;
-  }
-  revalidatePath("/", "layout");
-  return { ok: true, at: Date.now() };
-}
-
 /** Curator tools: accept, reject or revert a submission directly. */
 export async function moderateAction(_: ActionState, form: FormData): Promise<ActionState> {
   const user = await getUser();
   if (!user) return { error: "Please sign in." };
   const op = String(form.get("op"));
   const note = (form.get("note") as string) || null;
-  return run(() =>
+  return runAction(() =>
     op === "revert"
       ? revertSubmission(user, formId(form, "submissionId"), note)
       : curatorDecide(user, formId(form, "submissionId"), op === "accept" ? "accepted" : "rejected", note),
@@ -147,14 +137,14 @@ export async function moderateAction(_: ActionState, form: FormData): Promise<Ac
 export async function flagAction(_: ActionState, form: FormData): Promise<ActionState> {
   const user = await getUser();
   if (!user) return { error: "Please sign in to flag." };
-  return run(() => flagSubmission(user, formId(form, "submissionId"), String(form.get("reason") ?? "")));
+  return runAction(() => flagSubmission(user, formId(form, "submissionId"), String(form.get("reason") ?? "")));
 }
 
 export async function resolveFlagAction(_: ActionState, form: FormData): Promise<ActionState> {
   const user = await getUser();
   if (!user) return { error: "Please sign in." };
   const outcome = form.get("outcome") === "upheld" ? "upheld" : "dismissed";
-  return run(() => resolveFlag(user, formId(form, "flagId"), outcome, (form.get("note") as string) || null));
+  return runAction(() => resolveFlag(user, formId(form, "flagId"), outcome, (form.get("note") as string) || null));
 }
 
 export async function setRoleAction(_: ActionState, form: FormData): Promise<ActionState> {
@@ -162,7 +152,7 @@ export async function setRoleAction(_: ActionState, form: FormData): Promise<Act
   if (!user) return { error: "Please sign in." };
   const role = String(form.get("role")) as Role;
   if (!ROLES.includes(role)) return { error: "Unknown role." };
-  return run(() => setRole(user, String(form.get("userId")), role));
+  return runAction(() => setRole(user, String(form.get("userId")), role));
 }
 
 export async function watchAction(_: ActionState, form: FormData): Promise<ActionState> {
@@ -170,7 +160,7 @@ export async function watchAction(_: ActionState, form: FormData): Promise<Actio
   if (!user) return { error: "Please sign in to follow updates." };
   const kind = String(form.get("kind")) as WatchKind;
   if (!WATCH_KINDS.includes(kind)) return { error: "Unknown item." };
-  return run(() => setWatch(user.id, kind, String(form.get("id")), form.get("on") === "1"));
+  return runAction(() => setWatch(user.id, kind, String(form.get("id")), form.get("on") === "1"));
 }
 
 export async function markReadAction() {
@@ -232,7 +222,7 @@ export async function saveLayoutAction(pathwayId: string, positions: Record<stri
   const user = await getUser();
   if (!user) return { error: "Please sign in." };
   const { saveLayout, resetLayout } = await import("@/lib/layouts");
-  return run(() => (positions ? saveLayout(user, pathwayId, positions) : resetLayout(user, pathwayId)));
+  return runAction(() => (positions ? saveLayout(user, pathwayId, positions) : resetLayout(user, pathwayId)));
 }
 
 /** Pathway enrichment for an overlay already stored in the browser. */
@@ -258,7 +248,7 @@ export async function reportProblemAction(_: ActionState, form: FormData): Promi
   const problem = String(form.get("problem") ?? "");
   if (!REPORT_TARGETS.includes(targetKind)) return { error: "Unknown item." };
   if (!isReportProblem(problem)) return { error: "Pick what kind of problem it is." };
-  return run(() =>
+  return runAction(() =>
     createReport(user, {
       targetKind,
       targetId: String(form.get("targetId") ?? ""),
@@ -274,7 +264,7 @@ export async function resolveReportAction(_: ActionState, form: FormData): Promi
   if (!user) return { error: "Please sign in." };
   const { resolveReport } = await import("@/lib/reports");
   const outcome = form.get("outcome") === "resolved" ? "resolved" : "dismissed";
-  return run(() => resolveReport(user, formId(form, "reportId"), outcome, (form.get("note") as string) || null));
+  return runAction(() => resolveReport(user, formId(form, "reportId"), outcome, (form.get("note") as string) || null));
 }
 
 /** Curator: "not a gap, because ...". */
@@ -286,7 +276,7 @@ export async function dismissGapAction(_: ActionState, form: FormData): Promise<
   const reason = String(form.get("reason") ?? "");
   if (!isGapType(gapType)) return { error: "Unknown gap type." };
   if (!isDismissReason(reason)) return { error: "Pick a reason." };
-  return run(() =>
+  return runAction(() =>
     dismissGap(user, {
       gapType,
       reactionId: (form.get("reactionId") as string) || null,
@@ -302,7 +292,7 @@ export async function restoreGapAction(_: ActionState, form: FormData): Promise<
   const user = await getUser();
   if (!user) return { error: "Please sign in." };
   const { restoreGap } = await import("@/lib/quality");
-  return run(() => restoreGap(user, formId(form, "dismissalId")));
+  return runAction(() => restoreGap(user, formId(form, "dismissalId")));
 }
 
 /** Beta tester feedback. Signed-in testers are linked to their account; everyone else can send it too. */

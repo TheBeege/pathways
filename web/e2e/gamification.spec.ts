@@ -56,7 +56,14 @@ test("points come only from outcomes, and a revert takes them back", async ({ br
   await ada.goto(`/leaderboard?pathway=${encodeURIComponent(pathwayId)}`);
   await expect(ada.getByRole("row").filter({ has: ada.locator(adaLink) })).toContainText("20");
 
+  // The contributor page's rank matches the all-time leaderboard.
+  await ada.goto("/leaderboard");
+  const hrefs = await ada.locator('tbody tr a[href^="/contributors/"]').evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  const position = hrefs.indexOf(`/contributors/${encodeURIComponent(adaId)}`) + 1;
+  expect(position).toBeGreaterThan(0);
+
   await ada.goto(`/contributors/${encodeURIComponent(adaId)}`);
+  await expect(ada.getByText("rank, all time").locator("..")).toContainText(`#${position}`);
   const milestones = ada.locator("#milestones");
   await expect(milestones.getByText("First contribution accepted")).toBeVisible();
   await expect(milestones.getByText("Enzyme finder")).toBeVisible();

@@ -1,4 +1,5 @@
-import { query, queryOne, transaction, type Query } from "./db";
+import { cache } from "react";
+import { query, queryOne, refreshGapAfterCommit, transaction, type Query } from "./db";
 import {
   ACCEPT_SCORE,
   GAP_TYPES,
@@ -27,7 +28,8 @@ export interface SubmissionInput {
 
 export class CurationError extends Error {}
 
-function assertActive(user: Viewer) {
+/** Throws for a banned account: they can't submit, vote, report or propose. */
+export function assertActive(user: Viewer) {
   if (user.role === "banned") throw new CurationError("Your account can't contribute right now. Contact a curator.");
 }
 
@@ -189,7 +191,7 @@ async function resolve(q: Query, sub: Record<string, unknown>, status: Decision,
      WHERE id = $1`,
     [id, status, by?.id ?? null, note ?? null, JSON.stringify(applied)],
   );
-  if (status === "accepted") await q(`REFRESH MATERIALIZED VIEW gap`);
+  if (status === "accepted") refreshGapAfterCommit(q);
   const label = await targetLabel(q, sub);
   await notify(q, {
     userId: sub.user_id as string,
@@ -280,7 +282,7 @@ async function revertIn(q: Query, user: Viewer, sub: Record<string, unknown>, no
      WHERE id = $1`,
     [id, user.id, note],
   );
-  await q(`REFRESH MATERIALIZED VIEW gap`);
+  refreshGapAfterCommit(q);
   await notify(q, {
     userId: sub.user_id as string,
     kind: "reverted",
@@ -537,11 +539,13 @@ export async function listSubmissions(opts: {
   return rows as unknown as SubmissionView[];
 }
 
-export async function getUserProfile(id: string) {
+async function loadUserProfile(id: string) {
   const user = await queryOne(`SELECT id, name, role, created_at::text AS created_at FROM app_user WHERE id = $1`, [id]);
   if (!user) return null;
   return user as { id: string; name: string; role: Role; created_at: string };
 }
+/** Cached per request, so generateMetadata and the page share one load. */
+export const getUserProfile = cache(loadUserProfile);
 
 export interface FlagView {
   id: number;
