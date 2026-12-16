@@ -13,11 +13,13 @@ import logging
 import os
 import time
 import urllib.parse
-import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
 import psycopg
+
+from pathways_import.enrich import _get_json
 
 log = logging.getLogger(__name__)
 
@@ -110,6 +112,11 @@ class RunStats:
     judged: int = 0
     suggestions: int = 0
     skipped: list[str] = field(default_factory=list)
+    failed: list[str] = field(default_factory=list)  # gaps or papers that hit an error and were skipped
+
+
+class TooManyFailures(RuntimeError):
+    """Raised when many gaps in a row fail, which points at a broken key, quota or service."""
 
 
 class Extractor(Protocol):
@@ -147,10 +154,8 @@ def search_europe_pmc(query: str, page_size: int = 8, timeout: float = 30) -> li
     params = urllib.parse.urlencode(
         {"query": query, "format": "json", "resultType": "core", "pageSize": page_size, "sort": "RELEVANCE"}
     )
-    req = urllib.request.Request(f"{EUROPE_PMC}?{params}", headers={"User-Agent": "pathways-literature-crawler"})
-    with urllib.request.urlopen(req, timeout=timeout) as res:
-        data = json.load(res)
-    return parse_europe_pmc(data)
+    # Retries 5xx, 429 and dropped connections.
+    return parse_europe_pmc(_get_json(f"{EUROPE_PMC}?{params}", timeout=int(timeout)))
 
 
 def parse_europe_pmc(data: dict) -> list[Paper]:
@@ -355,6 +360,21 @@ def file_suggestion(conn: psycopg.Connection, gap: Gap, paper: Paper, verdict: V
     return True
 
 
+def _live(conn: psycopg.Connection, reconnect: Callable[[], psycopg.Connection] | None) -> psycopg.Connection:
+    """conn if it still works, else a new one from reconnect (Neon drops idle connections)."""
+    if not conn.closed and not conn.broken:
+        try:
+            conn.execute("SELECT 1")
+            conn.commit()
+            return conn
+        except psycopg.OperationalError:
+            pass
+    if reconnect is None:
+        raise psycopg.OperationalError("Database connection was dropped and no reconnect was given")
+    log.info("Database connection was dropped; reconnecting")
+    return reconnect()
+
+
 def run(
     conn: psycopg.Connection,
     extractor: Extractor,
@@ -367,53 +387,135 @@ def run(
     search=search_europe_pmc,
     dry_run: bool = False,
     pause: float = 0.3,
+    reconnect: Callable[[], psycopg.Connection] | None = None,
+    max_failures_in_a_row: int = 5,
 ) -> RunStats:
+    """Search, judge and file suggestions gap by gap.
+
+    No transaction stays open across a Europe PMC or Claude call: each database step commits at
+    once, and the connection is checked (and reopened with `reconnect`) before each one, since a
+    run takes many minutes. An error on one paper or one gap is logged and skipped; only many
+    failing gaps in a row (a bad key, an exhausted quota, a service down) stop the run.
+    """
     stats = RunStats()
-    for gap in select_gaps(conn, gaps, types):
+    selected = select_gaps(conn, gaps, types)
+    conn.commit()  # end the read transaction before minutes of network calls
+    current = [conn]
+
+    def db() -> psycopg.Connection:
+        current[0] = _live(current[0], reconnect)
+        return current[0]
+
+    failures_in_a_row = 0
+    for gap in selected:
         if stats.suggestions >= max_suggestions:
             break
         stats.gaps += 1
-        query = build_query(gap)
-        found = 0
-        gap_papers = 0
-        if not query:
-            stats.skipped.append(gap.key)
-        else:
-            try:
-                papers = search(query, page_size=papers_per_gap)
-            except Exception as err:  # network trouble: try the next gap
-                log.warning("Europe PMC search failed for %s: %s", gap.key, err)
-                continue
-            gap_papers = len(papers)
-            stats.papers += gap_papers
-            for paper in papers:
-                verdict = extractor.judge(gap, paper)
-                stats.judged += 1
-                if not verdict or not verdict.supports or verdict.confidence < min_confidence:
-                    continue
-                if verdict.quote and verdict.quote[:60].lower() not in paper.abstract.lower():
-                    log.info("Quote for PMID %s isn't in the abstract; skipping", paper.pmid)
-                    continue
-                if dry_run:
-                    log.info("Would suggest %s for %s: %s", paper.pmid, gap.key, verdict.reason)
-                    found += 1
-                elif file_suggestion(conn, gap, paper, verdict):
-                    found += 1
-                if found:
-                    break  # one good paper per gap is enough for review
-                time.sleep(pause)
-        stats.suggestions += found
-        if not dry_run:
-            conn.execute(
-                """INSERT INTO literature_search (gap_key, papers, suggestions) VALUES (%s, %s, %s)
-                   ON CONFLICT (gap_key) DO UPDATE SET searched_at = now(), papers = excluded.papers,
-                     suggestions = literature_search.suggestions + excluded.suggestions""",
-                (gap.key, gap_papers, found),
+        try:
+            found, gap_papers, ok = _search_gap(
+                gap, extractor, search, db, stats, papers_per_gap, min_confidence, dry_run, pause
             )
-            conn.commit()
+        except Exception as err:
+            log.warning("Skipping %s after an error: %s", gap.key, err)
+            stats.failed.append(gap.key)
+            _rollback(current[0])
+            ok = False
+            found = gap_papers = 0
+        stats.suggestions += found
+        if ok and not dry_run:
+            try:
+                c = db()
+                c.execute(
+                    """INSERT INTO literature_search (gap_key, papers, suggestions) VALUES (%s, %s, %s)
+                       ON CONFLICT (gap_key) DO UPDATE SET searched_at = now(), papers = excluded.papers,
+                         suggestions = literature_search.suggestions + excluded.suggestions""",
+                    (gap.key, gap_papers, found),
+                )
+                c.commit()
+            except Exception as err:
+                log.warning("Couldn't record the search for %s: %s", gap.key, err)
+                stats.failed.append(gap.key)
+                _rollback(current[0])
+                ok = False
+        failures_in_a_row = 0 if ok else failures_in_a_row + 1
+        if failures_in_a_row >= max_failures_in_a_row:
+            raise TooManyFailures(f"{failures_in_a_row} gaps in a row failed; stopping (last: {gap.key})")
         time.sleep(pause)
-    log.info("Searched %d gaps, read %d abstracts, filed %d suggestions", stats.gaps, stats.judged, stats.suggestions)
+    log.info(
+        "Searched %d gaps, read %d abstracts, filed %d suggestions, skipped %d after errors",
+        stats.gaps,
+        stats.judged,
+        stats.suggestions,
+        len(stats.failed),
+    )
     return stats
+
+
+def _rollback(conn: psycopg.Connection) -> None:
+    try:
+        if not conn.closed:
+            conn.rollback()
+    except psycopg.Error:
+        pass  # a dropped connection is replaced on the next db() call
+
+
+def _search_gap(
+    gap: Gap,
+    extractor: Extractor,
+    search,
+    db: Callable[[], psycopg.Connection],
+    stats: RunStats,
+    papers_per_gap: int,
+    min_confidence: float,
+    dry_run: bool,
+    pause: float,
+) -> tuple[int, int, bool]:
+    """Returns (suggestions filed, papers found, whether the gap counts as searched)."""
+    query = build_query(gap)
+    if not query:
+        stats.skipped.append(gap.key)
+        return 0, 0, True
+    try:
+        papers = search(query, page_size=papers_per_gap)
+    except Exception as err:  # network trouble: leave this gap for the next run
+        log.warning("Europe PMC search failed for %s: %s", gap.key, err)
+        stats.failed.append(gap.key)
+        return 0, 0, False
+    stats.papers += len(papers)
+    judged = errors = 0
+    for paper in papers:
+        try:
+            verdict = extractor.judge(gap, paper)
+        except Exception as err:  # one bad answer or API error: try the next paper
+            log.warning("Judging PMID %s for %s failed: %s", paper.pmid, gap.key, err)
+            stats.failed.append(f"{gap.key}:{paper.pmid or paper.doi}")
+            errors += 1
+            time.sleep(pause)
+            continue
+        judged += 1
+        stats.judged += 1
+        if not verdict or not verdict.supports or verdict.confidence < min_confidence:
+            time.sleep(pause)
+            continue
+        if verdict.quote and verdict.quote[:60].lower() not in paper.abstract.lower():
+            log.info("Quote for PMID %s isn't in the abstract; skipping", paper.pmid)
+            time.sleep(pause)
+            continue
+        if dry_run:
+            log.info("Would suggest %s for %s: %s", paper.pmid, gap.key, verdict.reason)
+            return 1, len(papers), True
+        c = db()
+        try:
+            filed = file_suggestion(c, gap, paper, verdict)
+            c.commit()
+        except Exception:
+            _rollback(c)
+            raise
+        if filed:
+            return 1, len(papers), True  # one good paper per gap is enough for review
+        time.sleep(pause)
+    # If every paper failed to be judged, don't mark the gap searched: retry it next run.
+    return 0, len(papers), not (errors and not judged)
 
 
 def default_extractor(model: str | None = None) -> Extractor:
