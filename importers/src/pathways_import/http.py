@@ -55,6 +55,39 @@ def get_json(
     raise AssertionError("unreachable")
 
 
+# Response headers worth keeping beside a download: they say which upstream release it is.
+VERSION_HEADERS = ("Last-Modified", "ETag", "X-UniProt-Release", "X-UniProt-Release-Date")
+
+
+def headers_path(dest: Path) -> Path:
+    return dest.with_name(dest.name + ".headers.json")
+
+
+def saved_headers(dest: Path) -> dict[str, str]:
+    """The version headers stored by download() for dest ({} if none were stored)."""
+    try:
+        return json.loads(headers_path(dest).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def fetch_headers(
+    url: str, *, method: str = "HEAD", attempts: int = 3, timeout: float = 60, backoff: float = 5
+) -> dict[str, str]:
+    """Response headers of url (HEAD by default), retried like get_json."""
+    req = urllib.request.Request(url, method=method, headers={"User-Agent": USER_AGENT})
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as res:
+                return {k: v for k, v in res.headers.items()}
+        except Exception as exc:
+            if not _retryable(exc) or attempt == attempts:
+                raise
+            log.warning("Request to %s failed (%s); retrying (%d/%d)", url.split("?")[0], exc, attempt, attempts - 1)
+        _sleep(backoff, attempt)
+    raise AssertionError("unreachable")
+
+
 def download(
     url: str,
     dest: Path,
@@ -76,7 +109,10 @@ def download(
         try:
             with urllib.request.urlopen(req, timeout=timeout) as res, part.open("wb") as fh:
                 shutil.copyfileobj(res, fh, 1 << 20)
+                got = getattr(res, "headers", None) or {}
+                kept = {h: got[h] for h in VERSION_HEADERS if got.get(h)}
             part.replace(dest)
+            headers_path(dest).write_text(json.dumps(kept))
             return dest
         except Exception as exc:
             part.unlink(missing_ok=True)

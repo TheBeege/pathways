@@ -29,7 +29,11 @@ export default async function AboutPage() {
           <a className="link" href="https://creativecommons.org/licenses/by/4.0/">
             CC BY 4.0
           </a>
-          . Please cite it: see <Link className="link" href="/cite">how to cite</Link> for the Human-GEM papers and
+          . Which release of each source is loaded, whether a newer one exists, and what each update changed is on the{" "}
+          <Link className="link" href="/data">
+            data status
+          </Link>{" "}
+          page. Please cite it: see <Link className="link" href="/cite">how to cite</Link> for the Human-GEM papers and
           what every other source asks for.
         </p>
         <p>

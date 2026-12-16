@@ -30,6 +30,8 @@ const PAGES = [
   "/downloads",
   "/cite",
   "/about",
+  "/data",
+  "/review?tab=conflicts",
   "/signin",
   "/beta",
   "/beta/feedback",

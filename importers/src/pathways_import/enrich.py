@@ -63,7 +63,6 @@ SOURCES = {
 }
 
 
-
 class ShrinkError(RuntimeError):
     """A source parsed to far fewer rows than we already have: likely a format change or outage."""
 
@@ -653,7 +652,6 @@ def fetch_europepmc(pmids: list[str], batch: int = 100) -> list[Paper]:
     return papers
 
 
-
 PAPER_CHUNK = 500
 
 
@@ -687,6 +685,15 @@ def load_papers(conn: psycopg.Connection, papers: list[Paper]) -> int:
             )
     log.info("Europe PMC: %d paper records", len(papers))
     return len(papers)
+
+
+def record_load(conn: psycopg.Connection, source_id: str, version: str | None, rows: int) -> None:
+    """Note this load in source_load (history) and the loaded release in source.version."""
+    from pathways_import import history
+
+    with conn.transaction(), conn.cursor() as cur:
+        cur.execute("UPDATE source SET version = coalesce(%s, version) WHERE id = %s", (version, source_id))
+        history.record_load(cur, source_id, version, {"rows": rows})
 
 
 def record_snapshot(conn: psycopg.Connection) -> None:
@@ -728,18 +735,29 @@ def run_all(
         opened.append(current[0])
         return current[0]
 
+    from pathways_import import freshness
+
     def uniprot() -> None:
-        proteins = parse_uniprot(download(UNIPROT_URL, cache / "uniprot-human.tsv.gz", refresh))
+        path = download(UNIPROT_URL, cache / "uniprot-human.tsv.gz", refresh)
+        proteins = parse_uniprot(path)
         load_uniprot(live(), proteins)
+        record_load(live(), "uniprot", freshness.loaded_version("uniprot", path), len(proteins))
 
     def hpa() -> None:
-        rows = parse_hpa(download(HPA_URL, cache / "hpa-rna-tissue.tsv.zip", refresh))
-        load_hpa(live(), rows)
+        path = download(HPA_URL, cache / "hpa-rna-tissue.tsv.zip", refresh)
+        n = load_hpa(live(), parse_hpa(path))
+        record_load(live(), "hpa", freshness.loaded_version("hpa", path), n)
 
     def reactome() -> None:
         genes = parse_reactome(download(REACTOME_GENES_URL, cache / "Ensembl2Reactome.txt", refresh), r"ENSG\d+")
         chebi = parse_reactome(download(REACTOME_CHEBI_URL, cache / "ChEBI2Reactome.txt", refresh), r"\d+")
-        load_reactome(live(), genes, chebi)
+        n = load_reactome(live(), genes, chebi)
+        try:
+            version = freshness.reactome_version()
+        except Exception as exc:
+            log.warning("Couldn't read Reactome's version: %s", exc)
+            version = freshness.loaded_version("reactome", cache / "Ensembl2Reactome.txt")
+        record_load(live(), "reactome", version, n)
 
     def summaries() -> None:
         from pathways_import import summaries as summ
@@ -747,8 +765,9 @@ def run_all(
         summ.run(live(), cache / "reactome-pathways", refresh, live=live)
 
     def publications() -> None:
-        counts = parse_gene2pubmed(download(GENE2PUBMED_URL, cache / "gene2pubmed.gz", refresh))
-        load_publications(live(), counts)
+        path = download(GENE2PUBMED_URL, cache / "gene2pubmed.gz", refresh)
+        n = load_publications(live(), parse_gene2pubmed(path))
+        record_load(live(), "ncbi-gene", freshness.loaded_version("ncbi-gene", path), n)
 
     def papers() -> None:
         c = live()
@@ -756,9 +775,11 @@ def run_all(
         # End the read transaction before minutes of Europe PMC calls: Neon drops connections left
         # idle in a transaction. Store in chunks so a late failure keeps what was already fetched.
         c.commit()
+        total = 0
         for i in range(0, len(pmids), PAPER_CHUNK):
             batch = fetch_europepmc(pmids[i : i + PAPER_CHUNK])
-            load_papers(live(), batch)
+            total += load_papers(live(), batch)
+        record_load(live(), "europepmc", None, total)
 
     steps = {
         "uniprot": uniprot,

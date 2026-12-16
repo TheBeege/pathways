@@ -270,6 +270,9 @@ export async function curatorDecide(user: Viewer, submissionId: number, decision
 async function revertIn(q: Query, user: Viewer, sub: Record<string, unknown>, note: string | null) {
   const id = Number(sub.id);
   await q(`DELETE FROM claim WHERE submission_id = $1`, [id]);
+  if (await hasOverrides(q)) {
+    await q(`DELETE FROM community_override WHERE submission_id = $1`, [id]);
+  }
   const applied = (sub.applied ?? {}) as { rhea?: string; ec?: string };
   if (applied.rhea) {
     await q(`UPDATE reaction SET rhea_id = NULL WHERE id = $1 AND rhea_id = $2`, [sub.reaction_id, applied.rhea]);
@@ -379,6 +382,29 @@ export async function setRole(admin: Viewer, targetId: string, role: Role) {
   });
 }
 
+/**
+ * Whether migration 023 has reached this database. Asked on the transaction's own connection:
+ * tableExists() would query outside it, which deadlocks PGlite's single connection.
+ */
+async function hasOverrides(q: Query): Promise<boolean> {
+  const [r] = await q(`SELECT to_regclass('public.community_override') IS NOT NULL AS ok`);
+  return !!r?.ok;
+}
+
+/**
+ * Remember a contribution that changed an imported field, with the upstream value it replaced, so
+ * Sync data puts it back after re-importing Human-GEM (and flags it if upstream changed the field).
+ */
+async function keepOverride(q: Query, sub: Record<string, unknown>, field: "rhea_id" | "ec_codes", value: string) {
+  if (!(await hasOverrides(q))) return;
+  const base = field === "rhea_id" ? `'null'::jsonb` : `to_jsonb(array_remove(ec_codes, $3))`;
+  await q(
+    `INSERT INTO community_override (reaction_id, field, value, base, submission_id)
+     SELECT id, $2, $3, ${base}, $4 FROM reaction WHERE id = $1`,
+    [sub.reaction_id, field, value, sub.id],
+  );
+}
+
 async function applySubmission(q: Query, sub: Record<string, unknown>): Promise<{ rhea?: string; ec?: string }> {
   const applied: { rhea?: string; ec?: string } = {};
   const addEvidence = async (claimId: unknown) => {
@@ -427,7 +453,10 @@ async function applySubmission(q: Query, sub: Record<string, unknown>): Promise<
         `RHEA:${rhea[1]}`,
         sub.reaction_id,
       ]);
-      if (rows.length) applied.rhea = `RHEA:${rhea[1]}`;
+      if (rows.length) {
+        applied.rhea = `RHEA:${rhea[1]}`;
+        await keepOverride(q, sub, "rhea_id", applied.rhea);
+      }
     }
     const ec = note.match(/\b(?:EC\s*)?(\d+\.\d+\.\d+\.(?:\d+|-))\b/i);
     if (ec) {
@@ -435,7 +464,10 @@ async function applySubmission(q: Query, sub: Record<string, unknown>): Promise<
         `UPDATE reaction SET ec_codes = array_append(ec_codes, $1) WHERE id = $2 AND NOT ($1 = ANY(ec_codes)) RETURNING id`,
         [ec[1], sub.reaction_id],
       );
-      if (rows.length) applied.ec = ec[1];
+      if (rows.length) {
+        applied.ec = ec[1];
+        await keepOverride(q, sub, "ec_codes", applied.ec);
+      }
     }
   }
   // Notes on dead-end metabolites are kept as accepted curation notes; the gap stays open until

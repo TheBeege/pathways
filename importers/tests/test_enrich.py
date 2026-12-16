@@ -187,6 +187,9 @@ def test_run_all_continues_after_a_failed_source(conn, monkeypatch, tmp_path):  
         return files[dest.name]
 
     monkeypatch.setattr(enrich, "download", fake_download)
+    from pathways_import import freshness
+
+    monkeypatch.setattr(freshness, "reactome_version", lambda: "95")
     with pytest.raises(SystemExit, match="uniprot"):
         enrich.run_all(conn, tmp_path, {"uniprot", "hpa", "reactome"})
     assert conn.execute("SELECT count(*) FROM gene_expression").fetchone()[0] == 3

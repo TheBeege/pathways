@@ -267,6 +267,15 @@ export async function resolveReportAction(_: ActionState, form: FormData): Promi
   return runAction(() => resolveReport(user, formId(form, "reportId"), outcome, (form.get("note") as string) || null));
 }
 
+/** Curator: settle a conflict that Sync data found (/review?tab=conflicts). */
+export async function resolveConflictAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in." };
+  const { resolveConflict } = await import("@/lib/data-status");
+  const outcome = form.get("outcome") === "kept_community" ? "kept_community" : "took_upstream";
+  return runAction(() => resolveConflict(user, formId(form, "conflictId"), outcome, (form.get("note") as string) || null));
+}
+
 /** Curator: "not a gap, because ...". */
 export async function dismissGapAction(_: ActionState, form: FormData): Promise<ActionState> {
   const user = await getUser();

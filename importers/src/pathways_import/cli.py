@@ -1,8 +1,10 @@
 import argparse
 import logging
+import os
+import sys
 from pathlib import Path
 
-from pathways_import import baseline, checks, db, enrich, human_gem, literature, predict
+from pathways_import import baseline, checks, db, enrich, freshness, human_gem, literature, predict
 
 DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".cache"
 
@@ -42,7 +44,8 @@ def main() -> None:
         help="Gap quality: Human-GEM QC (MACAW, balance), fixes upstream, enzyme hints, enzymes humans lack",
     )
     ck.add_argument(
-        "--ref", default=human_gem.RELEASE, help="Human-GEM ref whose QC results to import (match human-gem --ref)"
+        "--ref",
+        help="Human-GEM ref whose QC results to import (default: the release in the database)",
     )
     ck.add_argument("--upstream-ref", default="develop", help="Human-GEM ref to compare with for upstream fixes")
     ck.add_argument("--only", help="Comma-separated subset: qc,upstream,enzymes")
@@ -68,6 +71,10 @@ def main() -> None:
     lit.add_argument("--types", default=",".join(literature.SEARCHABLE), help="Comma-separated gap types")
     lit.add_argument("--model", help=f"Claude model (default: $PATHWAYS_LLM_MODEL or {literature.DEFAULT_MODEL})")
     lit.add_argument("--dry-run", action="store_true", help="Log what would be suggested without writing anything")
+
+    sub.add_parser(
+        "freshness", help="Ask each upstream source for its current release and store it, for the /data page"
+    )
 
     bl = sub.add_parser("baseline", help="Record the gap analysis (read-only), or compare two records")
     bl_sub = bl.add_subparsers(dest="baseline_command", required=True)
@@ -109,15 +116,30 @@ def main() -> None:
         for name in applied:
             logging.info("Applied migration %s", name)
         if args.command == "human-gem":
-            human_gem.load(conn, model, allow_community_loss=args.allow_deleting_community_data)
+            try:
+                human_gem.load(conn, model, allow_community_loss=args.allow_deleting_community_data)
+            except human_gem.CommunityDataError as exc:
+                # Keep the release already loaded and let the rest of Sync run; curators decide each
+                # removal in the conflicts queue, and the next Sync picks up what they accepted.
+                n = human_gem.file_removal_conflicts(conn, model)
+                logging.error("%s", exc)
+                logging.error("Human-GEM %s held back: %d removals wait for a curator", model.version, n)
+                _summary(
+                    f"Human-GEM {model.version} was held back: {n} removals touch community work. "
+                    "See /review?tab=conflicts."
+                )
+                sys.exit(3)
             enrich.record_snapshot(conn)
+        elif args.command == "freshness":
+            freshness.run(conn)
         elif args.command == "enrich":
             only = {x.strip() for x in args.only.split(",")} if args.only else None
             enrich.run_all(conn, args.cache / "enrich", only, args.refresh, reconnect=db.connect)
         elif args.command == "checks":
             only = {x.strip() for x in args.only.split(",")} if args.only else None
+            ref = args.ref or human_gem.loaded_ref(conn)
             checks.run_all(
-                conn, args.cache / "checks", args.ref, args.upstream_ref, only, args.refresh, reconnect=db.connect
+                conn, args.cache / "checks", ref, args.upstream_ref, only, args.refresh, reconnect=db.connect
             )
         elif args.command == "predict":
             only = {x.strip() for x in args.only.split(",")} if args.only else None
@@ -142,6 +164,14 @@ def main() -> None:
                 dry_run=args.dry_run,
                 reconnect=db.connect,
             )
+
+
+def _summary(text: str) -> None:
+    """Add a line to the GitHub Actions run summary, when running there."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a") as fh:
+            fh.write(text + "\n")
 
 
 if __name__ == "__main__":

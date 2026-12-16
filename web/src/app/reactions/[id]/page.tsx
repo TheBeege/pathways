@@ -1,4 +1,5 @@
 import { ReportsSection } from "@/components/reports-section";
+import { ChangeHistory } from "@/components/change-history";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -247,6 +248,7 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
               <ExternalId label="KEGG" id={r.kegg_id} href={r.kegg_id ? `https://www.kegg.jp/entry/${r.kegg_id}` : undefined} />
             </dl>
           </Section>
+          <ChangeHistory kind="reaction" id={r.id} />
           <Section title="Cite this reaction" id="cite">
             <CiteThis target={{ kind: "reaction", name: title, id: r.id, url: `${siteUrl()}/reactions/${r.id}`, version: version.label }} />
           </Section>

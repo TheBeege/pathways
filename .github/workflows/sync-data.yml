@@ -35,13 +35,21 @@ jobs:
       - name: Import
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "No DATABASE_URL secret set; skipping."; exit 0; fi
-          uv run pathways-import human-gem
+          # Exit 3: the release drops entities with community work. The release already loaded stays,
+          # each removal goes to the curators' conflicts queue (/review?tab=conflicts), and the rest
+          # of the sync runs as usual.
+          hg=0
+          uv run pathways-import human-gem || hg=$?
+          if [ "$hg" -ne 0 ] && [ "$hg" -ne 3 ]; then exit "$hg"; fi
           # One failing enrichment source shouldn't stop the gap-quality checks; fail the job at the end.
           status=0
           uv run pathways-import enrich || status=$?
           uv run pathways-import checks || status=$?
           # Predictions are rebuilt from scratch each sync, after the checks they build on.
           uv run pathways-import predict || status=$?
+          # What upstream offers now, for /data. Never fails the sync.
+          uv run pathways-import freshness || true
           exit $status
