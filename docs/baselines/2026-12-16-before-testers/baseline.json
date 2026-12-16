@@ -1,5 +1,5 @@
 {
-  "code_commit": "b48ac39b41bfae89e1a921462e41bd2583e82239",
+  "code_commit": "07380eab67b32c2f85dc393c64867b64e04a1f3a",
   "community": {
     "accepted_by_kind": {},
     "community_claims": 0,
@@ -142,37 +142,37 @@
       "version": null
     },
     "europepmc": {
-      "imported_at": "2026-12-15T16:13:04.936028+00:00",
+      "imported_at": "2026-12-16T06:11:15.305410+00:00",
       "name": "Europe PMC",
       "version": null
     },
     "hpa": {
-      "imported_at": "2026-12-15T13:38:26.958526+00:00",
+      "imported_at": "2026-12-16T07:14:49.630964+00:00",
       "name": "Human Protein Atlas",
       "version": null
     },
     "human-gem": {
-      "imported_at": "2026-12-16T05:55:31.567048+00:00",
+      "imported_at": "2026-12-16T07:07:03.270273+00:00",
       "name": "Human-GEM",
       "version": "2.1.1"
     },
     "ncbi-gene": {
-      "imported_at": "2026-12-15T16:12:26.969322+00:00",
+      "imported_at": "2026-12-16T07:16:04.433818+00:00",
       "name": "NCBI Gene",
       "version": null
     },
     "reactome": {
-      "imported_at": "2026-12-15T13:38:33.252473+00:00",
+      "imported_at": "2026-12-16T07:14:58.071734+00:00",
       "name": "Reactome",
       "version": null
     },
     "uniprot": {
-      "imported_at": "2026-12-15T13:36:54.026850+00:00",
+      "imported_at": "2026-12-16T07:07:32.542939+00:00",
       "name": "UniProt",
       "version": null
     }
   },
-  "taken_at": "2026-12-16T05:58:51+00:00",
+  "taken_at": "2026-12-16T08:03:15+00:00",
   "upstream_changes": {
     "chemistry_mapped": 24,
     "genes_added": 14,

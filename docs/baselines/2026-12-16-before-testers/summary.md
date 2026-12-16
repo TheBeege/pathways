@@ -1,6 +1,6 @@
 # Gap baseline
 
-Taken 2026-12-16T05:58:51+00:00 from the live Pathways database. Human-GEM 2.1.1 (imported 2026-12-16T05:55:31.567048+00:00). Code b48ac39b41bfae89e1a921462e41bd2583e82239.
+Taken 2026-12-16T08:03:15+00:00 from the live Pathways database. Human-GEM 2.1.1 (imported 2026-12-16T07:07:03.270273+00:00). Code 07380eab67b32c2f85dc393c64867b64e04a1f3a.
 
 Regenerate with `uv run pathways-import baseline snapshot <dir>` against the same data; compare two records with `uv run pathways-import baseline compare <before> <after>`.
 
