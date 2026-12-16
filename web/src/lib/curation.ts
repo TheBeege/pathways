@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { query, queryOne, transaction, type Query } from "./db";
 import {
   ACCEPT_SCORE,
@@ -538,11 +539,13 @@ export async function listSubmissions(opts: {
   return rows as unknown as SubmissionView[];
 }
 
-export async function getUserProfile(id: string) {
+async function loadUserProfile(id: string) {
   const user = await queryOne(`SELECT id, name, role, created_at::text AS created_at FROM app_user WHERE id = $1`, [id]);
   if (!user) return null;
   return user as { id: string; name: string; role: Role; created_at: string };
 }
+/** Cached per request, so generateMetadata and the page share one load. */
+export const getUserProfile = cache(loadUserProfile);
 
 export interface FlagView {
   id: number;
