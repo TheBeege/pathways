@@ -303,3 +303,41 @@ def test_the_unassigned_benchmark_only_counts_enzymes_with_nothing_else_to_do():
     assert predict.evaluate_unassigned([HEXOKINASE], proteins, busy, min_cases=1) == []
     metrics = predict.evaluate_unassigned([HEXOKINASE, FRUCTOKINASE], proteins, {"P19367": 1}, min_cases=1)
     assert {m.metric for m in metrics} == {"coverage", "hit_rate"}
+
+
+# ------------------------------------------------------------------ tissue support
+
+
+def test_tissue_support_speaks_only_when_the_data_covers_both_sides():
+    tissues = {"ensg-hk1": {"liver", "kidney"}}
+    pathway = {"MAR0Q": {"liver", "kidney", "heart muscle"}}
+    assert predict.tissue_support("ensg-hk1", "MAR0Q", tissues, pathway).shared == 2
+    assert predict.tissue_support("ensg-hk1", "MAR0X", tissues, pathway) is None  # pathway unknown
+    assert predict.tissue_support("ensg-other", "MAR0Q", tissues, pathway) is None  # gene unmeasured
+
+
+def test_tissue_support_lifts_agreement_and_marks_disagreement():
+    def candidate(gene: str, score: float) -> predict.Prediction:
+        return predict.Prediction(
+            method=predict.REACTION_SIMILARITY,
+            gap_type="orphan_reaction",
+            suggests="enzyme",
+            value=gene,
+            label=gene,
+            why="Chemistry says so.",
+            score=score,
+            reaction_id="MAR0Q",
+            gene_id=gene,
+        )
+
+    rows = predict.add_tissue_support(
+        [candidate("agrees", 0.5), candidate("disagrees", 0.55), candidate("unmeasured", 0.52)],
+        {"agrees": {"liver", "kidney"}, "disagrees": {"skin"}},
+        {"MAR0Q": {"liver", "kidney"}},
+    )
+    by_gene = {r.value: r for r in rows}
+    assert by_gene["agrees"].score == 0.55 and "switched on in 2 of the 2 tissues" in by_gene["agrees"].why
+    assert by_gene["disagrees"].score == 0.5 and "Against it" in by_gene["disagrees"].why
+    assert by_gene["unmeasured"].score == 0.52 and by_gene["unmeasured"].why == "Chemistry says so."
+    # Agreement now outranks the candidate chemistry preferred.
+    assert [r.value for r in rows][0] == "agrees"

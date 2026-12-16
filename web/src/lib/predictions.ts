@@ -51,13 +51,14 @@ export const METHODS: Record<string, Method> = {
     id: "reaction_similarity",
     title: "Enzymes from similar chemistry",
     oneLiner: "The enzyme of the reaction whose chemistry looks the same",
-    how: "Nobody knows what catalyzes this reaction, but something else in the model does nearly the same chemistry, and that reaction has an enzyme. Each reaction is described by what it changes rather than by which molecules it uses: the circular substructures (Morgan fingerprints, radius 2) that appear on one side of the equation and not the other. Two reactions count as similar when those sets of changes overlap, measured by the Jaccard index. The enzymes of the most similar reactions become the candidates, and the score is that similarity. This is the idea behind BridgIT, built from the structures Human-GEM already carries.",
+    how: "Nobody knows what catalyzes this reaction, but something else in the model does nearly the same chemistry, and that reaction has an enzyme. Each reaction is described by what it changes rather than by which molecules it uses: the circular substructures (Morgan fingerprints, radius 2) that appear on one side of the equation and not the other. Two reactions count as similar when those sets of changes overlap, measured by the Jaccard index. The enzymes of the most similar reactions become the candidates, and the score is that similarity. This is the idea behind BridgIT, built from the structures Human-GEM already carries. Candidates are then re-ordered by tissue: a gene the Human Protein Atlas finds switched on in the tissues where the pathway's known enzymes are moves up, one found in none of them moves down, and either way the reason is written into the suggestion.",
     sources: [
       { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
       { name: "RDKit", href: "https://www.rdkit.org", licence: "BSD-3-Clause" },
+      { name: "Human Protein Atlas", href: "https://www.proteinatlas.org", licence: "CC BY 4.0" },
     ],
     limits:
-      "It knows chemistry and nothing else: not the compartment, not the tissue, not whether the gene is expressed where the reaction happens. The easy hits are the same reaction in another compartment, which is why the harder number below leaves those out. Generic chemistry (adding a glucuronide, extending an acyl chain) matches many enzymes at once, so a strong score on a common transformation is weak evidence about the particular gene — the family it points at is more reliable than the gene. Reactions whose metabolites have no structure in the model get no suggestion at all.",
+      "It knows chemistry and little else: not the compartment, not the tissue, and the tissue check is RNA across whole tissues, not protein in a cell, so it is a weak signal in its own right. The easy hits are the same reaction in another compartment, which is why the harder number below leaves those out. Generic chemistry (adding a glucuronide, extending an acyl chain) matches many enzymes at once, so a strong score on a common transformation is weak evidence about the particular gene — the family it points at is more reliable than the gene. Reactions whose metabolites have no structure in the model get no suggestion at all.",
     tested:
       "Every Nth reaction that does have an enzyme is held out, the index is rebuilt without it, and the method is scored on whether a real enzyme of that reaction comes back. Reported twice: with and without near-identical reactions, which are the easy case.",
     gapTypes: ["orphan_reaction"],
@@ -112,6 +113,10 @@ export const METRIC_LABELS: Record<string, { label: string; help: string }> = {
   hit_rate_without_twins: {
     label: "Hit rate, hard cases",
     help: "The same test with near-identical reactions (the same chemistry in another compartment) thrown out, so the method has to generalise.",
+  },
+  top_hit_rate_with_tissues: {
+    label: "First guess, with tissue data",
+    help: "The same first-guess test after candidates expressed where the pathway is are moved up. Compare it with the plain first-guess number to see whether tissue data helps.",
   },
   ec_class_match: {
     label: "Right kind of chemistry",
