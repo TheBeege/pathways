@@ -35,21 +35,41 @@ const ADMIN_IDS = new Set(
 
 
 export const orcidEnabled = !!(process.env.ORCID_CLIENT_ID && process.env.ORCID_CLIENT_SECRET);
+/**
+ * The public site. Vercel sets VERCEL_ENV=production only for the production deployment (not previews);
+ * PATHWAYS_PRODUCTION=true marks a self-hosted production site.
+ */
+export const productionSite = process.env.VERCEL_ENV === "production" || process.env.PATHWAYS_PRODUCTION === "true";
+/**
+ * Demo sign-in (just a display name). Never on the production site, whatever ALLOW_DEMO_SIGNIN says. Elsewhere
+ * it's on until ORCID is configured, or when ALLOW_DEMO_SIGNIN=true (e.g. a preview with ORCID on).
+ */
+export const demoSignInAllowed = !productionSite && (!orcidEnabled || process.env.ALLOW_DEMO_SIGNIN === "true");
 /** Demo deployments (no ORCID) let anyone try the curator tools. Never once real sign-in is on. */
-export const demoCuratorsAllowed = !orcidEnabled;
+export const demoCuratorsAllowed = demoSignInAllowed && !orcidEnabled;
 export const orcidBase = process.env.ORCID_ENV === "sandbox" ? "https://sandbox.orcid.org" : "https://orcid.org";
 
-function secret(): string {
+export function isDemoId(id: string): boolean {
+  return id.startsWith("demo:");
+}
+
+const DEMO_SECRET = "pathways-demo-secret-not-for-production";
+
+/**
+ * The key that signs sessions and hashes senders. The fallback is public (it's in this file), so it is refused
+ * on the production site and wherever ORCID sign-in is on.
+ */
+export function authSecret(): string {
   const s = process.env.AUTH_SECRET;
   if (s) return s;
-  if (process.env.NODE_ENV === "production" && orcidEnabled) {
-    throw new Error("AUTH_SECRET must be set when ORCID sign-in is enabled");
+  if (productionSite || (process.env.NODE_ENV === "production" && orcidEnabled)) {
+    throw new Error("AUTH_SECRET must be set on the production site and whenever ORCID sign-in is enabled");
   }
-  return "pathways-demo-secret-not-for-production";
+  return DEMO_SECRET;
 }
 
 function sign(payload: string): string {
-  return crypto.createHmac("sha256", secret()).update(payload).digest("base64url");
+  return crypto.createHmac("sha256", authSecret()).update(payload).digest("base64url");
 }
 
 export function encodeSession(user: SessionUser): string {
@@ -77,13 +97,23 @@ export const getUser = cache(async (): Promise<Viewer | null> => {
   const store = await cookies();
   const session = decodeSession(store.get(COOKIE)?.value);
   if (!session) return null;
+  // Old demo cookies stop working once demo sign-in is off (e.g. on the production site).
+  if (isDemoId(session.id) && !demoSignInAllowed) return null;
   const row = await queryOne(`SELECT id, name, role FROM app_user WHERE id = $1`, [session.id]);
   if (!row) return null;
   return { id: row.id as string, name: row.name as string, role: row.role as Role };
 });
 
+/**
+ * Local and CI runs can make a demo user an admin by listing "demo-name:<display name>" in ADMIN_IDS. Never on
+ * Vercel (previews hold copies of production data) or the production site.
+ */
+function demoAdminByName(user: SessionUser): boolean {
+  return isDemoId(user.id) && demoSignInAllowed && !process.env.VERCEL_ENV && ADMIN_IDS.has(`demo-name:${user.name}`);
+}
+
 export async function signIn(user: SessionUser, opts: { role?: Role } = {}): Promise<void> {
-  const role = ADMIN_IDS.has(user.id) ? "admin" : (opts.role ?? null);
+  const role = ADMIN_IDS.has(user.id) || demoAdminByName(user) ? "admin" : (opts.role ?? null);
   await query(
     `INSERT INTO app_user (id, name, role) VALUES ($1, $2, COALESCE($3, 'member'))
      ON CONFLICT (id) DO UPDATE SET name = excluded.name,

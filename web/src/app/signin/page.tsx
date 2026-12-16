@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { demoCuratorsAllowed, getUser, orcidEnabled } from "@/lib/auth";
+import { demoCuratorsAllowed, demoSignInAllowed, getUser, orcidEnabled } from "@/lib/auth";
 import { Container } from "@/components/ui";
 import { DemoSignInForm } from "@/components/demo-signin-form";
 
@@ -11,7 +11,7 @@ export default async function SignInPage({ searchParams }: PageProps<"/signin">)
   const next = typeof sp.next === "string" ? sp.next : "/";
   const error = typeof sp.error === "string" ? sp.error : null;
   if (await getUser()) redirect(next);
-  const demoAllowed = !orcidEnabled || process.env.ALLOW_DEMO_SIGNIN === "true";
+  const demoAllowed = demoSignInAllowed;
 
   return (
     <Container className="max-w-md py-16">
@@ -34,6 +34,11 @@ export default async function SignInPage({ searchParams }: PageProps<"/signin">)
             <OrcidMark />
             Sign in with ORCID
           </a>
+        ) : !demoAllowed ? (
+          <div role="status" className="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted">
+            <p className="font-medium text-ink">Sign-in is unavailable right now</p>
+            <p className="mt-1">Browsing still works. Please try again later.</p>
+          </div>
         ) : (
           <div className="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted">
             <p className="font-medium text-ink">Sign in with ORCID is coming</p>
