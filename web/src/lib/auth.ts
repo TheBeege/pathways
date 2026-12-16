@@ -37,7 +37,9 @@ const ADMIN_IDS = new Set(
 export const orcidEnabled = !!(process.env.ORCID_CLIENT_ID && process.env.ORCID_CLIENT_SECRET);
 /** Demo deployments (no ORCID) let anyone try the curator tools. Never once real sign-in is on. */
 export const demoCuratorsAllowed = !orcidEnabled;
-export const orcidBase = process.env.ORCID_ENV === "sandbox" ? "https://sandbox.orcid.org" : "https://orcid.org";
+/** ORCID_BASE_URL is for tests only: it points sign-in at a stand-in ORCID server (e2e/fake-orcid.mjs). */
+export const orcidBase =
+  process.env.ORCID_BASE_URL ?? (process.env.ORCID_ENV === "sandbox" ? "https://sandbox.orcid.org" : "https://orcid.org");
 
 function secret(): string {
   const s = process.env.AUTH_SECRET;

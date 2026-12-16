@@ -110,6 +110,11 @@ class RunStats:
     judged: int = 0
     suggestions: int = 0
     skipped: list[str] = field(default_factory=list)
+    errors: int = 0
+
+
+# A few failures in a row means the model API itself is down or the key is wrong: stop the run.
+MAX_CONSECUTIVE_ERRORS = 3
 
 
 class Extractor(Protocol):
@@ -369,13 +374,17 @@ def run(
     pause: float = 0.3,
 ) -> RunStats:
     stats = RunStats()
-    for gap in select_gaps(conn, gaps, types):
+    selected = select_gaps(conn, gaps, types)
+    conn.commit()  # don't hold a transaction open across the network calls below
+    consecutive_errors = 0
+    for gap in selected:
         if stats.suggestions >= max_suggestions:
             break
         stats.gaps += 1
         query = build_query(gap)
         found = 0
         gap_papers = 0
+        gap_errors = 0
         if not query:
             stats.skipped.append(gap.key)
         else:
@@ -387,7 +396,17 @@ def run(
             gap_papers = len(papers)
             stats.papers += gap_papers
             for paper in papers:
-                verdict = extractor.judge(gap, paper)
+                try:
+                    verdict = extractor.judge(gap, paper)
+                except Exception as err:  # one bad answer or API hiccup: try the next paper
+                    stats.errors += 1
+                    gap_errors += 1
+                    consecutive_errors += 1
+                    log.warning("Judging PMID %s for %s failed: %s", paper.pmid, gap.key, err)
+                    if consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
+                        raise RuntimeError(f"{consecutive_errors} judgments failed in a row; stopping") from err
+                    continue
+                consecutive_errors = 0
                 stats.judged += 1
                 if not verdict or not verdict.supports or verdict.confidence < min_confidence:
                     continue
@@ -403,7 +422,8 @@ def run(
                     break  # one good paper per gap is enough for review
                 time.sleep(pause)
         stats.suggestions += found
-        if not dry_run:
+        # A gap whose papers couldn't all be judged is searched again next run.
+        if not dry_run and not (gap_errors and not found):
             conn.execute(
                 """INSERT INTO literature_search (gap_key, papers, suggestions) VALUES (%s, %s, %s)
                    ON CONFLICT (gap_key) DO UPDATE SET searched_at = now(), papers = excluded.papers,
@@ -412,7 +432,13 @@ def run(
             )
             conn.commit()
         time.sleep(pause)
-    log.info("Searched %d gaps, read %d abstracts, filed %d suggestions", stats.gaps, stats.judged, stats.suggestions)
+    log.info(
+        "Searched %d gaps, read %d abstracts, filed %d suggestions, %d errors",
+        stats.gaps,
+        stats.judged,
+        stats.suggestions,
+        stats.errors,
+    )
     return stats
 
 

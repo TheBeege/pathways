@@ -31,10 +31,30 @@ jobs:
       - run: uv run pytest -q
 
   web:
+    # The same tests twice: on the bundled PGlite snapshot (demo mode) and on real Postgres through
+    # postgres.js, the client production uses with Neon.
+    name: web (${{ matrix.db }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [pglite, postgres]
     defaults:
       run:
         working-directory: web
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pathways
+          POSTGRES_PASSWORD: pathways
+          POSTGRES_DB: pathways_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pathways" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Empty in the pglite job, which makes the app fall back to the snapshot.
+      DATABASE_URL: ${{ matrix.db == 'postgres' && 'postgresql://pathways:pathways@localhost:5432/pathways_test' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -47,13 +67,18 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+        if: matrix.db == 'pglite'
+      # Migrations, then the snapshot's rows, into the empty Postgres (before the build, which reads it).
+      - run: pnpm snapshot:to-postgres
+        if: matrix.db == 'postgres'
       - run: pnpm build
-      # End-to-end and accessibility tests against the production build, in demo (PGlite) mode.
+      - run: pnpm test:unit
+      # End-to-end and accessibility tests against the production build.
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm exec playwright test
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.db }}
           path: web/test-results/
           retention-days: 7

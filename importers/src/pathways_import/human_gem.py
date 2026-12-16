@@ -221,6 +221,9 @@ def _upsert(cur: psycopg.Cursor, table: str, columns: list[str], rows) -> None:
     Entities are upserted rather than deleted and re-inserted so that community submissions and
     claims that point at them survive a re-import.
     """
+    # ON COMMIT DROP only fires at the outermost commit: when load() runs inside a caller's open
+    # transaction (twice in a row, say), the last run's table is still there.
+    cur.execute(f"DROP TABLE IF EXISTS pg_temp.tmp_{table}")
     cur.execute(f"CREATE TEMP TABLE tmp_{table} (LIKE {table} INCLUDING DEFAULTS) ON COMMIT DROP")
     _copy(cur, f"tmp_{table}", columns, rows)
     updates = ", ".join(f"{c} = excluded.{c}" for c in columns if c != "id")
@@ -270,6 +273,7 @@ def load(conn: psycopg.Connection, model: Model) -> None:
         # Claims are rebuilt too, but evidence that contributors attached to a Human-GEM claim
         # (a paper cited for an enzyme link the model already has) must survive: keep it aside
         # and re-attach it to the rebuilt claim below.
+        cur.execute("DROP TABLE IF EXISTS pg_temp.tmp_kept_evidence, pg_temp.tmp_ref")
         cur.execute(
             "CREATE TEMP TABLE tmp_kept_evidence ON COMMIT DROP AS "
             "SELECT c.predicate, c.reaction_id, c.gene_id, e.kind, e.ref, e.evidence_type "

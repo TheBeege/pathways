@@ -79,8 +79,21 @@ GitHub Actions runs these for you once secrets are set:
 
 ```shell
 cd importers && TEST_DATABASE_URL=postgresql://localhost/pathways_test uv run pytest
+cd web && pnpm test:unit                  # votes, credit, permissions (node:test)
 cd web && pnpm build && pnpm test:e2e   # Playwright, runs in demo mode
 ```
+
+CI runs the web tests twice: on the bundled PGlite snapshot, and on real Postgres through postgres.js.
+To do the same locally, load the snapshot into an empty database whose name ends in `_test`, then
+run the tests with `DATABASE_URL` set:
+
+```shell
+export DATABASE_URL=postgresql://pathways:pathways@localhost/pathways_test
+cd web && pnpm snapshot:to-postgres && pnpm test:unit && pnpm build && pnpm test:e2e
+```
+
+The e2e run also starts a second app server with ORCID sign-in turned on, against a stand-in ORCID
+server (`e2e/fake-orcid.mjs`), for the sign-in tests.
 
 ## License
 

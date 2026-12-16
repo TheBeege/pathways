@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = Number(process.env.E2E_PORT ?? 3100);
+import { FAKE_ORCID_PORT, ORCID_PORT, PORT } from "./e2e/ports";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -14,11 +14,34 @@ export default defineConfig({
     trace: "off",
     ...devices["Desktop Chrome"],
   },
-  webServer: {
-    // Runs the production build. Without DATABASE_URL it uses the bundled PGlite snapshot.
-    command: `pnpm start --port ${PORT}`,
-    url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      // Runs the production build. Without DATABASE_URL it uses the bundled PGlite snapshot;
+      // with it (CI's postgres job), the real Postgres client.
+      command: `pnpm start --port ${PORT}`,
+      url: `http://localhost:${PORT}`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      command: `node e2e/fake-orcid.mjs`,
+      url: `http://localhost:${FAKE_ORCID_PORT}`,
+      env: { FAKE_ORCID_PORT: String(FAKE_ORCID_PORT) },
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      // A second server with ORCID sign-in on, against the stand-in ORCID above (e2e/orcid.spec.ts).
+      command: `pnpm start --port ${ORCID_PORT}`,
+      url: `http://localhost:${ORCID_PORT}`,
+      env: {
+        ORCID_CLIENT_ID: "fake-client",
+        ORCID_CLIENT_SECRET: "fake-secret",
+        ORCID_BASE_URL: `http://localhost:${FAKE_ORCID_PORT}`,
+        AUTH_SECRET: "e2e-orcid-secret",
+        ADMIN_IDS: "0000-0001-5109-3700",
+      },
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+  ],
 });
