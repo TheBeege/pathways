@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import postgres from "postgres";
+import { APP_USER_FILTER, PRIVATE_TABLES, scrubRow } from "./snapshot-privacy";
 
 async function main() {
   const url = process.env.DATABASE_URL;
@@ -18,7 +19,10 @@ async function main() {
   const dst = await PGlite.create({ loadDataDir: new Blob([fs.readFileSync(file)]) });
   for (const table of tables) {
     if (!/^[a-z_]+$/.test(table)) throw new Error(`Bad table name ${table}`);
-    const rows = await src.unsafe(`SELECT * FROM ${table}`);
+    if (PRIVATE_TABLES.has(table)) throw new Error(`${table} holds people's activity and stays out of the public snapshot`);
+    const botIds = new Set((await src.unsafe(`SELECT id FROM app_user ${APP_USER_FILTER}`)).map((r) => r.id as string));
+    const where = table === "app_user" ? APP_USER_FILTER : "";
+    const rows = (await src.unsafe(`SELECT * FROM ${table} ${where}`)).map((r) => scrubRow(table, r, botIds));
     await dst.transaction(async (tx) => {
       await tx.exec(`TRUNCATE ${table}`);
       for (let i = 0; i < rows.length; i += 2000) {
