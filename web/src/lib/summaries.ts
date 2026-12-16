@@ -8,9 +8,9 @@
  * Production only gets new tables when the Sync data workflow runs migrations, so every read
  * here tolerates migration 016 not having run yet.
  */
-import { query, transaction } from "./db";
+import { isMissingTable, query, transaction } from "./db";
 import type { Viewer } from "./auth";
-import { CurationError } from "./curation";
+import { assertActive, CurationError } from "./curation";
 import { notify } from "./notify";
 import { isCurator } from "./domain";
 
@@ -18,11 +18,6 @@ export const SUMMARY_MIN = 80;
 export const SUMMARY_MAX = 1500;
 /** Open summary proposals one person may have at a time. */
 const OPEN_PROPOSALS_PER_USER = 5;
-
-function notMigrated(err: unknown): boolean {
-  const e = err as { code?: string; message?: string };
-  return e?.code === "42P01" || /relation "(pathway_summary|summary_proposal|pathway_route_step)" does not exist/.test(e?.message ?? "");
-}
 
 export interface PathwaySummary {
   text: string;
@@ -47,7 +42,7 @@ export async function getPathwaySummaries(pathwayId: string): Promise<PathwaySum
       [pathwayId],
     )) as PathwaySummary[];
   } catch (err) {
-    if (notMigrated(err)) return [];
+    if (isMissingTable(err)) return [];
     throw err;
   }
 }
@@ -63,7 +58,7 @@ export async function getMainRoute(pathwayId: string): Promise<string[]> {
     );
     return rows.map((r) => r.reaction_id as string);
   } catch (err) {
-    if (notMigrated(err)) return [];
+    if (isMissingTable(err)) return [];
     throw err;
   }
 }
@@ -87,13 +82,13 @@ export async function setRouteStep(user: Viewer, pathwayId: string, reactionId: 
       `${pathwayId}:${reactionId}`,
     ]);
   }).catch((err) => {
-    if (notMigrated(err)) throw new CurationError("Main routes aren't switched on yet. Please try again later.");
+    if (isMissingTable(err)) throw new CurationError("Main routes aren't switched on yet. Please try again later.");
     throw err;
   });
 }
 
 export async function proposeSummary(user: Viewer, pathwayId: string, raw: string): Promise<number> {
-  if (user.role === "banned") throw new CurationError("Your account can't contribute right now. Contact a curator.");
+  assertActive(user);
   const text = raw.replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   if (text.length < SUMMARY_MIN) throw new CurationError(`Please write at least ${SUMMARY_MIN} characters (two or three sentences).`);
   if (text.length > SUMMARY_MAX) throw new CurationError(`Please keep it under ${SUMMARY_MAX} characters.`);
@@ -119,7 +114,7 @@ export async function proposeSummary(user: Viewer, pathwayId: string, raw: strin
       return Number(r.id);
     });
   } catch (err) {
-    if (notMigrated(err)) throw new CurationError("Summaries aren't switched on yet. Please try again later.");
+    if (isMissingTable(err)) throw new CurationError("Summaries aren't switched on yet. Please try again later.");
     throw err;
   }
 }
@@ -156,7 +151,7 @@ export async function listSummaryProposals(opts: { status?: "open" | "closed"; p
       [opts.status ?? null, opts.pathwayId ?? null, opts.limit ?? 100],
     )) as SummaryProposalView[];
   } catch (err) {
-    if (notMigrated(err)) return [];
+    if (isMissingTable(err)) return [];
     throw err;
   }
 }
@@ -166,7 +161,7 @@ export async function openSummaryProposalCount(): Promise<number> {
     const [r] = await query(`SELECT count(*)::int AS n FROM summary_proposal WHERE status = 'open'`);
     return r.n as number;
   } catch (err) {
-    if (notMigrated(err)) return 0;
+    if (isMissingTable(err)) return 0;
     throw err;
   }
 }

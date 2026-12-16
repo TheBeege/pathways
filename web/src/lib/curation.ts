@@ -27,7 +27,8 @@ export interface SubmissionInput {
 
 export class CurationError extends Error {}
 
-function assertActive(user: Viewer) {
+/** Throws for a banned account: they can't submit, vote, report or propose. */
+export function assertActive(user: Viewer) {
   if (user.role === "banned") throw new CurationError("Your account can't contribute right now. Contact a curator.");
 }
 

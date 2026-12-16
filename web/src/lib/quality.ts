@@ -12,19 +12,14 @@
  * database without these tables: it returns nothing instead of failing.
  */
 import type { Viewer } from "./auth";
-import { query, queryOne, transaction } from "./db";
+import { query, queryOne, tableExists, transaction } from "./db";
 import { CurationError } from "./curation";
 import { DISMISS_REASONS, FOCUSED_HINTS, GAP_TYPES, isCurator, type DismissReason, type GapType } from "./domain";
 export { isDismissReason } from "./domain";
 
-let tablesCache: { at: number; ok: boolean } | null = null;
-
-/** True once migration 011 has run. Cached for a minute. */
-export async function hasQualityTables(): Promise<boolean> {
-  if (tablesCache && Date.now() - tablesCache.at < 60_000) return tablesCache.ok;
-  const row = await queryOne(`SELECT to_regclass('public.gap_dismissal') IS NOT NULL AS ok`);
-  tablesCache = { at: Date.now(), ok: !!row?.ok };
-  return tablesCache.ok;
+/** True once migration 011 has run. */
+export function hasQualityTables(): Promise<boolean> {
+  return tableExists("gap_dismissal");
 }
 
 export const CHECK_LABELS: Record<string, { label: string; help: string }> = {
@@ -219,19 +214,6 @@ export function goodGapSql(quality: boolean): string {
       OR (g.gap_type = 'unmapped_reaction' AND ${completeEc}))
     AND NOT EXISTS (SELECT 1 FROM upstream_change u WHERE u.reaction_id = g.reaction_id)
     AND NOT EXISTS (SELECT 1 FROM human_absence a WHERE a.reaction_id = g.reaction_id))`;
-}
-
-/** Gaps to keep out of the list unless asked: already fixed upstream. */
-export function notFixedUpstreamSql(quality: boolean): string {
-  return quality ? `NOT EXISTS (SELECT 1 FROM upstream_change u WHERE u.reaction_id = g.reaction_id)` : "true";
-}
-
-export async function countFixedUpstream(): Promise<number> {
-  if (!(await hasQualityTables())) return 0;
-  const row = await queryOne(
-    `SELECT count(*)::int AS n FROM gap g JOIN upstream_change u ON u.reaction_id = g.reaction_id`,
-  );
-  return (row?.n as number) ?? 0;
 }
 
 // ------------------------------------------------------------------ dead-end clusters
@@ -445,9 +427,8 @@ export const LEFT_OUT_REASONS: Record<LeftOutReason, { label: string; help: stri
   },
 };
 
-async function hasLeftOut(): Promise<boolean> {
-  const row = await queryOne(`SELECT to_regclass('public.gap_left_out') IS NOT NULL AS ok`);
-  return !!row?.ok;
+function hasLeftOut(): Promise<boolean> {
+  return tableExists("gap_left_out");
 }
 
 async function getLeftOut(reactionId: string): Promise<ReactionQuality["leftOut"]> {

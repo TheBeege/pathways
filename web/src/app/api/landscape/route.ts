@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { csvCell } from "@/lib/csv";
 import { CAVEATS, getLandscape, landscapeReady } from "@/lib/landscape";
 
 /**
@@ -32,10 +33,6 @@ export async function GET(req: Request) {
       "median_papers_per_gene",
       "linked_pathways",
     ];
-    const esc = (v: unknown) => {
-      const s = v === null || v === undefined ? "" : String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
     const lines = [
       `# Pathways landscape. Data: Human-GEM ${l.version ?? "unknown"}${l.importedAt ? `, imported ${l.importedAt}` : ""}. Generated ${new Date().toISOString().slice(0, 10)}.`,
       ...CAVEATS.map((c) => `# ${c}`),
@@ -54,9 +51,7 @@ export async function GET(req: Request) {
           r.signals.diseaseGenes,
           r.signals.medianPapers,
           r.signals.linkedPathways,
-        ]
-          .map(esc)
-          .join(","),
+        ].map(csvCell).join(","),
       ),
     ];
     return new NextResponse(lines.join("\n") + "\n", {

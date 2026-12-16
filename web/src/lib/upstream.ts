@@ -10,7 +10,7 @@
  * A "humans lack this enzyme" finding is an automated check, so it qualifies only once a curator
  * has reviewed it and closed the gap as "not in humans".
  */
-import { query } from "./db";
+import { query, tableExists } from "./db";
 import { isCurator } from "./domain";
 
 export const MIN_REVIEWERS = 2;
@@ -78,7 +78,7 @@ export async function getUpstreamStatus(reactionId: string): Promise<UpstreamSta
           [ids],
         )
       : Promise.resolve([]),
-    hasDismissals().then((ok) =>
+    tableExists("gap_dismissal").then((ok) =>
       ok
         ? query(
             `SELECT d.note, u.id, u.name, u.role FROM gap_dismissal d JOIN app_user u ON u.id = d.user_id
@@ -107,18 +107,6 @@ export async function getUpstreamStatus(reactionId: string): Promise<UpstreamSta
       ? { curator: { id: byCurator.id as string, name: byCurator.name as string, role: byCurator.role as string }, note: byCurator.note as string }
       : null,
   };
-}
-
-let dismissalsTable: Promise<boolean> | null = null;
-function hasDismissals(): Promise<boolean> {
-  if (!dismissalsTable) {
-    const p = query(`SELECT to_regclass('gap_dismissal') IS NOT NULL AS ok`).then((r) => !!r[0]?.ok);
-    p.catch(() => {
-      if (dismissalsTable === p) dismissalsTable = null;
-    });
-    dismissalsTable = p;
-  }
-  return dismissalsTable;
 }
 
 export function citationText(c: { kind: string; ref: string }): string {

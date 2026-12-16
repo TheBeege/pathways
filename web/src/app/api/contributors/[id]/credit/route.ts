@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { csvCell } from "@/lib/csv";
 import { isOrcid } from "@/lib/auth";
 import { getUserProfile } from "@/lib/curation";
 import { creditEvents } from "@/lib/credit";
@@ -43,11 +44,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/contributors/[id
 
   if (new URL(req.url).searchParams.get("format") === "csv") {
     const cols = ["timestamp", "activity", "activity_label", "category", "points", "entity", "entity_name", "submission"] as const;
-    const esc = (v: unknown) => {
-      const s = v === null || v === undefined ? "" : String(v);
-      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    const lines = [["agent_orcid", "agent_name", ...cols].join(","), ...rows.map((r) => [agent.orcid ?? "", agent.name, ...cols.map((c) => r[c])].map(esc).join(","))];
+    const lines = [["agent_orcid", "agent_name", ...cols].join(","), ...rows.map((r) => [agent.orcid ?? "", agent.name, ...cols.map((c) => r[c])].map(csvCell).join(","))];
     const file = `pathways-credit-${(agent.orcid ?? "demo").replace(/[^\w-]/g, "")}.csv`;
     return new NextResponse(lines.join("\n") + "\n", {
       headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${file}"` },

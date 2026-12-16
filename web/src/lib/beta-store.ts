@@ -1,6 +1,7 @@
 /** Saving and reading beta tester feedback. Server only. */
 import crypto from "node:crypto";
-import { query, transaction } from "./db";
+import { csvCell } from "./csv";
+import { isMissingTable, query, transaction } from "./db";
 import type { Viewer } from "./auth";
 import { CurationError } from "./curation";
 import {
@@ -17,11 +18,6 @@ const MAX_NOTE = 2000;
 function clip(v: FormDataEntryValue | null | undefined, max = MAX_NOTE): string | undefined {
   const s = typeof v === "string" ? v.trim().slice(0, max) : "";
   return s || undefined;
-}
-
-function missingTable(err: unknown): boolean {
-  const e = err as { code?: string; message?: string };
-  return e?.code === "42P01" || /relation "beta_feedback" does not exist/.test(e?.message ?? "");
 }
 
 /** A keyed hash of the sender's address, so the address itself is never stored. */
@@ -97,7 +93,7 @@ export async function saveFeedback(fb: ParsedFeedback, user: Viewer | null, ip: 
       return Number(r.id);
     });
   } catch (err) {
-    if (missingTable(err)) throw new CurationError("The feedback form isn't switched on yet. Please try again later.");
+    if (isMissingTable(err)) throw new CurationError("The feedback form isn't switched on yet. Please try again later.");
     throw err;
   }
 }
@@ -130,16 +126,9 @@ export async function listFeedback(): Promise<FeedbackRow[] | null> {
       answers: (typeof r.answers === "string" ? JSON.parse(r.answers) : r.answers) as BetaAnswers,
     })) as FeedbackRow[];
   } catch (err) {
-    if (missingTable(err)) return null;
+    if (isMissingTable(err)) return null;
     throw err;
   }
-}
-
-function csvCell(v: unknown): string {
-  const s = v == null ? "" : String(v);
-  // Quote everything; stop spreadsheet apps from running a cell as a formula.
-  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 /** One row per response. Task and question columns are named by their ids. */

@@ -3,7 +3,7 @@
  * papers studied (db/migrations/012_evidence_type.sql). Kept apart from data.ts so pages still
  * load, without badges, on a database that hasn't had migration 012 yet.
  */
-import { query } from "./db";
+import { isMissingSchema, query } from "./db";
 
 export type TrustLevel = "strong" | "moderate" | "cited" | "inferred";
 export type EvidenceType = "human" | "other_species" | "review" | "unknown" | "inferred";
@@ -67,11 +67,6 @@ export function trustDetail(t: Trust): string {
   return `${TRUST_LEVELS[t.level].meaning} Of ${plural(total, "cited paper")}: ${parts.join(", ")}. Based on PubMed's subject tags (MeSH).`;
 }
 
-function missingSchema(err: unknown): boolean {
-  const code = (err as { code?: string }).code;
-  return code === "42P01" || code === "42703" || /does not exist/.test(String(err));
-}
-
 /** Trust per reaction id. Empty if the database predates migration 012. */
 export async function getTrust(reactionIds: string[]): Promise<Map<string, Trust>> {
   if (!reactionIds.length) return new Map();
@@ -83,7 +78,7 @@ export async function getTrust(reactionIds: string[]): Promise<Map<string, Trust
     );
     return new Map(rows.map(({ reaction_id, ...t }) => [reaction_id as string, t as Trust]));
   } catch (err) {
-    if (missingSchema(err)) return new Map();
+    if (isMissingSchema(err)) return new Map();
     throw err;
   }
 }
@@ -106,7 +101,7 @@ export async function getEvidenceTypes(reactionId: string): Promise<Map<string, 
     );
     return new Map(rows.map((r) => [`${r.kind}:${r.ref}`, r.evidence_type as EvidenceType]));
   } catch (err) {
-    if (missingSchema(err)) return new Map();
+    if (isMissingSchema(err)) return new Map();
     throw err;
   }
 }
