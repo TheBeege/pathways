@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { demoUser } from "./helpers";
 
-test("a tester follows the guide, sends feedback without signing in, and a curator reads it", async ({ page, browser }) => {
+test("a tester follows the guide, sends feedback without signing in, and an admin reads it", async ({ page, browser }) => {
   await page.goto("/beta");
   await expect(page.getByRole("heading", { name: "Thanks for testing Pathways" })).toBeVisible();
   await page.getByRole("link", { name: "Send feedback as a metabolic modeler" }).click();
@@ -24,7 +24,13 @@ test("a tester follows the guide, sends feedback without signing in, and a curat
   await page.goto("/beta/responses");
   await expect(page.getByText(/not found|could not be found/i).first()).toBeVisible();
 
-  const cora = await demoUser(browser, "Cora", { curator: true });
+  // Curators can't: responses hold testers' emails. Only admins.
+  const curator = await demoUser(browser, "Cora", { curator: true });
+  await curator.goto("/beta/responses");
+  await expect(curator.getByText(/not found|could not be found/i).first()).toBeVisible();
+  expect((await curator.request.get("/beta/responses/csv")).status()).toBe(404);
+
+  const cora = await demoUser(browser, "Admin", { admin: true });
   await cora.goto("/beta/responses");
   const item = cora.locator("li", { hasText: `Search by disorder ${tag}` });
   await expect(item).toBeVisible();
