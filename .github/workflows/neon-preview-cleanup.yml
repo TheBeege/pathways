@@ -38,7 +38,18 @@ jobs:
             exit 0
           fi
           api="https://console.neon.tech/api/v2/projects/$NEON_PROJECT_ID/branches"
-          branches=$(curl -fsS -H "Authorization: Bearer $NEON_API_KEY" -H "Accept: application/json" "$api")
+          # List every Neon branch, following the API's cursor (a page holds a limited number).
+          branches='{"branches":[]}'
+          cursor=""
+          for _ in $(seq 1 50); do
+            page=$(curl -fsS -G -H "Authorization: Bearer $NEON_API_KEY" -H "Accept: application/json" \
+              ${cursor:+--data-urlencode "cursor=$cursor"} "$api")
+            branches=$(jq -c --argjson p "$page" '.branches += ($p.branches // [])' <<<"$branches")
+            cursor=$(jq -r '.pagination.next // empty' <<<"$page")
+            if [ -z "$cursor" ] || [ "$(jq '.branches // [] | length' <<<"$page")" -eq 0 ]; then break; fi
+          done
+          branches=$(jq -c '.branches |= unique_by(.id)' <<<"$branches")
+          echo "Neon branches: $(jq '.branches | length' <<<"$branches")"
 
           if [ -n "$CLOSED_REF" ]; then
             # PR closed: only its own preview branch.
@@ -46,7 +57,13 @@ jobs:
               '.branches[] | select(.name == $n and (.default|not) and (.primary // false | not)) | "\(.id)\t\(.name)"' <<<"$branches")
           else
             # Manual run: every preview/* branch whose git branch has no open PR.
-            open_refs=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].head.ref')
+            # Collect open PR branches 100 per page (a single call stops at the first 100).
+            open_refs=""
+            for page in $(seq 1 50); do
+              refs=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100&page=$page" --jq '.[].head.ref')
+              [ -z "$refs" ] && break
+              open_refs+="$refs"$'\n'
+            done
             targets=$(jq -r '.branches[] | select((.name|startswith("preview/")) and (.default|not) and (.primary // false | not)) | "\(.id)\t\(.name)"' <<<"$branches" \
               | while IFS=$'\t' read -r id name; do
                   ref="${name#preview/}"

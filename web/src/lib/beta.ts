@@ -368,5 +368,10 @@ export const RATING_LABELS: Record<number, string> = {
   5: "Very likely",
 };
 
-/** One sender's daily limit, and the limit for everyone together, to stop a script flooding the table. */
-export const BETA_LIMITS = { perSender: 10, total: 500 } as const;
+/**
+ * Daily limits, to stop a script flooding the table without blocking a room of testers.
+ * - perUser: a signed-in tester, counted by account only (so a shared conference network doesn't matter).
+ * - perAddress: anonymous responses from one network address. High, because a conference NAT is one address.
+ * - anonymousTotal: anonymous responses from everyone together. Signed-in testers are never blocked by it.
+ */
+export const BETA_LIMITS = { perUser: 10, perAddress: 40, anonymousTotal: 1000 } as const;

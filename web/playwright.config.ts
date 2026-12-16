@@ -19,6 +19,8 @@ export default defineConfig({
       // Runs the production build. Without DATABASE_URL it uses the bundled PGlite snapshot;
       // with it (CI's postgres job), the real Postgres client.
       command: `pnpm start --port ${PORT}`,
+      // Lets e2e sign a demo user in as an admin (see E2E_ADMIN_NAME in e2e/helpers.ts). Only works off Vercel.
+      env: { ADMIN_IDS: "demo-name:E2E Admin" },
       url: `http://localhost:${PORT}`,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

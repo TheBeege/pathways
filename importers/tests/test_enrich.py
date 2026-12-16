@@ -128,16 +128,14 @@ def test_load_all(conn):  # noqa: F811
         ("Made-up disorder without MIM",),
     ]
     assert conn.execute("SELECT count(*) FROM gene_disease").fetchone()[0] == 2
-    assert conn.execute(
-        "SELECT description FROM gene_disease WHERE mim_id = '620051'"
-    ).fetchone() == ("A form of hypoglycemia.",)
+    assert conn.execute("SELECT description FROM gene_disease WHERE mim_id = '620051'").fetchone() == (
+        "A form of hypoglycemia.",
+    )
     assert conn.execute(
         "SELECT substrate, value, unit, pmids FROM gene_kinetics WHERE gene_id = 'ENSG00000159399' AND kind = 'km' "
         "ORDER BY substrate"
     ).fetchall() == [("ATP", 0.61, "mM", ["23185017"]), ("D-glucose", 0.23, "mM", ["23185017"])]
-    reg, sub = conn.execute(
-        "SELECT activity_regulation, subunit FROM gene WHERE id = 'ENSG00000159399'"
-    ).fetchone()
+    reg, sub = conn.execute("SELECT activity_regulation, subunit FROM gene WHERE id = 'ENSG00000159399'").fetchone()
     assert reg.startswith("Hexokinase is an allosteric enzyme") and sub == "Monomer. Interacts with VDAC1."
 
     assert enrich.load_publications(conn, enrich.parse_gene2pubmed(FIX / "gene2pubmed.tsv")) >= 2

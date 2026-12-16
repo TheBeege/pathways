@@ -14,9 +14,12 @@ import {
 } from "@/lib/curation";
 import { closeDb, query, queryOne } from "@/lib/db";
 import { ACCEPT_SCORE, REJECT_SCORE, TRUSTED_AFTER, VOTE_WEIGHT } from "@/lib/domain";
-import { anyGene, freeOrphanReaction, giveAcceptedHistory, makeUser, status } from "./helpers";
+import { anyGene, cleanup, freeOrphanReaction, giveAcceptedHistory, makeUser, status } from "./helpers";
 
-after(closeDb);
+after(async () => {
+  await cleanup();
+  await closeDb();
+});
 
 async function enzymeSubmission(by?: Awaited<ReturnType<typeof makeUser>>): Promise<number> {
   const author = by ?? (await makeUser("member", "Author"));

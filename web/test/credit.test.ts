@@ -5,9 +5,12 @@ import { breakdown, creditEvents, leaderboard, milestones, periodStart } from "@
 import { castVote, createSubmission, curatorDecide, flagSubmission, resolveFlag, revertSubmission, setRole } from "@/lib/curation";
 import { closeDb, queryOne } from "@/lib/db";
 import { CREDIT_ACTIVITIES, pointsForGap, TRUSTED_AFTER } from "@/lib/domain";
-import { anyGene, freeOrphanReaction, giveAcceptedHistory, makeUser } from "./helpers";
+import { anyGene, cleanup, freeOrphanReaction, giveAcceptedHistory, makeUser } from "./helpers";
 
-after(closeDb);
+after(async () => {
+  await cleanup();
+  await closeDb();
+});
 
 const total = async (userId: string) => (await creditEvents({ userId })).reduce((s, e) => s + e.points, 0);
 const rank = async (userId: string) => (await leaderboard({ limit: 10000 })).find((r) => r.id === userId);

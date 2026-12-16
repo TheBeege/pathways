@@ -38,11 +38,11 @@ test("an off-site next link is ignored", async ({ page }) => {
 });
 
 for (const [code, message] of [
-  ["rejected", "ORCID didn't accept the sign-in."],
-  ["down", "ORCID didn't accept the sign-in."],
-  ["garbage", "ORCID isn't responding right now"],
-  ["drop", "ORCID isn't responding right now"],
-  ["noid", "ORCID didn't return an iD."],
+  ["rejected", "ORCID didn't accept the sign-in. Please try again."],
+  ["down", "ORCID isn't responding right now. Please try again in a few minutes."],
+  ["garbage", "We couldn't reach ORCID. Please try again in a few minutes."],
+  ["drop", "We couldn't reach ORCID. Please try again in a few minutes."],
+  ["noid", "ORCID didn't return an iD. Please try again."],
 ] as const) {
   test(`ORCID answering "${code}" sends you back to sign in with a message`, async ({ page, context }) => {
     await orcidWill(context, code);
@@ -52,6 +52,12 @@ for (const [code, message] of [
     await expect(signedIn(page)).toHaveCount(0);
   });
 }
+
+test("pressing Deny on ORCID comes back as a cancelled sign-in", async ({ page }) => {
+  await page.goto("/auth/orcid/callback?error=access_denied&error_description=User+denied+access");
+  await expect(page.getByText("Sign-in with ORCID was cancelled.")).toBeVisible();
+  await expect(signedIn(page)).toHaveCount(0);
+});
 
 test("a callback without the matching state is refused", async ({ page }) => {
   await page.goto("/auth/orcid/callback?code=member&state=forged");

@@ -47,3 +47,19 @@ export async function giveAcceptedHistory(user: Viewer, n: number): Promise<void
     );
   }
 }
+
+/**
+ * Remove everything the test users made, so a Postgres database shared with the e2e run (CI's
+ * postgres job) is left as the snapshot had it. Deleting the users cascades to their
+ * submissions, votes, flags and notifications; the claims accepted work created go first.
+ */
+export async function cleanup(): Promise<void> {
+  const mine = `SELECT id FROM submission WHERE user_id LIKE 'test:%'`;
+  await query(`DELETE FROM claim WHERE submission_id IN (${mine})`);
+  await query(
+    `DELETE FROM moderation_log WHERE actor_id LIKE 'test:%' OR target_user_id LIKE 'test:%' OR submission_id IN (${mine})`,
+  );
+  await query(`DELETE FROM app_user WHERE id LIKE 'test:%'`);
+  await query(`REFRESH MATERIALIZED VIEW gap`);
+  await query(`REFRESH MATERIALIZED VIEW gap_left_out`);
+}
