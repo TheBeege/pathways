@@ -108,3 +108,56 @@ def test_held_out_set_carries_the_papers_the_model_records(conn):  # noqa: F811
     assert held[other[1]].known_pmids == {"424242"}
     assert all(r.known_pmids for r in held.values())
     assert "MAR04394" not in held  # its citations were dropped, so it is a gap, not a held-out case
+
+
+# ------------------------------------------------------------------ enzymes from similar chemistry
+
+from .test_chemistry import ADP, ATP, F6P, FRUCTOSE, G6P, GLUCOSE  # noqa: E402
+
+
+def chem(id: str, subs: list[str], prods: list[str], enzymes: list[Enzyme] | None = None, ec: list[str] | None = None):
+    return predict.ReactionChemistry(
+        id=id, name=f"{id} reaction", substrates=subs, products=prods, ec_codes=ec or [], enzymes=enzymes or []
+    )
+
+
+HEXOKINASE = chem("MAR04394", [ATP, GLUCOSE], [ADP, G6P], [HK1], ["2.7.1.1"])
+FRUCTOKINASE = chem("MAR0F", [ATP, FRUCTOSE], [ADP, F6P], [Enzyme("ensg-khk", "KHK", "P35557")], ["2.7.1.3"])
+
+
+def test_similarity_carries_the_enzyme_of_the_most_similar_reaction():
+    query = chem("MAR0Q", [ATP, GLUCOSE], [ADP, G6P])
+    [hint] = predict.enzymes_by_similarity([query], [HEXOKINASE])
+    assert hint.value == "HK1" and hint.suggests == "enzyme" and hint.gap_type == "orphan_reaction"
+    assert hint.score == 0.9  # identical chemistry is capped, never certainty
+    assert "the same as" in hint.why and "MAR04394" in hint.why
+    assert "says nothing about compartment" in hint.why
+    assert hint.detail["similarity"] == 1.0 and hint.detail["like_reaction"] == "MAR04394"
+
+
+def test_similarity_explains_a_partial_match_with_its_percentage():
+    [hint] = predict.enzymes_by_similarity([chem("MAR0Q", [ATP, FRUCTOSE], [ADP, F6P])], [HEXOKINASE])
+    assert hint.value == "HK1"
+    assert 0.35 <= hint.score < 0.9
+    assert "% like" in hint.why
+
+
+def test_similarity_says_nothing_without_structures_or_without_a_match():
+    assert predict.enzymes_by_similarity([chem("MAR0Q", [], [])], [HEXOKINASE]) == []
+    assert predict.enzymes_by_similarity([chem("MAR0Q", [ATP, GLUCOSE], [ADP, G6P])], [chem("MAR0R", [ATP], [ADP])]) == []
+    # A reaction nobody has an enzyme for can't lend one.
+    assert predict.enzymes_by_similarity([chem("MAR0Q", [ATP, GLUCOSE], [ADP, G6P])], [chem("MAR0R", [ATP, GLUCOSE], [ADP, G6P])]) == []
+
+
+def test_similarity_benchmark_reports_the_hard_case_separately():
+    twin = chem("MAR0T", [ATP, GLUCOSE], [ADP, G6P], [HK1], ["2.7.1.1"])
+    metrics = {m.metric: m for m in predict.evaluate_similarity([HEXOKINASE, twin, FRUCTOKINASE], sample=3, min_cases=3)}
+    assert set(metrics) == {"coverage", "hit_rate", "top_hit_rate", "hit_rate_without_twins", "ec_class_match"}
+    # Held out one at a time, hexokinase and its twin find each other; the fructose kinase is close
+    # enough to be suggested too, so the easy number beats the hard one.
+    assert metrics["hit_rate"].value >= metrics["hit_rate_without_twins"].value
+    assert metrics["coverage"].sample == 3
+
+
+def test_similarity_benchmark_needs_enough_known_answers():
+    assert predict.evaluate_similarity([HEXOKINASE]) == []

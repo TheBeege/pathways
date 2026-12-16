@@ -47,6 +47,22 @@ export const METHODS: Record<string, Method> = {
     gapTypes: ["unsupported_reaction"],
     suggests: "citation",
   },
+  reaction_similarity: {
+    id: "reaction_similarity",
+    title: "Enzymes from similar chemistry",
+    oneLiner: "The enzyme of the reaction whose chemistry looks the same",
+    how: "Nobody knows what catalyzes this reaction, but something else in the model does nearly the same chemistry, and that reaction has an enzyme. Each reaction is described by what it changes rather than by which molecules it uses: the circular substructures (Morgan fingerprints, radius 2) that appear on one side of the equation and not the other. Two reactions count as similar when those sets of changes overlap, measured by the Jaccard index. The enzymes of the most similar reactions become the candidates, and the score is that similarity. This is the idea behind BridgIT, built from the structures Human-GEM already carries.",
+    sources: [
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+      { name: "RDKit", href: "https://www.rdkit.org", licence: "BSD-3-Clause" },
+    ],
+    limits:
+      "It knows chemistry and nothing else: not the compartment, not the tissue, not whether the gene is expressed where the reaction happens. The easy hits are the same reaction in another compartment, which is why the harder number below leaves those out. Generic chemistry (adding a glucuronide, extending an acyl chain) matches many enzymes at once, so a strong score on a common transformation is weak evidence about the particular gene — the family it points at is more reliable than the gene. Reactions whose metabolites have no structure in the model get no suggestion at all.",
+    tested:
+      "Every Nth reaction that does have an enzyme is held out, the index is rebuilt without it, and the method is scored on whether a real enzyme of that reaction comes back. Reported twice: with and without near-identical reactions, which are the easy case.",
+    gapTypes: ["orphan_reaction"],
+    suggests: "enzyme",
+  },
 };
 
 export const SUGGESTS_LABELS: Record<Suggests, { label: string; help: string }> = {
@@ -60,6 +76,14 @@ export const METRIC_LABELS: Record<string, { label: string; help: string }> = {
   hit_rate: { label: "Hit rate", help: "Of the cases it answered, how often the known answer was among its suggestions." },
   top_hit_rate: { label: "First-guess hit rate", help: "Of the cases it answered, how often its first suggestion was the known answer." },
   precision: { label: "Precision", help: "Share of all suggestions that match a known answer. A floor, not a ceiling: a suggestion can be right without being recorded." },
+  hit_rate_without_twins: {
+    label: "Hit rate, hard cases",
+    help: "The same test with near-identical reactions (the same chemistry in another compartment) thrown out, so the method has to generalise.",
+  },
+  ec_class_match: {
+    label: "Right kind of chemistry",
+    help: "How often the reaction it matched does the same kind of chemistry (the first three digits of the EC number), even where the gene itself was different.",
+  },
 };
 
 export interface Prediction {
