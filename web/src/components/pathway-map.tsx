@@ -1,6 +1,6 @@
 "use client";
 
-import cytoscape, { type Core, type ElementDefinition } from "cytoscape";
+import cytoscape, { type Core } from "cytoscape";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -12,11 +12,10 @@ import { buildGraph, elkPositions } from "@/lib/map-layout";
 import { CheckBadge, Equation, GapBadge } from "./ui";
 import { MapGestures, zoomCytoscape } from "./map-gestures";
 import { MapSearch } from "./map-search";
+import { mapElements, reactionSearchText } from "./pathway-map-elements";
+import { MAP_STYLESHEET } from "./pathway-map-style";
 import type { MapExit } from "@/lib/flow";
 import {
-  FLUX_COLOR,
-  FLUX_NONE_COLOR,
-  FLUX_ZERO_COLOR,
   fluxScale,
   fluxWidth,
   hasFlux,
@@ -31,17 +30,6 @@ import { compareColor, formatNtpm, TISSUE_NO_DATA, TISSUE_THRESHOLD, tissueColor
 
 const MAX_REACTIONS = 220;
 
-/** Lower-case text a reaction is found by in "Find on map": name, equation, genes, ID. */
-function reactionSearchText(r: ReactionRow): string {
-  return [
-    r.id,
-    r.name ?? "",
-    reactionTitle(r.name, r.id, r.participants),
-    ...r.genes.flatMap((g) => [g.symbol ?? "", g.id]),
-  ]
-    .join(" ")
-    .toLowerCase();
-}
 
 interface Props {
   pathwayId: string;
@@ -133,61 +121,7 @@ export function PathwayMap({
   const byId = useMemo(() => new Map(allReactions.map((r) => [r.id, r])), [allReactions]);
 
   const graph = useMemo(() => buildGraph(reactions, { showCofactors, splitHubs: true }), [reactions, showCofactors]);
-  const elements = useMemo(() => {
-    const gapOf = new Map(reactions.map((r) => [r.id, r.gaps]));
-    const els: ElementDefinition[] = graph.nodes.map((n) => {
-      if (n.kind === "reaction") {
-        const gaps = gapOf.get(n.id.slice(2)) ?? [];
-        return {
-          data: {
-            id: n.id,
-            kind: "reaction",
-            label: n.side ? `${n.label}\n${n.side}` : n.label,
-            fullName: (() => {
-              const r = byId.get(n.id.slice(2));
-              if (!r) return n.label;
-              const genes = r.genes.map((g) => g.symbol).filter(Boolean).join(", ");
-              return `${reactionTitle(r.name, r.id, r.participants)}${genes ? ` (${genes})` : ""}`;
-            })(),
-            gap: gaps.length > 0 ? 1 : 0,
-            orphan: gaps.includes("orphan_reaction") ? 1 : 0,
-            search: (() => {
-              const r = byId.get(n.id.slice(2));
-              return `${r ? reactionSearchText(r) : ""} ${n.label}`.toLowerCase();
-            })(),
-          },
-        };
-      }
-      const key = `${n.moleculeId}@${n.compartment}`;
-      return {
-        data: {
-          id: n.id,
-          kind: "molecule",
-          label: n.label,
-          color: COMPARTMENT_COLORS[n.compartment ?? ""] ?? "#64748b",
-          deadEnd: deadEndKeys.has(key) ? 1 : 0,
-          minor: n.minor ? 1 : 0,
-          copies: n.copies ?? 0,
-          w: n.width,
-          search: `${n.label} ${n.moleculeId ?? ""}`.toLowerCase(),
-        },
-      };
-    });
-    for (const e of graph.edges) {
-      els.push({
-        data: {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          reaction: e.reaction,
-          flipped: e.flipped ? 1 : 0,
-          reversible: e.reversible ? 1 : 0,
-          gap: (gapOf.get(e.reaction) ?? []).length > 0 ? 1 : 0,
-        },
-      });
-    }
-    return els;
-  }, [graph, reactions, deadEndKeys, byId]);
+  const elements = useMemo(() => mapElements(graph, reactions, deadEndKeys, byId), [graph, reactions, deadEndKeys, byId]);
 
   // ELK runs in the browser and is large, so it loads only when a map is drawn.
   const [positions, setPositions] = useState<{ graph: typeof graph; pos: Map<string, { x: number; y: number }> } | null>(null);
@@ -221,160 +155,7 @@ export function PathwayMap({
       wheelSensitivity: 0.25,
       minZoom: 0.15,
       maxZoom: 2.5,
-      style: [
-        {
-          selector: "node[kind='molecule']",
-          style: {
-            shape: "round-rectangle",
-            "background-color": "#ffffff",
-            "border-width": 1.5,
-            "border-color": "data(color)",
-            label: "data(label)",
-            "font-size": 11,
-            "font-family": "Inter, system-ui, sans-serif",
-            color: "#0f172a",
-            "text-valign": "center",
-            "text-halign": "center",
-            "text-wrap": "ellipsis",
-            "text-max-width": "120px",
-            // Hide labels that would be too small to read; zoom in to see them.
-            "min-zoomed-font-size": 7,
-            width: "data(w)",
-            height: 22,
-          },
-        },
-        { selector: "node[minor=1]", style: { color: "#64748b", "border-style": "dotted", "font-size": 10 } },
-        // Drawn more than once on this map (a busy metabolite split per reaction, as Escher does).
-        { selector: "node[copies>0]", style: { "border-style": "double", "border-width": 3.5 } },
-        {
-          selector: "node[deadEnd=1]",
-          style: { "border-color": "#b45309", "border-width": 2.5, "border-style": "dashed", "background-color": "#fffbeb" },
-        },
-        {
-          selector: "node[kind='reaction']",
-          style: {
-            shape: "ellipse",
-            width: 10,
-            height: 10,
-            "background-color": "#0f766e",
-            label: "data(label)",
-            "font-size": 9,
-            color: "#115e59",
-            "text-valign": "center",
-            "text-halign": "right",
-            "text-margin-x": 4,
-            "text-wrap": "wrap",
-            "text-max-width": "260px",
-            "min-zoomed-font-size": 7,
-            "text-justification": "left",
-            "line-height": 1.3,
-          },
-        },
-        {
-          selector: "node[kind='reaction'][gap=1]",
-          style: { "background-color": "#d97706", "border-width": 1.5, "border-color": "#92400e" },
-        },
-        {
-          selector: "node[kind='reaction'][orphan=1]",
-          style: { "background-color": "#fff", "border-width": 2, "border-color": "#b45309", "border-style": "dashed", color: "#92400e", width: 12, height: 12 },
-        },
-        {
-          selector: "edge",
-          style: {
-            width: 1.4,
-            "line-color": "#64748b",
-            "target-arrow-color": "#64748b",
-            "target-arrow-shape": "triangle",
-            "arrow-scale": 0.8,
-            "curve-style": "bezier",
-          },
-        },
-        { selector: "edge[reversible=1]", style: { "source-arrow-shape": "triangle", "source-arrow-color": "#64748b" } },
-        // Flux overlay (Escher-style): width by |flux|, one arrowhead in the direction the flux runs.
-        {
-          selector: "edge.flux",
-          style: {
-            width: "data(fw)",
-            "line-color": FLUX_COLOR,
-            "target-arrow-color": FLUX_COLOR,
-            "source-arrow-color": FLUX_COLOR,
-            "arrow-scale": 0.7,
-            "z-index": 2,
-          },
-        },
-        { selector: "edge.flux-fwd", style: { "target-arrow-shape": "triangle", "source-arrow-shape": "none" } },
-        { selector: "edge.flux-rev", style: { "target-arrow-shape": "none", "source-arrow-shape": "triangle" } },
-        {
-          selector: "edge.flux-zero",
-          style: { width: 1.2, "line-color": FLUX_ZERO_COLOR, "target-arrow-shape": "none", "source-arrow-shape": "none" },
-        },
-        {
-          selector: "edge.flux-none",
-          style: {
-            width: 1,
-            "line-color": FLUX_NONE_COLOR,
-            "line-style": "dashed",
-            "target-arrow-color": FLUX_NONE_COLOR,
-            "source-arrow-color": FLUX_NONE_COLOR,
-          },
-        },
-        { selector: ":selected", style: { "overlay-color": "#0f766e", "overlay-opacity": 0.15, "overlay-padding": 6 } },
-        { selector: ".faded", style: { opacity: 0.2 } },
-        {
-          selector: "node.disease",
-          style: { "underlay-color": "#be123c", "underlay-opacity": 0.5, "underlay-padding": 9, "underlay-shape": "ellipse" },
-        },
-        // Tissue view: reactions colored by how much of their enzyme the tissue makes.
-        {
-          selector: "node[kind='reaction'][tx]",
-          style: { "background-color": "data(tx)", "border-width": 1.5, "border-color": "#334155", "border-style": "solid", width: 16, height: 16 },
-        },
-        { selector: ".tissue-off", style: { opacity: 0.22 } },
-        // Links out to neighbouring pathways.
-        {
-          selector: "node[kind='exit']",
-          style: {
-            shape: "round-rectangle",
-            "background-color": "#f0fdfa",
-            "border-width": 1.5,
-            "border-color": "#0f766e",
-            label: "data(label)",
-            "font-size": 11,
-            "font-weight": 600,
-            "font-family": "Inter, system-ui, sans-serif",
-            color: "#115e59",
-            "text-valign": "center",
-            "text-halign": "center",
-            "text-wrap": "wrap",
-            "text-max-width": "170px",
-            width: "label",
-            height: "label",
-            padding: "6px",
-            "min-zoomed-font-size": 6,
-          },
-        },
-        {
-          selector: "edge[kind='exit']",
-          style: { width: 1.2, "line-color": "#0f766e", "line-style": "dashed", "target-arrow-shape": "none", "source-arrow-shape": "none", "curve-style": "straight" },
-        },
-        // "Find on map" matches; the current one stands out more.
-        {
-          selector: "node.match",
-          style: { "underlay-color": "#facc15", "underlay-opacity": 0.75, "underlay-padding": 7, "underlay-shape": "round-rectangle" },
-        },
-        {
-          selector: "node.match-current",
-          style: { "underlay-color": "#2563eb", "underlay-opacity": 0.45, "underlay-padding": 11 },
-        },
-        {
-          selector: "node[kind='molecule'][ov]",
-          style: { "background-color": "data(ov)", "border-width": 2 },
-        },
-        {
-          selector: "node[kind='reaction'][ov]",
-          style: { "background-color": "data(ov)", "border-width": 1.5, "border-color": "#334155", "border-style": "solid", width: 16, height: 16 },
-        },
-      ],
+      style: MAP_STYLESHEET,
       layout: usePreset
         ? ({ name: "preset", positions: (n: cytoscape.NodeSingular) => {
             const p = layout![n.id()];
