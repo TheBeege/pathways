@@ -3,7 +3,7 @@ import { goodGapSql, hasQualityTables } from "./quality";
 import { isMissingSchema, query, queryOne, tableExists, type Row } from "./db";
 import { networkClusters } from "./grouping";
 import { getEvidenceTypes, withTrust, type Trust } from "./trust";
-import { CURRENCY, categoryOf, isCurrency, type GapType, type Participant } from "./domain";
+import { CURRENCY, GAP_TYPES, categoryOf, isCurrency, type GapType, type Participant } from "./domain";
 import { applyGapQuery, type GapFact, type GapQuery } from "./gap-filters";
 import { gapsIn, groupFamilies, type GapFamily } from "./gap-families";
 import { genesExpressedIn, reactionsActiveIn } from "./tissue";
@@ -104,13 +104,17 @@ function parseJson<T>(v: unknown): T {
   return (typeof v === "string" ? JSON.parse(v) : v) as T;
 }
 
+const GAP_RANK = Object.fromEntries((Object.keys(GAP_TYPES) as GapType[]).map((t, i) => [t, i])) as Record<GapType, number>;
+
 function toReactionRow(r: Row): ReactionRow {
   return {
     ...(r as ReactionRow),
     participants: parseJson(r.participants),
     genes: (parseJson(r.genes) as { id: string; symbol: string }[]).sort((a, b) => a.symbol.localeCompare(b.symbol)),
     ec_codes: r.ec_codes ?? [],
-    gaps: r.gaps ?? [],
+    // The gap view's row order changes when it is refreshed concurrently, so order gaps here:
+    // the reaction page opens its contribute form on the first one.
+    gaps: ((r.gaps ?? []) as GapType[]).sort((a, b) => GAP_RANK[a] - GAP_RANK[b]),
   };
 }
 
