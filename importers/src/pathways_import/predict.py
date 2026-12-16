@@ -260,7 +260,11 @@ def enzymes_by_similarity(
 
 
 def evaluate_similarity(
-    references: list[ReactionChemistry], sample: int = 300, min_cases: int = MIN_BENCHMARK_CASES
+    references: list[ReactionChemistry],
+    sample: int = 300,
+    min_cases: int = MIN_BENCHMARK_CASES,
+    tissues_by_gene: dict[str, set[str]] | None = None,
+    pathway_tissues: dict[str, set[str]] | None = None,
 ) -> list[Metric]:
     """Hide the enzymes of some reactions that have them, and see if the method finds them again.
 
@@ -295,6 +299,31 @@ def evaluate_similarity(
         if {_ec_class(e) for e in r.ec_codes}
         & {_ec_class(str(e)) for e in predictions[r.id][0].detail.get("ec_codes") or []}
     ]
+    # Does the tissue re-ranking (Human Protein Atlas) put a better candidate first?
+    tissue_metrics: list[Metric] = []
+    if tissues_by_gene and pathway_tissues:
+        ranked = {
+            rid: rows
+            for rid, rows in (
+                (rid, add_tissue_support(list(rows), tissues_by_gene, pathway_tissues))
+                for rid, rows in predictions.items()
+            )
+        }
+        judged = [r for r in answered if any("pathway_tissues" in p.detail for p in ranked[r.id])]
+        after = [r for r in judged if ranked[r.id][0].value in truth[r.id]]
+        before = [r for r in judged if predictions[r.id][0].value in truth[r.id]]
+        tissue_metrics = [
+            Metric(
+                REACTION_SIMILARITY,
+                "top_hit_rate_with_tissues",
+                (len(after) / len(judged)) if judged else 0.0,
+                len(judged),
+                f"On the {len(judged)} cases where RNA data covers both the candidate and the pathway, putting "
+                f"the candidates that are expressed where the pathway is first got {len(after)} right as the "
+                f"first suggestion, against {len(before)} on chemistry alone.",
+            )
+        ]
+
     novel_answered = [r for r in cases if novel.get(r.id)]
     novel_hits = [r for r in novel_answered if any(p.value in truth[r.id] for p in novel[r.id])]
     return [
@@ -329,6 +358,7 @@ def evaluate_similarity(
             f"Harder test: with reactions of identical chemistry (the same reaction in another compartment) "
             f"thrown out, {len(novel_hits)} of {len(novel_answered)} still had a real enzyme suggested.",
         ),
+        *tissue_metrics,
         Metric(
             REACTION_SIMILARITY,
             "ec_class_match",
@@ -561,6 +591,79 @@ def evaluate_missing_steps(
     ]
 
 
+# ------------------------------------------------------------------ tissue support (re-ranking)
+
+# The Human Protein Atlas calls a gene expressed in a tissue at or above this many nTPM.
+EXPRESSED_NTPM = 1.0
+# A tissue counts as the pathway's when this share of its known enzymes are expressed there.
+PATHWAY_TISSUE_SHARE = 0.5
+
+
+@dataclass
+class TissueSupport:
+    """Whether a candidate gene is switched on where the rest of its pathway is."""
+
+    shared: int
+    pathway_tissues: int
+
+    @property
+    def share(self) -> float:
+        return (self.shared / self.pathway_tissues) if self.pathway_tissues else 0.0
+
+
+def tissue_support(
+    gene: str,
+    reaction_id: str,
+    tissues_by_gene: dict[str, set[str]],
+    pathway_tissues: dict[str, set[str]],
+) -> TissueSupport | None:
+    """None when there is nothing to say: no expression data for the gene or for the pathway."""
+    wanted = pathway_tissues.get(reaction_id)
+    mine = tissues_by_gene.get(gene)
+    if not wanted or mine is None:
+        return None
+    return TissueSupport(len(mine & wanted), len(wanted))
+
+
+def add_tissue_support(
+    predictions: list[Prediction],
+    tissues_by_gene: dict[str, set[str]],
+    pathway_tissues: dict[str, set[str]],
+) -> list[Prediction]:
+    """Note, for each candidate enzyme, whether it is expressed where its pathway is.
+
+    Chemistry picks the candidates; this says which of them the body actually makes in the right
+    place. It nudges the score a little and, more usefully, puts the reason in front of a curator.
+    """
+    for p in predictions:
+        if p.suggests != "enzyme" or not p.gene_id or not p.reaction_id:
+            continue
+        support = tissue_support(p.gene_id, p.reaction_id, tissues_by_gene, pathway_tissues)
+        if support is None:
+            continue
+        p.detail["tissues_shared"] = support.shared
+        p.detail["pathway_tissues"] = support.pathway_tissues
+        if support.share >= PATHWAY_TISSUE_SHARE:
+            p.score = round(min(0.9, p.score + 0.05), 2)
+            p.why += (
+                f" It is also switched on in {support.shared} of the {support.pathway_tissues} tissues where "
+                "this pathway's known enzymes are (Human Protein Atlas RNA)."
+            )
+        elif support.shared == 0:
+            p.score = round(max(0.1, p.score - 0.05), 2)
+            p.why += (
+                f" Against it: RNA data shows it in none of the {support.pathway_tissues} tissues where this "
+                "pathway's known enzymes are."
+            )
+        else:
+            p.why += (
+                f" It is switched on in {support.shared} of the {support.pathway_tissues} tissues where this "
+                "pathway's known enzymes are."
+            )
+    predictions.sort(key=lambda p: (p.reaction_id or "", -p.score, p.value))
+    return predictions
+
+
 # ------------------------------------------------------------------ measuring a method
 
 
@@ -733,6 +836,57 @@ def participant_flow(conn: psycopg.Connection) -> list[Participation]:
         )
         out = [Participation(*row) for row in cur.fetchall()]
     conn.commit()
+    return out
+
+
+def expression(conn: psycopg.Connection) -> dict[str, set[str]]:
+    """Tissues each gene's RNA is found in, from the Human Protein Atlas."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT gene_id, tissue FROM gene_expression WHERE ntpm >= %s", (EXPRESSED_NTPM,))
+        out: dict[str, set[str]] = {}
+        for gene, tissue in cur.fetchall():
+            out.setdefault(gene, set()).add(tissue)
+    conn.commit()
+    return out
+
+
+def pathway_tissues(conn: psycopg.Connection, tissues_by_gene: dict[str, set[str]]) -> dict[str, set[str]]:
+    """For each reaction, the tissues where most of its pathway's known enzymes are expressed."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT pr.pathway_id, c.reaction_id, c.gene_id
+               FROM pathway_reaction pr
+               LEFT JOIN claim c ON c.reaction_id = pr.reaction_id
+                    AND c.predicate = 'catalyzed_by' AND c.status = 'accepted'"""
+        )
+        members: dict[str, set[str]] = {}
+        genes: dict[str, set[str]] = {}
+        for pathway, reaction, gene in cur.fetchall():
+            members.setdefault(pathway, set()).add(reaction)
+            if gene:
+                genes.setdefault(pathway, set()).add(gene)
+    conn.commit()
+
+    per_pathway: dict[str, set[str]] = {}
+    for pathway, pathway_genes in genes.items():
+        counts: Counter[str] = Counter()
+        known = 0
+        for gene in pathway_genes:
+            seen = tissues_by_gene.get(gene)
+            if not seen:
+                continue
+            known += 1
+            counts.update(seen)
+        if known:
+            per_pathway[pathway] = {t for t, n in counts.items() if n >= known * PATHWAY_TISSUE_SHARE}
+
+    out: dict[str, set[str]] = {}
+    for pathway, reactions in members.items():
+        tissues = per_pathway.get(pathway)
+        if not tissues:
+            continue
+        for reaction in reactions:
+            out.setdefault(reaction, set()).update(tissues)
     return out
 
 
@@ -1069,6 +1223,8 @@ def run_all(
             )
             if benchmark:
                 load_metrics(conn, evaluate_missing_steps(flow, mols, index, names, enzymes))
+        tissues_by_gene = expression(conn) if {REACTION_SIMILARITY, UNASSIGNED_ENZYME} & want else {}
+        per_reaction_tissues = pathway_tissues(conn, tissues_by_gene) if tissues_by_gene else {}
         if UNASSIGNED_ENZYME in want:
             everything = reaction_chemistry(conn)
             orphan_ids = gap_reaction_ids(conn, "orphan_reaction")
@@ -1078,7 +1234,11 @@ def run_all(
             load_predictions(
                 conn,
                 UNASSIGNED_ENZYME,
-                unassigned_enzymes(orphans, everything, proteins, assigned),
+                add_tissue_support(
+                    unassigned_enzymes(orphans, everything, proteins, assigned),
+                    tissues_by_gene,
+                    per_reaction_tissues,
+                ),
                 None,
             )
             if benchmark:
@@ -1087,9 +1247,21 @@ def run_all(
             everything = reaction_chemistry(conn)
             orphan_ids = gap_reaction_ids(conn, "orphan_reaction")
             orphans = [r for r in everything if r.id in orphan_ids]
-            load_predictions(conn, REACTION_SIMILARITY, enzymes_by_similarity(orphans, everything), None)
+            load_predictions(
+                conn,
+                REACTION_SIMILARITY,
+                add_tissue_support(
+                    enzymes_by_similarity(orphans, everything), tissues_by_gene, per_reaction_tissues
+                ),
+                None,
+            )
             if benchmark:
-                load_metrics(conn, evaluate_similarity(everything))
+                load_metrics(
+                    conn,
+                    evaluate_similarity(
+                        everything, tissues_by_gene=tissues_by_gene, pathway_tissues=per_reaction_tissues
+                    ),
+                )
     finally:
         if opened is not None:
             opened.close()

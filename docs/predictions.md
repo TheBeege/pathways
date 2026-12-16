@@ -73,6 +73,17 @@ it. Those cases are hidden, their enzymes count as unassigned, and the method is
 the real one comes back. The numbers need a UniProt download, so they appear after a data sync, not
 from a sandbox.
 
+### Tissue support (re-ranking)
+
+Candidate enzymes from `reaction_similarity` and `unassigned_enzyme` are re-ordered by whether the
+Human Protein Atlas finds the gene switched on (RNA ≥ 1 nTPM) in the tissues where the pathway's
+known enzymes are. Agreement adds 0.05 to the score, finding it in none of those tissues takes 0.05
+away, and the reason goes into the suggestion either way. Chemistry picks the candidates; this only
+reorders them, and the method card says it is a weak signal (RNA across whole tissues, not protein
+in a cell). Whether it helps is itself measured: `top_hit_rate_with_tissues` is the first-guess hit
+rate after the re-ranking, next to the plain one, over the cases where the data covers both the
+candidate and the pathway.
+
 ### What was tried and dropped
 
 A looser `missing_step` that paired a stranded metabolite with *any* metabolite in the compartment
