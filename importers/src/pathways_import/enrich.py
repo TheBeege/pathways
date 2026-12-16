@@ -445,9 +445,7 @@ def load_uniprot(conn: psycopg.Connection, proteins: list[Protein], max_suggesti
                         ),
                     )
                     filed += 1
-    log.info(
-        "UniProt: described %d genes, %d kinetics values, filed %d enzyme suggestions", updated, kinetics, filed
-    )
+    log.info("UniProt: described %d genes, %d kinetics values, filed %d enzyme suggestions", updated, kinetics, filed)
     return filed
 
 

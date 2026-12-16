@@ -2,7 +2,7 @@ import argparse
 import logging
 from pathlib import Path
 
-from pathways_import import checks, db, enrich, human_gem, literature
+from pathways_import import baseline, checks, db, enrich, human_gem, literature
 
 DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".cache"
 
@@ -44,10 +44,32 @@ def main() -> None:
     lit.add_argument("--model", help=f"Claude model (default: $PATHWAYS_LLM_MODEL or {literature.DEFAULT_MODEL})")
     lit.add_argument("--dry-run", action="store_true", help="Log what would be suggested without writing anything")
 
+    bl = sub.add_parser("baseline", help="Record the gap analysis (read-only), or compare two records")
+    bl_sub = bl.add_subparsers(dest="baseline_command", required=True)
+    bl_snap = bl_sub.add_parser("snapshot", help="Write counts and gap lists to a directory")
+    bl_snap.add_argument("out", type=Path)
+    bl_cmp = bl_sub.add_parser("compare", help="Before/after table from two snapshot directories (no database)")
+    bl_cmp.add_argument("before", type=Path)
+    bl_cmp.add_argument("after", type=Path)
+    bl_cmp.add_argument("--out", type=Path, help="Write the table here instead of printing it")
+
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
+    if args.command == "baseline" and args.baseline_command == "compare":
+        text = baseline.compare(args.before, args.after)
+        if args.out:
+            args.out.write_text(text)
+        else:
+            print(text)
+        return
+
     with db.connect() as conn:
+        if args.command == "baseline":
+            # Read-only: no migrations, so the record shows the database exactly as it is.
+            baseline.write_snapshot(conn, args.out)
+            logging.info("Wrote gap baseline to %s", args.out)
+            return
         applied = db.migrate(conn)
         for name in applied:
             logging.info("Applied migration %s", name)

@@ -38,3 +38,12 @@ overlap, at least 3 shared genes), stores that pathway's Reactome summation (CC0
 reactions whose enzymes are in the Reactome pathway and whose main metabolites (cofactors left out)
 mostly appear in it too. Curator edits to the route (origin `curator`) are kept on every re-run.
 The log lists each match, so a bad one is easy to spot.
+
+## Gap baselines
+
+`pathways-import baseline snapshot <dir>` records the gap analysis as it stands (read-only): gap
+counts by type and subsystem, the false gaps each cleanup rule removed, dead ends and how they
+compare with MACAW, orphan leads, and community activity, plus every open gap in `gaps.tsv`.
+`pathways-import baseline compare <before> <after>` turns two records into a before/after table
+that credits closed gaps to contributors when an accepted contribution or dismissal matches.
+Run the "Gap baseline" workflow to record the live database; records live in `docs/baselines/`.

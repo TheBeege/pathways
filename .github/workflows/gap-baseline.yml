@@ -1,0 +1,38 @@
+name: Gap baseline
+
+# Records the gap analysis on the live database (read-only) as a dated folder of counts and gap
+# lists, so later records can be compared with it ("before testers" vs "after testers").
+# Download the "gap-baseline" artifact from the run and commit it under docs/baselines/<name>/.
+# Compare two records with: uv run pathways-import baseline compare <before> <after>
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Folder name, e.g. 2026-12-16-before-testers (default: today's date)"
+        required: false
+
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'TheBeege/pathways' }}
+    defaults:
+      run:
+        working-directory: importers
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync
+      - name: Record
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          NAME: ${{ inputs.name }}
+        run: |
+          set -euo pipefail
+          name="${NAME:-$(date -u +%F)}"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          uv run pathways-import baseline snapshot "../out/$name"
+          cat "../out/$name/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gap-baseline
+          path: out/
