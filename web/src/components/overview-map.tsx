@@ -11,6 +11,7 @@ import type { PathwayEnrichment } from "@/lib/overlay";
 import { GroupBySelect, ProgressSelect, useUrlState } from "./grouping-controls";
 import { saveOverlay, useOverlay } from "@/lib/overlay-store";
 import { MapGestures, zoomCytoscape } from "./map-gestures";
+import { overviewLayout, routeBundles, type Bundle } from "@/lib/overview-layout";
 
 const GROUP_COLORS = [
   "#dcfce7",
@@ -44,7 +45,7 @@ export function OverviewMap({
   edges: OverviewEdge[];
   initial: { group: GroupingId; progress: ProgressFilter };
 }) {
-  const [group, setGroup] = useUrlState<GroupingId>("group", initial.group, "process");
+  const [group, setGroup] = useUrlState<GroupingId>("group", initial.group, "class");
   const [progress, setProgress] = useUrlState<ProgressFilter>("show", initial.progress, "any");
   const box = useRef<HTMLDivElement>(null);
   const cy = useRef<Core | null>(null);
@@ -55,30 +56,84 @@ export function OverviewMap({
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const router = useRouter();
 
+  const groups = useMemo(() => groupItems(nodes, group), [nodes, group]);
+  const layout = useMemo(() => {
+    const l = overviewLayout(nodes, edges, (n) => groupOf(n, group).id);
+    // Box titles are drawn about 30px high at the fitted zoom: keep lines out from under them.
+    const title = new Map(groups.map((g) => [g.id, g.name.length * 9 + 30]));
+    return { ...l, routes: routeBundles(l.boxes, l.bundles, (id) => title.get(id) ?? 130) };
+  }, [nodes, edges, group, groups]);
+
   const elements = useMemo(() => {
     const els: ElementDefinition[] = [];
-    groupItems(nodes, group).forEach((g, i) => {
-      els.push({ data: { id: `c:${g.id}`, label: g.name, kind: "category", color: GROUP_COLORS[i % GROUP_COLORS.length] } });
+    const name = new Map(groups.map((g) => [g.id, g.name]));
+    groups.forEach((g, i) => {
+      const b = layout.boxes.get(g.id);
+      if (!b) return;
+      els.push({
+        data: { id: `c:${g.id}`, label: g.name, kind: "category", color: GROUP_COLORS[i % GROUP_COLORS.length], w: b.w, h: b.h },
+        position: { x: b.x + b.w / 2, y: b.y + b.h / 2 },
+      });
     });
     for (const n of nodes) {
       els.push({
         data: {
           id: n.id,
-          parent: `c:${groupOf(n, group).id}`,
+          group: groupOf(n, group).id,
           kind: "pathway",
           label: n.name,
           size: 14 + Math.sqrt(n.reactions) * 4,
           color: completenessColor(n.reactions ? 1 - n.gapReactions / n.reactions : 1),
         },
+        position: layout.positions.get(n.id) ?? { x: 0, y: 0 },
       });
     }
+    // Links between groups: one right-angled line per pair of boxes, through the gaps between them.
+    layout.routes.forEach((r, ri) => {
+      const key = `b:${r.bundle.a}|${r.bundle.b}`;
+      const ids = r.points.map((p, pi) => {
+        const id = `${key}#${pi}`;
+        els.push({ data: { id, kind: "bend", bundle: key }, position: p });
+        return id;
+      });
+      // Put the count on the longest straight run.
+      let longest = 0;
+      let best = 0;
+      for (let k = 0; k + 1 < r.points.length; k++) {
+        const len = Math.abs(r.points[k + 1].x - r.points[k].x) + Math.abs(r.points[k + 1].y - r.points[k].y);
+        if (len > best) {
+          best = len;
+          longest = k;
+        }
+      }
+      for (let k = 0; k + 1 < ids.length; k++) {
+        els.push({
+          data: {
+            id: `${key}~${k}`,
+            source: ids[k],
+            target: ids[k + 1],
+            kind: "bundle",
+            bundle: key,
+            order: ri,
+            w: Math.min(9, 1.5 + Math.log2(1 + r.bundle.shared)),
+            label: k === longest ? String(r.bundle.pairs) : "",
+            title: bundleTitle(r.bundle, name),
+            a: `c:${r.bundle.a}`,
+            b: `c:${r.bundle.b}`,
+          },
+        });
+      }
+    });
+    // Pathway-to-pathway links: hidden until a reader points at or selects a pathway.
     for (const e of edges) {
-      els.push({ data: { id: `${e.source}|${e.target}`, source: e.source, target: e.target, w: Math.min(6, 0.6 + Math.log2(e.shared)) } });
+      els.push({
+        data: { id: `${e.source}|${e.target}`, source: e.source, target: e.target, kind: "link", w: Math.min(5, 0.8 + Math.log2(e.shared)) },
+      });
     }
     return els;
-  }, [nodes, edges, group]);
+  }, [nodes, edges, group, groups, layout]);
 
-  const positions = useMemo(() => atlasLayout(nodes, edges, (n) => groupOf(n, group).id), [nodes, edges, group]);
+  const [bundleHover, setBundleHover] = useState<string | null>(null);
 
   useEffect(() => {
     if (!box.current) return;
@@ -103,7 +158,10 @@ export function OverviewMap({
             "font-weight": 600,
             color: "#334155",
             "text-margin-y": -6,
-            padding: "18px",
+            width: "data(w)",
+            height: "data(h)",
+            "z-index": 0,
+            events: "no",
           },
         },
         {
@@ -128,37 +186,113 @@ export function OverviewMap({
             "text-background-padding": "1px",
           },
         },
+        { selector: "node[kind='bend']", style: { width: 1, height: 1, opacity: 0, events: "no" } },
         {
-          selector: "edge",
-          style: { width: "data(w)", "line-color": "#cbd5e1", opacity: 0.6, "curve-style": "haystack" },
+          selector: "edge[kind='bundle']",
+          style: {
+            width: "data(w)",
+            "line-color": "#64748b",
+            "line-cap": "square",
+            "curve-style": "straight",
+            label: "data(label)",
+            "font-size": 13,
+            "font-weight": 600,
+            color: "#334155",
+            "text-background-color": "#ffffff",
+            "text-background-opacity": 1,
+            "text-background-padding": "3px",
+            "text-background-shape": "roundrectangle",
+            "text-border-width": 1,
+            "text-border-color": "#cbd5e1",
+            "text-border-opacity": 1,
+          },
         },
+        { selector: "edge[kind='bundle'].hot", style: { "line-color": "#0f172a" } },
+        {
+          selector: "edge[kind='link']",
+          style: {
+            display: "none",
+            width: "data(w)",
+            "line-color": "#475569",
+            opacity: 0.8,
+            "curve-style": "taxi",
+            "taxi-direction": "auto",
+            "taxi-turn": "50%",
+            "z-index": 5,
+          },
+        },
+        { selector: "edge[kind='link'].shown", style: { display: "element" } },
         { selector: "node[ov]", style: { "border-width": "data(ovw)", "border-color": "#7c3aed" } },
         { selector: ".faded", style: { opacity: 0.12 } },
         { selector: "node.dimmed", style: { opacity: 0.15, events: "no" } },
         { selector: "edge.dimmed", style: { opacity: 0.04 } },
         { selector: ".match", style: { "border-width": 4, "border-color": "#0f172a" } },
       ],
-      layout: {
-        name: "preset",
-        positions: (n: cytoscape.NodeSingular) => positions.get(n.id()) ?? { x: 0, y: 0 },
-      } as unknown as cytoscape.LayoutOptions,
+      layout: { name: "preset" },
+      autoungrabify: true,
     });
     instance.fit(undefined, 20);
     // At the fitted zoom the group names were about 7px. Size them so they read at about 13px.
     const groupFont = Math.min(60, Math.max(22, 13 / instance.zoom()));
     instance.nodes("[kind='category']").style({ "font-size": groupFont, "text-margin-y": -groupFont / 3 });
+    // Same for the group links: readable lines and counts at the fitted zoom, without ballooning when zoomed in.
+    const lineScale = Math.min(2.5, Math.max(1, 0.8 / instance.zoom()));
+    const countFont = Math.min(40, Math.max(13, 12 / instance.zoom()));
+    instance.edges("[kind='bundle']").forEach((e) => {
+      e.style({ width: e.data("w") * lineScale, "font-size": countFont });
+    });
+    instance.edges("[kind='link']").forEach((e) => {
+      e.style({ width: e.data("w") * lineScale });
+    });
+    const focus = (n: cytoscape.NodeSingular | null) => {
+      instance.batch(() => {
+        instance.elements().removeClass("faded");
+        instance.edges("[kind='link']").removeClass("shown");
+        if (!n) return;
+        // Show this pathway's own links; fade the rest of the map.
+        instance.elements().addClass("faded");
+        const own = n.connectedEdges("[kind='link']");
+        own.addClass("shown").removeClass("faded");
+        n.removeClass("faded");
+        own.connectedNodes().removeClass("faded");
+        instance.nodes("[kind='category']").removeClass("faded");
+      });
+    };
+    let selected: string | null = null;
     instance.on("tap", "node[kind='pathway']", (e) => {
-      router.push(`/pathways/${e.target.id()}`);
+      // A touch can't hover: the first tap shows the links, the second opens the pathway.
+      const touch = (e.originalEvent as Event | undefined)?.type?.startsWith("touch");
+      const id = e.target.id();
+      if (touch && selected !== id) {
+        selected = id;
+        setHover(byId.get(id) ?? null);
+        focus(e.target);
+        return;
+      }
+      router.push(`/pathways/${id}`);
+    });
+    instance.on("tap", (e) => {
+      if (e.target === instance) {
+        selected = null;
+        setHover(null);
+        focus(null);
+      }
     });
     instance.on("mouseover", "node[kind='pathway']", (e) => {
       setHover(byId.get(e.target.id()) ?? null);
-      const n = e.target;
-      instance.elements().addClass("faded");
-      n.closedNeighborhood().removeClass("faded");
-      n.closedNeighborhood().parents().removeClass("faded");
+      focus(e.target);
     });
     instance.on("mouseout", "node[kind='pathway']", () => {
-      instance.elements().removeClass("faded");
+      if (!selected) focus(null);
+    });
+    instance.on("mouseover", "edge[kind='bundle']", (e) => {
+      const key = e.target.data("bundle");
+      instance.edges(`[bundle = "${key}"]`).addClass("hot");
+      setBundleHover(e.target.data("title"));
+    });
+    instance.on("mouseout", "edge[kind='bundle']", (e) => {
+      instance.edges(`[bundle = "${e.target.data("bundle")}"]`).removeClass("hot");
+      setBundleHover(null);
     });
     cy.current = instance;
     (window as unknown as { __overviewMap?: Core }).__overviewMap = instance;
@@ -166,7 +300,7 @@ export function OverviewMap({
       instance.destroy();
       cy.current = null;
     };
-  }, [elements, byId, router, positions]);
+  }, [elements, byId, router]);
 
   // Fetch per-pathway hits for the user's overlay.
   useEffect(() => {
@@ -276,8 +410,13 @@ export function OverviewMap({
         </MapGestures>
         <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-white/90 px-3 py-2 text-xs text-muted shadow-sm ring-1 ring-line">
           <span className="h-2.5 w-16 rounded-sm" style={{ background: `linear-gradient(90deg, ${completenessColor(0)}, ${completenessColor(1)})` }} />
-          many gaps → complete · zoom in for names
+          many gaps → complete · numbers on lines: how many pathway pairs share metabolites · point at a pathway for its own links
         </div>
+        {bundleHover && !hover && (
+          <div className="pointer-events-none absolute right-3 top-3 w-64 rounded-lg bg-white/95 p-3 text-sm shadow ring-1 ring-line">
+            {bundleHover}
+          </div>
+        )}
         {hover && (
           <div className="pointer-events-none absolute right-3 top-3 w-64 rounded-lg bg-white/95 p-3 text-sm shadow ring-1 ring-line">
             <p className="font-semibold leading-snug">{hover.name}</p>
@@ -300,82 +439,7 @@ export function OverviewMap({
   );
 }
 
-/**
- * A tidy, deterministic "atlas" layout: one block per group, pathways on a grid inside it,
- * ordered so that pathways sharing many metabolites sit next to each other.
- */
-function atlasLayout(
-  nodes: OverviewNode[],
-  edges: OverviewEdge[],
-  groupKey: (n: OverviewNode) => string,
-): Map<string, { x: number; y: number }> {
-  const CELL_W = 150;
-  const CELL_H = 110;
-  const GAP = 90;
-  const MAX_W = 2000;
-  const weight = new Map<string, Map<string, number>>();
-  for (const e of edges) {
-    for (const [a, b] of [
-      [e.source, e.target],
-      [e.target, e.source],
-    ]) {
-      const m = weight.get(a) ?? new Map<string, number>();
-      m.set(b, (m.get(b) ?? 0) + e.shared);
-      weight.set(a, m);
-    }
-  }
-  const groups = new Map<string, OverviewNode[]>();
-  for (const n of nodes) {
-    const list = groups.get(groupKey(n)) ?? [];
-    list.push(n);
-    groups.set(groupKey(n), list);
-  }
-  // Greedy ordering: start at the most connected pathway, then repeatedly take the unplaced
-  // pathway most strongly linked to the ones already placed.
-  const order = (list: OverviewNode[]) => {
-    const left = new Set(list.map((n) => n.id));
-    const out: string[] = [];
-    const score = (id: string) => [...(weight.get(id) ?? new Map()).entries()].filter(([k]) => left.has(k) || out.includes(k)).reduce((a, [, w]) => a + w, 0);
-    while (left.size) {
-      let best = "";
-      let bestScore = -1;
-      for (const id of left) {
-        const w = out.length ? out.slice(-4).reduce((a, o) => a + (weight.get(id)?.get(o) ?? 0), 0) : score(id);
-        if (w > bestScore) {
-          best = id;
-          bestScore = w;
-        }
-      }
-      out.push(best);
-      left.delete(best);
-    }
-    return out;
-  };
-  const blocks = [...groups.entries()]
-    .map(([id, list]) => {
-      const cols = Math.max(1, Math.ceil(Math.sqrt(list.length * 1.5)));
-      const rows = Math.ceil(list.length / cols);
-      return { id, ids: order(list), cols, w: cols * CELL_W, h: rows * CELL_H };
-    })
-    .sort((a, b) => b.ids.length - a.ids.length);
-  const pos = new Map<string, { x: number; y: number }>();
-  let x = 0;
-  let y = 0;
-  let rowH = 0;
-  for (const b of blocks) {
-    if (x > 0 && x + b.w > MAX_W) {
-      x = 0;
-      y += rowH + GAP;
-      rowH = 0;
-    }
-    b.ids.forEach((id, i) => {
-      const r = Math.floor(i / b.cols);
-      // Snake rows so consecutive pathways stay adjacent.
-      const c = r % 2 === 0 ? i % b.cols : b.cols - 1 - (i % b.cols);
-      pos.set(id, { x: x + c * CELL_W + CELL_W / 2, y: y + r * CELL_H + CELL_H / 2 });
-    });
-    x += b.w + GAP;
-    rowH = Math.max(rowH, b.h);
-  }
-  return pos;
+function bundleTitle(b: Bundle, name: Map<string, string>): string {
+  const pairs = b.pairs === 1 ? "1 pair of pathways shares" : `${b.pairs} pairs of pathways share`;
+  return `${name.get(b.a) ?? b.a} and ${name.get(b.b) ?? b.b}: ${pairs} metabolites.`;
 }
