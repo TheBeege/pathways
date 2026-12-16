@@ -1,0 +1,39 @@
+name: Human-GEM upgrade check
+
+# Read-only: reports what importing another Human-GEM release would remove from the production
+# database, and which community work (submissions, layouts, summaries, route edits) that would
+# delete. Run before changing RELEASE in importers/src/pathways_import/human_gem.py.
+# See docs/human-gem-upgrades.md.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Human-GEM release tag to check, e.g. v2.3.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ github.repository == 'TheBeege/pathways' }}
+    defaults:
+      run:
+        working-directory: importers
+    steps:
+      - name: Validate ref
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "Invalid ref: $REF"; exit 1; }
+        working-directory: .
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync
+      - name: Dry run
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          REF: ${{ inputs.ref }}
+        run: uv run pathways-import human-gem --ref "$REF" --dry-run | tee -a "$GITHUB_STEP_SUMMARY"

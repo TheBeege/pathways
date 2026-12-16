@@ -29,7 +29,7 @@ from pathlib import Path
 import psycopg
 
 from pathways_import import human_gem
-from pathways_import.enrich import download, rhea_master
+from pathways_import.enrich import ShrinkError, download, guard_shrink, rhea_master
 
 log = logging.getLogger(__name__)
 
@@ -155,6 +155,8 @@ def load_checks(conn: psycopg.Connection, checks: list[Check], version: str) -> 
         cur.execute("SELECT id FROM reaction")
         known = {r[0] for r in cur.fetchall()}
         rows = {(c.reaction_id, c.check_name): c for c in checks if c.reaction_id in known}
+        # A QC file that fails to download or changes format parses to nothing: keep the old flags.
+        guard_shrink(cur, "Human-GEM QC", "SELECT count(*) FROM model_check", len(rows))
         cur.execute("DELETE FROM model_check")
         with cur.copy(
             "COPY model_check (reaction_id, check_name, detail, cluster_id, source_version) FROM STDIN"
@@ -505,6 +507,9 @@ def load_enzymes(conn: psycopg.Connection, result: EnzymeResult) -> tuple[int, i
                 by_symbol.setdefault(symbol, gid)
             if acc:
                 by_acc.setdefault(acc, gid)
+        # HGNC or UniProt parsing to (almost) nothing would wipe every hint: keep the old ones.
+        guard_shrink(cur, "Enzyme hints", "SELECT count(*) FROM enzyme_hint", len(result.hints))
+        guard_shrink(cur, "Human absence", "SELECT count(*) FROM human_absence", len(result.absences))
         cur.execute("DELETE FROM enzyme_hint")
         cur.execute("DELETE FROM human_absence")
         with cur.copy(
@@ -554,7 +559,7 @@ def fetch_enzyme_sources(
 def run_all(
     conn: psycopg.Connection,
     cache: Path,
-    ref: str = "main",
+    ref: str = human_gem.RELEASE,
     upstream_ref: str = "develop",
     only: set[str] | None = None,
     refresh: bool = False,
@@ -578,13 +583,25 @@ def run_all(
             raise RuntimeError("The database connection was dropped during downloads")
         log.info("Database connection was dropped; reconnecting")
         conn = opened = reconnect()
+    # A refused (shrinking) load keeps that table's old rows; carry on with the others, fail at the end.
+    refused: list[ShrinkError] = []
     try:
         if qc is not None:
-            load_qc(conn, qc, ref)
+            try:
+                load_qc(conn, qc, ref)
+            except ShrinkError as err:
+                log.error("%s", err)
+                refused.append(err)
         if upstream is not None:
             load_upstream_diff(conn, *upstream)
         if sources is not None:
-            load_enzymes(conn, find_enzymes(orphans(conn), *sources))
+            try:
+                load_enzymes(conn, find_enzymes(orphans(conn), *sources))
+            except ShrinkError as err:
+                log.error("%s", err)
+                refused.append(err)
+        if refused:
+            raise refused[0]
     finally:
         if opened is not None:
             opened.close()

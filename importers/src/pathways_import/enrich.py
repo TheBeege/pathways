@@ -93,7 +93,7 @@ class ShrinkError(RuntimeError):
     """A source parsed to far fewer rows than we already have: likely a format change or outage."""
 
 
-def _guard_shrink(cur: psycopg.Cursor, label: str, existing_sql: str, new: int, min_ratio: float = 0.5) -> None:
+def guard_shrink(cur: psycopg.Cursor, label: str, existing_sql: str, new: int, min_ratio: float = 0.5) -> None:
     """Refuse to replace a table's rows with a much smaller set (keeps the old data instead)."""
     cur.execute(existing_sql)
     existing = cur.fetchone()[0]
@@ -492,7 +492,7 @@ def load_hpa(conn: psycopg.Connection, rows: list[tuple[str, str, float]]) -> in
         cur.execute("SELECT id FROM gene")
         known = {r[0] for r in cur.fetchall()}
         keep = [r for r in rows if r[0] in known]
-        _guard_shrink(cur, "HPA", "SELECT count(*) FROM gene_expression", len(keep))
+        guard_shrink(cur, "HPA", "SELECT count(*) FROM gene_expression", len(keep))
         cur.execute("DELETE FROM gene_expression")
         with cur.copy("COPY gene_expression (gene_id, tissue, ntpm) FROM STDIN") as copy:
             for r in keep:
@@ -529,7 +529,7 @@ def load_reactome(conn: psycopg.Connection, genes: list[tuple], chebi: list[tupl
         for c, p, n, u in chebi:
             for mid in by_chebi.get(c, []):
                 rows.add(("molecule", mid, p, n, u))
-        _guard_shrink(cur, "Reactome", "SELECT count(*) FROM xref_pathway WHERE source_id = 'reactome'", len(rows))
+        guard_shrink(cur, "Reactome", "SELECT count(*) FROM xref_pathway WHERE source_id = 'reactome'", len(rows))
         cur.execute("DELETE FROM xref_pathway WHERE source_id = 'reactome'")
         with cur.copy(
             "COPY xref_pathway (entity_kind, entity_id, source_id, pathway_id, name, url) FROM STDIN"
@@ -561,7 +561,7 @@ def load_publications(conn: psycopg.Connection, counts: dict[str, int]) -> int:
         _source(cur, "ncbi-gene")
         cur.execute("SELECT id, entrez_id FROM gene WHERE entrez_id IS NOT NULL")
         rows = [(counts.get(str(entrez).split(".")[0], 0), gid) for gid, entrez in cur.fetchall()]
-        _guard_shrink(
+        guard_shrink(
             cur, "NCBI gene2pubmed", "SELECT count(*) FROM gene WHERE publications > 0", sum(1 for n, _ in rows if n)
         )
         cur.executemany("UPDATE gene SET publications = %s WHERE id = %s", rows)

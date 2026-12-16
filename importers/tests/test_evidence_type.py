@@ -1,20 +1,17 @@
 """Evidence types and per-reaction trust levels (db/migrations/012_evidence_type.sql)."""
 
-import os
-
 import psycopg
 import pytest
 
 from pathways_import import db, human_gem
 
+from .conftest import database_url
 from .test_literature import FIXTURE
 
 
 @pytest.fixture
 def fresh():
-    url = os.environ.get("TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("TEST_DATABASE_URL not set")
+    url = database_url()
     with psycopg.connect(url) as c:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
         c.commit()

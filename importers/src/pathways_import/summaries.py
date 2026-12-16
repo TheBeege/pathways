@@ -265,8 +265,8 @@ def load(
     routes: dict[str, list[str]],
     keep: set[str] = frozenset(),  # type: ignore[assignment]
 ) -> None:
-    """Replace the Reactome summaries and route steps. Pathways in `keep` (Reactome didn't answer
-    for them this time) keep the summary they already have."""
+    """Replace the Reactome summaries and route steps. Pathways in `keep` (no fresh summary this
+    time) keep the one they already have."""
     with conn.transaction(), conn.cursor() as cur:
         cur.execute(
             "DELETE FROM pathway_summary WHERE source_id = 'reactome' AND NOT (pathway_id = ANY(%s))",
@@ -366,14 +366,18 @@ def run(
         texts[rid] = parse_summation(payload) if payload else None
         time.sleep(0.1)
     summaries = {pid: (m, texts[m.reactome_id]) for pid, m in with_summary.items() if texts.get(m.reactome_id)}
-    keep = {pid for pid, m in with_summary.items() if m.reactome_id in failed}
+    # Any reviewed pathway that didn't get a fresh summary this run (Reactome didn't answer, had no
+    # record, or returned no text) keeps the one it has: skip it rather than delete it. Only a
+    # pathway whose match was rejected or dropped from the review loses its summary.
+    keep = {pid for pid in with_summary if pid not in summaries}
 
     load(live() if live else conn, summaries, routes, keep)
     for pid in sorted(matches):
         m = matches[pid]
         state = (
             "summary" if pid in summaries
-            else "kept old summary" if pid in keep
+            else "kept old summary" if pid in keep and m.reactome_id in failed
+            else "no new text, kept old summary" if pid in keep
             else "not reviewed, no summary" if pid not in reviewed
             else "no summary"
         )  # fmt: skip
@@ -384,7 +388,7 @@ def run(
         )  # fmt: skip
     log.info(
         "Summaries: %d of %d metabolic pathways matched a Reactome pathway; %d have a new summary, "
-        "%d kept their old one (Reactome didn't answer), %d a main route",
+        "%d kept their old one (no fresh text from Reactome), %d a main route",
         len(matches), len(reactions), len(summaries), len(keep), len(routes),
     )  # fmt: skip
     return len(summaries), len(routes)

@@ -21,6 +21,9 @@ import yaml
 log = logging.getLogger(__name__)
 
 SOURCE_ID = "human-gem"
+# The Human-GEM release Sync data imports. Pinned so a new upstream release can't land unseen:
+# upgrade on purpose (see docs/human-gem-upgrades.md), after a dry run shows what it removes.
+RELEASE = "v2.2.0"
 RAW_BASE = "https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/{ref}/model/"
 FILES = ("Human-GEM.yml", "reactions.tsv", "metabolites.tsv", "genes.tsv")
 
@@ -55,7 +58,7 @@ class Model:
     references: dict[str, list[str]] = field(default_factory=dict)  # reaction -> PMIDs
 
 
-def download(dest: Path, ref: str = "main") -> Path:
+def download(dest: Path, ref: str = RELEASE) -> Path:
     dest.mkdir(parents=True, exist_ok=True)
     for name in FILES:
         target = dest / name
@@ -232,6 +235,127 @@ def _upsert(cur: psycopg.Cursor, table: str, columns: list[str], rows) -> None:
     )
 
 
+class CommunityDataError(RuntimeError):
+    """The new model drops entities that contributors have worked on; loading would delete that work."""
+
+
+# What contributors have made that hangs off each kind of Human-GEM entity and would be deleted
+# with it (ON DELETE CASCADE). Votes, flags and notifications go with their submission.
+# Each query takes the list of ids about to disappear.
+COMMUNITY_DATA = {
+    "reaction": [
+        ("submissions", "SELECT reaction_id, count(*) FROM submission WHERE reaction_id = ANY(%s) GROUP BY 1"),
+        (
+            "community claims",
+            "SELECT reaction_id, count(*) FROM claim WHERE source_id <> 'human-gem' AND reaction_id = ANY(%s) "
+            "GROUP BY 1",
+        ),
+        (
+            "main-route edits",
+            "SELECT reaction_id, count(*) FROM pathway_route_step WHERE origin = 'curator' AND reaction_id = ANY(%s) "
+            "GROUP BY 1",
+        ),
+    ],
+    "molecule": [
+        ("submissions", "SELECT molecule_id, count(*) FROM submission WHERE molecule_id = ANY(%s) GROUP BY 1"),
+    ],
+    "gene": [
+        ("submissions", "SELECT gene_id, count(*) FROM submission WHERE gene_id = ANY(%s) GROUP BY 1"),
+        (
+            "community claims",
+            "SELECT gene_id, count(*) FROM claim WHERE source_id <> 'human-gem' AND gene_id = ANY(%s) GROUP BY 1",
+        ),
+    ],
+    "pathway": [
+        ("saved layouts", "SELECT pathway_id, count(*) FROM pathway_layout WHERE pathway_id = ANY(%s) GROUP BY 1"),
+        (
+            "community summaries",
+            "SELECT pathway_id, count(*) FROM pathway_summary WHERE source_id = 'community' "
+            "AND pathway_id = ANY(%s) GROUP BY 1",
+        ),
+        (
+            "summary proposals",
+            "SELECT pathway_id, count(*) FROM summary_proposal WHERE pathway_id = ANY(%s) GROUP BY 1",
+        ),
+        (
+            "main-route edits",
+            "SELECT pathway_id, count(*) FROM pathway_route_step WHERE origin = 'curator' AND pathway_id = ANY(%s) "
+            "GROUP BY 1",
+        ),
+    ],
+}
+
+
+def removed_ids(cur: psycopg.Cursor, model: Model) -> dict[str, list[str]]:
+    """Human-GEM ids in the database that the new model no longer has, by table."""
+    new = {
+        "reaction": {r["id"] for r in model.reactions},
+        "molecule": {m["id"] for m in model.molecules},
+        "gene": {g["id"] for g in model.genes},
+        "pathway": set(model.pathways),
+    }
+    out = {}
+    for table, ids in new.items():
+        cur.execute(f"SELECT id FROM {table} WHERE source_id = %s", (SOURCE_ID,))
+        out[table] = sorted(row[0] for row in cur.fetchall() if row[0] not in ids)
+    return out
+
+
+def community_losses(cur: psycopg.Cursor, removed: dict[str, list[str]]) -> list[str]:
+    """One line per kind of community data that loading would delete, e.g.
+    'reaction MAR04394: 2 submissions'. Empty when nothing would be lost."""
+    lines = []
+    for table, queries in COMMUNITY_DATA.items():
+        ids = removed.get(table) or []
+        if not ids:
+            continue
+        for label, sql in queries:
+            cur.execute(sql, (ids,))
+            for entity, n in sorted(cur.fetchall()):
+                lines.append(f"{table} {entity}: {n} {label}")
+    return lines
+
+
+def report_removals(conn: psycopg.Connection, model: Model) -> str:
+    """Plain-text report for --dry-run: what loading this model would remove, and what community
+    work that would delete. Read-only."""
+    with conn.cursor() as cur:
+        removed = removed_ids(cur, model)
+        losses = community_losses(cur, removed)
+    conn.rollback()
+    lines = [f"Human-GEM {model.version} compared with the database:"]
+    for table, ids in removed.items():
+        sample = ", ".join(ids[:10]) + (" ..." if len(ids) > 10 else "")
+        lines.append(f"  {len(ids)} {table} ids would be removed" + (f": {sample}" if ids else ""))
+    if losses:
+        lines.append("Community work that loading would delete (the load will refuse):")
+        lines += [f"  {x}" for x in losses]
+    else:
+        lines.append("No community work would be deleted.")
+    return "\n".join(lines)
+
+
+def check_removals(cur: psycopg.Cursor, model: Model, allow_community_loss: bool = False) -> None:
+    """Log what the new model removes, and refuse to load if that would delete community work."""
+    removed = removed_ids(cur, model)
+    counts = {t: len(ids) for t, ids in removed.items() if ids}
+    if counts:
+        log.info("Human-GEM %s removes %s", model.version, counts)
+    losses = community_losses(cur, removed)
+    if not losses:
+        return
+    shown = "\n  ".join(losses[:50]) + (f"\n  ... and {len(losses) - 50} more" if len(losses) > 50 else "")
+    if allow_community_loss:
+        log.warning("Deleting community data as asked (--allow-deleting-community-data):\n  %s", shown)
+        return
+    raise CommunityDataError(
+        f"Human-GEM {model.version} no longer has entities that contributors worked on; loading it would "
+        f"delete their work:\n  {shown}\n"
+        "Nothing was changed. Move or re-file that work first (a renamed subsystem gets a new pathway id), "
+        "or rerun with --allow-deleting-community-data if losing it is intended. See docs/human-gem-upgrades.md."
+    )
+
+
 MOLECULE_COLS = [
     "id", "name", "formula", "charge", "chebi_id", "kegg_id", "hmdb_id",
     "metanetx_id", "pubchem_id", "inchi", "smiles",
@@ -243,9 +367,13 @@ REACTION_COLS = [
 ]  # fmt: skip
 
 
-def load(conn: psycopg.Connection, model: Model) -> None:
-    """Sync the database with the parsed model in one transaction."""
+def load(conn: psycopg.Connection, model: Model, allow_community_loss: bool = False) -> None:
+    """Sync the database with the parsed model in one transaction.
+
+    Raises CommunityDataError, before changing anything, if the model drops a reaction, molecule,
+    gene or pathway that contributors have work on (unless allow_community_loss)."""
     with conn.transaction(), conn.cursor() as cur:
+        check_removals(cur, model, allow_community_loss)
         cur.execute(
             "INSERT INTO source (id, name, url, license, version, imported_at) VALUES (%s, %s, %s, %s, %s, now()) "
             "ON CONFLICT (id) DO UPDATE SET version = excluded.version, imported_at = excluded.imported_at",
