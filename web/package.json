@@ -10,7 +10,8 @@
     "snapshot": "tsx scripts/build-snapshot.ts",
     "snapshot:migrate": "tsx scripts/migrate-snapshot.ts",
     "test:e2e": "playwright test",
-    "snapshot:copy": "tsx scripts/snapshot-copy.ts"
+    "snapshot:copy": "tsx scripts/snapshot-copy.ts",
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
@@ -26,14 +27,18 @@
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.66.0",
     "@tailwindcss/turbopack": "4.3.5",
-    "@types/node": "^22",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19",
+    "@typescript/native": "npm:typescript@^7.0.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.2",
     "tailwindcss": "4.3.5",
     "tsx": "^4.23.16",
-    "typescript": "^5"
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
-  "packageManager": "pnpm@10.34.10"
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": "26.x"
+  }
 }
