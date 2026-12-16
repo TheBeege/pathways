@@ -17,6 +17,11 @@ before changing anything and lists what it found, e.g.
     reaction MAR04394: 2 submissions
     pathway glycolysis-gluconeogenesis: 1 saved layouts
 
+During Sync data, a blocked release no longer fails the whole sync: the release already loaded
+stays, each blocked removal goes to the curators' conflicts queue (`/review?tab=conflicts`) with a
+likely replacement where one is obvious, and the other sources still update. See
+docs/data-sync.md.
+
 ## How to upgrade
 
 1. Check what the new release removes (read-only, no migrations), against production:
@@ -26,8 +31,8 @@ before changing anything and lists what it found, e.g.
    reaction, or accept that they go. A renamed subsystem's layout and summary can be copied to the
    new pathway id by hand.
 3. Change `RELEASE` in `human_gem.py`, open a PR, merge, then run Sync data.
-4. If losing the listed work is intended, run the import once by hand with
-   `--allow-deleting-community-data`.
+4. If losing the listed work is intended, let each removal go in the conflicts queue (the next
+   Sync then removes them), or run the import once by hand with `--allow-deleting-community-data`.
 
 Also add any new pathways to `reactome_matches.py` so they get a summary.
 

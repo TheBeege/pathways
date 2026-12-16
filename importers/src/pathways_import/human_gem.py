@@ -14,7 +14,7 @@ from pathlib import Path
 import psycopg
 import yaml
 
-from pathways_import import http
+from pathways_import import history, http
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +56,16 @@ class Model:
     references: dict[str, list[str]] = field(default_factory=dict)  # reaction -> PMIDs
 
 
+def loaded_ref(conn: psycopg.Connection) -> str:
+    """The release tag of the Human-GEM version in the database (RELEASE if none is loaded yet).
+    Differs from RELEASE only while an upgrade is held back by the conflicts queue."""
+    row = conn.execute("SELECT version FROM source WHERE id = %s", (SOURCE_ID,)).fetchone()
+    conn.rollback()
+    if not row or not row[0] or row[0] == "unknown":
+        return RELEASE
+    return "v" + row[0].lstrip("v")
+
+
 def download(dest: Path, ref: str = RELEASE) -> Path:
     dest.mkdir(parents=True, exist_ok=True)
     for name in FILES:
@@ -66,7 +76,6 @@ def download(dest: Path, ref: str = RELEASE) -> Path:
         log.info("Downloading %s", url)
         http.download(url, target, refresh=True, timeout=120, backoff=5)
     return dest
-
 
 
 def refresh_gap(cur: psycopg.Cursor) -> None:
@@ -296,10 +305,9 @@ def removed_ids(cur: psycopg.Cursor, model: Model) -> dict[str, list[str]]:
     return out
 
 
-def community_losses(cur: psycopg.Cursor, removed: dict[str, list[str]]) -> list[str]:
-    """One line per kind of community data that loading would delete, e.g.
-    'reaction MAR04394: 2 submissions'. Empty when nothing would be lost."""
-    lines = []
+def community_work(cur: psycopg.Cursor, removed: dict[str, list[str]]) -> dict[tuple[str, str], list[str]]:
+    """{(table, id): ['2 submissions', ...]} for removed entities that have community work."""
+    out: dict[tuple[str, str], list[str]] = {}
     for table, queries in COMMUNITY_DATA.items():
         ids = removed.get(table) or []
         if not ids:
@@ -307,8 +315,14 @@ def community_losses(cur: psycopg.Cursor, removed: dict[str, list[str]]) -> list
         for label, sql in queries:
             cur.execute(sql, (ids,))
             for entity, n in sorted(cur.fetchall()):
-                lines.append(f"{table} {entity}: {n} {label}")
-    return lines
+                out.setdefault((table, entity), []).append(f"{n} {label}")
+    return dict(sorted(out.items()))
+
+
+def community_losses(cur: psycopg.Cursor, removed: dict[str, list[str]]) -> list[str]:
+    """One line per kind of community data that loading would delete, e.g.
+    'reaction MAR04394: 2 submissions'. Empty when nothing would be lost."""
+    return [f"{t} {e}: {line}" for (t, e), lines in community_work(cur, removed).items() for line in lines]
 
 
 def report_removals(conn: psycopg.Connection, model: Model) -> str:
@@ -330,13 +344,22 @@ def report_removals(conn: psycopg.Connection, model: Model) -> str:
     return "\n".join(lines)
 
 
-def check_removals(cur: psycopg.Cursor, model: Model, allow_community_loss: bool = False) -> None:
-    """Log what the new model removes, and refuse to load if that would delete community work."""
+def blocking_work(cur: psycopg.Cursor, model: Model) -> tuple[dict[str, list[str]], dict[tuple[str, str], list[str]]]:
+    """Removed ids, and the community work on them that no curator has agreed to let go."""
     removed = removed_ids(cur, model)
+    ok = history.accepted_removals(cur)
+    work = {k: v for k, v in community_work(cur, removed).items() if k not in ok}
+    return removed, work
+
+
+def check_removals(cur: psycopg.Cursor, model: Model, allow_community_loss: bool = False) -> None:
+    """Log what the new model removes, and refuse to load if that would delete community work
+    (unless a curator accepted that removal in the conflicts queue)."""
+    removed, work = blocking_work(cur, model)
     counts = {t: len(ids) for t, ids in removed.items() if ids}
     if counts:
         log.info("Human-GEM %s removes %s", model.version, counts)
-    losses = community_losses(cur, removed)
+    losses = [f"{t} {e}: {line}" for (t, e), lines in work.items() for line in lines]
     if not losses:
         return
     shown = "\n  ".join(losses[:50]) + (f"\n  ... and {len(losses) - 50} more" if len(losses) > 50 else "")
@@ -346,9 +369,19 @@ def check_removals(cur: psycopg.Cursor, model: Model, allow_community_loss: bool
     raise CommunityDataError(
         f"Human-GEM {model.version} no longer has entities that contributors worked on; loading it would "
         f"delete their work:\n  {shown}\n"
-        "Nothing was changed. Move or re-file that work first (a renamed subsystem gets a new pathway id), "
-        "or rerun with --allow-deleting-community-data if losing it is intended. See docs/human-gem-upgrades.md."
+        "Nothing was changed. Each one is now in the curators' conflicts queue (/review?tab=conflicts): accept the "
+        "removal there, or move the work to the replacement first (a renamed subsystem gets a new pathway id). "
+        "Or rerun with --allow-deleting-community-data if losing it is intended. See docs/human-gem-upgrades.md."
     )
+
+
+def file_removal_conflicts(conn: psycopg.Connection, model: Model) -> int:
+    """After a CommunityDataError: put each blocked removal in the curators' conflicts queue."""
+    conn.rollback()
+    with conn.cursor() as cur:
+        removed, work = blocking_work(cur, model)
+    conn.rollback()
+    return history.record_removal_conflicts(conn, model, work, removed, SOURCE_ID)
 
 
 MOLECULE_COLS = [
@@ -374,6 +407,12 @@ def load(conn: psycopg.Connection, model: Model, allow_community_loss: bool = Fa
             "ON CONFLICT (id) DO UPDATE SET version = excluded.version, imported_at = excluded.imported_at",
             (SOURCE_ID, "Human-GEM", "https://github.com/SysBioChalmers/Human-GEM", "CC BY 4.0", model.version),
         )
+        # History: what this release changes compared with the last import (nothing on a re-import).
+        changes = history.diff_model(cur, model, SOURCE_ID)
+        load_id = history.record_load(cur, SOURCE_ID, model.version, {"changes": history.summarize(changes)})
+        history.save_changes(cur, load_id, changes)
+        if changes:
+            log.info("Human-GEM %s changes: %s", model.version, history.summarize(changes))
         for cid, name in model.compartments.items():
             cur.execute(
                 "INSERT INTO compartment (id, name) VALUES (%s, %s) "
@@ -471,6 +510,8 @@ def load(conn: psycopg.Connection, model: Model, allow_community_loss: bool = Fa
         ).fetchone()[0]
         if lost:
             log.warning("%d evidence rows pointed at links this Human-GEM version no longer has; dropped", lost)
+        # Community edits to imported fields (a Rhea id or EC number) stick unless upstream changed them.
+        history.apply_overrides(cur, model, SOURCE_ID)
         refresh_gap(cur)
         cur.execute("SELECT to_regclass('public.gap_left_out') IS NOT NULL")
         if cur.fetchone()[0]:

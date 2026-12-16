@@ -26,6 +26,9 @@ export function SiteFooter() {
           <Link className="link" href="/about">
             Sources &amp; licenses
           </Link>
+          <Link className="link" href="/data">
+            Data status
+          </Link>
           <Link className="link" href="/cite">
             How to cite
           </Link>

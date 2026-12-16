@@ -10,6 +10,8 @@ import { ReportList } from "@/components/report-list";
 import { listReports, openReportCount } from "@/lib/reports";
 import { listSummaryProposals, openSummaryProposalCount } from "@/lib/summaries";
 import { SummaryReviewList } from "@/components/summary-review";
+import { listConflicts, openConflictCount } from "@/lib/data-status";
+import { ConflictList } from "@/components/conflict-list";
 
 export const metadata: Metadata = { title: "Review queue" };
 
@@ -29,6 +31,8 @@ const LOG_LABEL: Record<string, string> = {
   reject_summary: "rejected a summary of",
   add_route_step: "added a main-route step to",
   remove_route_step: "took a main-route step off",
+  keep_community_value: "kept the community value over upstream on",
+  take_upstream_value: "took upstream's version of",
 };
 /** Log entries whose note names a pathway (optionally "pathway:reaction"). */
 const PATHWAY_ACTIONS = new Set(["save_layout", "reset_layout", "accept_summary", "reject_summary", "add_route_step", "remove_route_step"]);
@@ -38,14 +42,19 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
   const user = await getUser();
   const curator = isCurator(user?.role);
   const tab =
-    sp.tab === "reports" || sp.tab === "summaries"
+    sp.tab === "reports" || sp.tab === "summaries" || sp.tab === "conflicts"
       ? sp.tab
       : curator && (sp.tab === "flags" || sp.tab === "log")
         ? sp.tab
         : (STATUSES as readonly string[]).includes(String(sp.status))
           ? String(sp.status)
           : "open";
-  const [viewer, openReports, openSummaries] = await Promise.all([viewerInfo(user), openReportCount(), openSummaryProposalCount()]);
+  const [viewer, openReports, openSummaries, openConflicts] = await Promise.all([
+    viewerInfo(user),
+    openReportCount(),
+    openSummaryProposalCount(),
+    openConflictCount(),
+  ]);
   const single = Number.isSafeInteger(Number(sp.id)) && Number(sp.id) > 0 ? Number(sp.id) : null;
   const origin = sp.origin === "literature" || sp.origin === "database" ? sp.origin : undefined;
   const tabs: [string, string, string][] = [
@@ -55,6 +64,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
     ["reverted", "Reverted", "/review?status=reverted"],
     ["reports", `Problem reports${openReports ? ` (${openReports})` : ""}`, "/review?tab=reports"],
     ["summaries", `Summaries${openSummaries ? ` (${openSummaries})` : ""}`, "/review?tab=summaries"],
+    ["conflicts", `Sync conflicts${openConflicts ? ` (${openConflicts})` : ""}`, "/review?tab=conflicts"],
   ];
   if (curator) {
     tabs.push(["flags", "Flags", "/review?tab=flags"], ["log", "Moderation log", "/review?tab=log"]);
@@ -113,6 +123,8 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
           <ReportQueue curator={curator} closed={sp.closed === "1"} />
         ) : tab === "summaries" ? (
           <SummaryQueue curator={curator} closed={sp.closed === "1"} />
+        ) : tab === "conflicts" ? (
+          <ConflictQueue curator={curator} closed={sp.closed === "1"} />
         ) : (
           <>
             {tab === "open" && (
@@ -266,6 +278,31 @@ async function SummaryQueue({ curator, closed }: { curator: boolean; closed: boo
         <SummaryReviewList proposals={proposals} curator={curator} />
       ) : (
         <p className="text-sm text-muted">{closed ? "No reviewed summaries yet." : "No summaries waiting for review."}</p>
+      )}
+    </>
+  );
+}
+
+async function ConflictQueue({ curator, closed }: { curator: boolean; closed: boolean }) {
+  const conflicts = await listConflicts(closed ? "closed" : "open", 200);
+  return (
+    <>
+      <p className="mb-4 text-sm text-muted">
+        Things a data sync found and didn&apos;t decide on its own: a community edit to a field that the upstream source has
+        since changed, or an entry the source dropped that has community work on it. Until a curator decides, the
+        upstream value shows and dropped entries stay.{" "}
+        <Link className="link" href="/data">
+          How syncing works
+        </Link>
+        {" · "}
+        <Link className="link" href={closed ? "/review?tab=conflicts" : "/review?tab=conflicts&closed=1"}>
+          {closed ? "Show open conflicts" : "Show settled conflicts"}
+        </Link>
+      </p>
+      {conflicts.length ? (
+        <ConflictList conflicts={conflicts} curator={curator} />
+      ) : (
+        <p className="text-sm text-muted">{closed ? "No settled conflicts yet." : "No sync conflicts. Every sync so far agreed with community edits."}</p>
       )}
     </>
   );
