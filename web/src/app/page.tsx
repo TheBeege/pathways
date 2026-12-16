@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { getGapCounts, getStats, listPathways } from "@/lib/data";
-import { GAP_ORDER, GAP_TYPES } from "@/lib/domain";
+import { getStats, listGaps, listPathways } from "@/lib/data";
+import { DEFAULT_STATUS } from "@/lib/gap-filters";
+import { GAP_ORDER, GAP_TYPES, type GapType } from "@/lib/domain";
 import { SearchBox } from "@/components/search-box";
 import { TourStart } from "@/components/tour";
 import { Completeness, Container, GapIcon, Stat } from "@/components/ui";
@@ -15,7 +16,17 @@ const FEATURED = [
 ];
 
 export default async function Home() {
-  const [stats, gapCounts, pathways] = await Promise.all([getStats(), getGapCounts(), listPathways()]);
+  const [stats, pathways, board] = await Promise.all([
+    getStats(),
+    listPathways(),
+    // The counts the gap board opens with (model artifacts and gaps fixed upstream left out),
+    // so a first-time visitor sees the same numbers on both pages.
+    listGaps({ selected: { status: DEFAULT_STATUS } }, { pageSize: 1 }),
+  ]);
+  const openGaps = board.total;
+  const gapCounts = Object.fromEntries(
+    (board.options.find((f) => f.id === "type")?.values ?? []).map((v) => [v.id, v.count]),
+  ) as Partial<Record<GapType, number>>;
   const featured = FEATURED.map((id) => pathways.find((p) => p.id === id)).filter((p) => !!p);
 
   return (
@@ -46,7 +57,7 @@ export default async function Home() {
             <Stat value={stats.reactions} label="reactions" />
             <Stat value={stats.molecules} label="metabolites" />
             <Stat value={stats.genes} label="enzyme genes" />
-            <Stat value={stats.gaps} label="open gaps" />
+            <Stat value={openGaps} label="open gaps" />
           </div>
         </Container>
       </section>

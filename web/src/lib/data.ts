@@ -2,7 +2,7 @@ import { goodGapSql, hasQualityTables } from "./quality";
 import { query, queryOne, type Row } from "./db";
 import { networkClusters } from "./grouping";
 import { getEvidenceTypes, withTrust, type Trust } from "./trust";
-import { categoryOf, isCurrency, type GapType, type Participant } from "./domain";
+import { CURRENCY, categoryOf, isCurrency, type GapType, type Participant } from "./domain";
 import { applyGapQuery, type GapFact, type GapQuery } from "./gap-filters";
 import { gapsIn, groupFamilies, type GapFamily } from "./gap-families";
 import { genesExpressedIn, reactionsActiveIn } from "./tissue";
@@ -307,8 +307,19 @@ export async function getGene(id: string) {
   const reactions = await query(
     `${REACTION_ROW_SQL}
      WHERE r.id IN (SELECT reaction_id FROM claim WHERE gene_id = $1 AND predicate = 'catalyzed_by' AND status = 'accepted')
-     ORDER BY r.id LIMIT 300`,
-    [g.id],
+     -- Best-known reactions first: those whose metabolites are, on average, in the most other reactions
+     -- (LDHA: pyruvate to lactate before hydroxypyruvate; HK1: ATP before dATP or ITP). By id, a side
+     -- reaction often came first. Cofactors such as NAD+ and water are left out; they're in everything.
+     ORDER BY (SELECT avg(n) FROM (
+                 SELECT (SELECT count(*) FROM reaction_participant b WHERE b.molecule_id = a.molecule_id) AS n
+                 FROM reaction_participant a JOIN molecule m ON m.id = a.molecule_id
+                 WHERE a.reaction_id = r.id AND lower(m.name) <> ALL($2::text[])) d) DESC NULLS LAST,
+              -- Then the usual cofactor (PKM: ADP to ATP before GDP to GTP).
+              (SELECT count(*) FROM reaction_participant a JOIN reaction_participant b ON b.molecule_id = a.molecule_id
+               WHERE a.reaction_id = r.id) DESC,
+              r.id
+     LIMIT 300`,
+    [g.id, [...CURRENCY]],
   );
   return { ...g, reactions: await withTrust(reactions.map(toReactionRow)) } as Row & { reactions: ReactionRow[] };
 }

@@ -27,7 +27,7 @@ export default async function MapPage(props: PageProps<"/map">) {
       <p className="mt-4 max-w-3xl text-muted">
         Each circle is a pathway, sized by its number of reactions and colored by how complete it is. Lines join
         pathways that share metabolites (cofactors such as ATP and water are left out). Choose how to group the
-        pathways, or show only those at a given completeness. Click a pathway to open it.
+        pathways, or show only those at a given completeness. Point at a circle to see its name (zoom in to see them all), and click it to open the pathway.
       </p>
       <div className="mt-6">
         <OverviewMap nodes={nodes} edges={edges} initial={initial} />

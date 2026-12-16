@@ -144,6 +144,9 @@ export function OverviewMap({
       } as unknown as cytoscape.LayoutOptions,
     });
     instance.fit(undefined, 20);
+    // At the fitted zoom the group names were about 7px. Size them so they read at about 13px.
+    const groupFont = Math.min(60, Math.max(22, 13 / instance.zoom()));
+    instance.nodes("[kind='category']").style({ "font-size": groupFont, "text-margin-y": -groupFont / 3 });
     instance.on("tap", "node[kind='pathway']", (e) => {
       router.push(`/pathways/${e.target.id()}`);
     });

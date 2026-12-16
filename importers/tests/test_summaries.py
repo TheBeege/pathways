@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from pathways_import import summaries as s
 
 from .test_literature import conn  # noqa: F401  (database fixture)
@@ -90,3 +92,44 @@ def test_run_stores_summary_and_route_and_keeps_curator_edits(conn, monkeypatch,
     s.run(conn, tmp_path, fetch=fake_fetch, metabolism={"R-HSA-70171"})
     assert conn.execute("SELECT on_route, origin FROM pathway_route_step").fetchall() == [(False, "curator")]
     assert conn.execute("SELECT count(*) FROM pathway_summary").fetchone()[0] == 1
+
+    # Reactome is down on the next sync: the stored summary stays.
+    def down(stid, cache, refresh):
+        raise s.FetchFailed(stid)
+
+    assert s.run(conn, tmp_path, fetch=down, metabolism={"R-HSA-70171"}) == (0, 1)
+    assert conn.execute("SELECT count(*) FROM pathway_summary").fetchone()[0] == 1
+
+
+def test_fetch_gives_up_when_reactome_is_down(monkeypatch, tmp_path):
+    def unavailable(req, timeout):
+        raise s.urllib.error.HTTPError(req.full_url, 503, "Service Unavailable", {}, None)
+
+    monkeypatch.setattr(s.urllib.request, "urlopen", unavailable)
+    monkeypatch.setattr(s.time, "sleep", lambda _: None)
+    with pytest.raises(s.FetchFailed):
+        s.fetch_summation("R-HSA-70171", tmp_path, attempts=2)
+
+
+def test_review_drops_wrong_matches_and_swaps_in_better_ones():
+    genes = {"fa": {"a", "b", "c"}, "vitE": {"d", "e"}, "glyc": {"f", "g"}, "new": {"h"}}
+    reactome = {"R-SPH": {"a", "b"}, "R-BETA": {"a", "c", "x"}, "R-CI": {"d", "e"}, "R-GLY": {"f", "g"}, "R-H": {"h"}}
+    names = {"R-SPH": "Sphingolipid catabolism", "R-BETA": "Beta-oxidation"}
+    found = {
+        "fa": s.Match("fa", "R-SPH", "Sphingolipid catabolism", 2, 0.8),
+        "vitE": s.Match("vitE", "R-CI", "Complex I biogenesis", 2, 1.0),
+        "glyc": s.Match("glyc", "R-GLY", "Glycolysis", 2, 1.0),
+        "new": s.Match("new", "R-H", "H", 1, 1.0),
+    }
+    out = s.apply_review(found, genes, reactome, names, {"fa": "R-BETA", "vitE": None, "glyc": "R-GLY"})
+    assert out["fa"].reactome_id == "R-BETA" and out["fa"].shared == 2 and out["fa"].reactome_name == "Beta-oxidation"
+    assert "vitE" not in out
+    assert out["glyc"] is found["glyc"]
+    assert out["new"] is found["new"]  # unreviewed: kept for the main route, but run() gives it no summary
+
+
+def test_every_reviewed_pathway_id_looks_like_a_slug():
+    from pathways_import.reactome_matches import REVIEWED
+
+    assert all(k == k.lower() and " " not in k for k in REVIEWED)
+    assert all(v is None or v.startswith("R-HSA-") for v in REVIEWED.values())

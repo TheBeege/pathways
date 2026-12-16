@@ -17,9 +17,18 @@ const TYPE_STYLE: Record<SearchHit["type"], string> = {
   reaction: "bg-slate-100 text-slate-700",
 };
 
-export function SearchBox({ large = false, autoFocus = false }: { large?: boolean; autoFocus?: boolean }) {
+export function SearchBox({
+  large = false,
+  autoFocus = false,
+  initial = "",
+}: {
+  large?: boolean;
+  autoFocus?: boolean;
+  /** Start with this text, e.g. the query on the results page, so it can be refined instead of retyped. */
+  initial?: string;
+}) {
   const router = useRouter();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initial);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -28,7 +37,8 @@ export function SearchBox({ large = false, autoFocus = false }: { large?: boolea
 
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 2) return;
+    // Don't pop suggestions open over the results for the query the page was opened with.
+    if (term.length < 2 || q === initial) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
@@ -45,7 +55,7 @@ export function SearchBox({ large = false, autoFocus = false }: { large?: boolea
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q]);
+  }, [q, initial]);
 
   // "/" focuses search from anywhere, as on most reference sites.
   useEffect(() => {
@@ -119,7 +129,7 @@ export function SearchBox({ large = false, autoFocus = false }: { large?: boolea
           onFocus={() => shown.length > 0 && setOpen(true)}
           onBlur={() => setTimeout(() => setOpen(false), 150)}
           onKeyDown={onKeyDown}
-          placeholder={large ? "Try glucose, HK1, glycolysis, or EC 2.7.1.1" : "Search molecules, genes, pathways…"}
+          placeholder={large ? "Try glucose, HK1, glycolysis, or EC 2.7.1.1" : "Search, e.g. LDHA"}
           className={`w-full rounded-lg border border-line bg-white text-ink placeholder:text-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 ${
             large ? "py-4 pl-12 pr-4 text-lg shadow-sm" : "py-2 pl-9 pr-3 text-sm"
           }`}
