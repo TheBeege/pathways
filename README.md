@@ -65,8 +65,13 @@ Then open http://localhost:3000.
 cd importers && uv sync --extra llm
 uv run pathways-import human-gem     # base data
 uv run pathways-import enrich        # UniProt, Human Protein Atlas, Reactome
+uv run pathways-import checks        # Human-GEM QC, upstream fixes, enzyme hints
+uv run pathways-import predict       # gap-fill predictions, and how well each method scores
 uv run pathways-import literature --gaps 20 --dry-run   # needs ANTHROPIC_API_KEY
 ```
+
+`predict` suggests what might fill a gap and measures each method against answers we already
+know. Nothing it produces is a claim: see `docs/predictions.md` and /predictions/methods.
 
 GitHub Actions runs these for you once secrets are set:
 

@@ -1,0 +1,179 @@
+/**
+ * Predictions (migration 022): what the system guesses might fill a gap.
+ *
+ * A prediction is not a claim and never counts as filling a gap. Everything the site shows about
+ * one says who made it (a method, not a person), how sure the method is, and why — and how often
+ * that method is right when it is tested against answers we already know.
+ *
+ * Production only migrates when the Sync data workflow runs, so every read here works on a
+ * database without these tables: it returns nothing instead of failing.
+ */
+import { query, tableExists } from "./db";
+import type { GapType } from "./domain";
+
+export type Suggests = "citation" | "enzyme" | "reaction";
+
+export interface Method {
+  id: string;
+  title: string;
+  /** One line, for a badge or a list heading. */
+  oneLiner: string;
+  /** How the method works, in plain language. */
+  how: string;
+  /** Where the data comes from, with licences. */
+  sources: { name: string; href: string; licence: string }[];
+  /** What it cannot do, and where it is likely to be wrong. */
+  limits: string;
+  /** How the method is tested against answers we already know. */
+  tested: string;
+  gapTypes: GapType[];
+  suggests: Suggests;
+}
+
+export const METHODS: Record<string, Method> = {
+  citation_hint: {
+    id: "citation_hint",
+    title: "Citation hints from UniProt",
+    oneLiner: "Papers UniProt already cites for this exact chemistry",
+    how: "The reaction has no paper behind it, but the model does say which gene catalyzes it. UniProt's entry for that gene lists its catalytic activities, each with the papers behind them. Where one of those activities is the same reaction (the same Rhea id) or the same EC number, the papers for it are the obvious candidates for the missing citation. A Rhea match means the same reaction; an EC match means the same kind of chemistry, which the paper may have measured on a different substrate.",
+    sources: [
+      { name: "UniProt", href: "https://www.uniprot.org", licence: "CC BY 4.0" },
+      { name: "Rhea", href: "https://www.rhea-db.org", licence: "CC BY 4.0" },
+    ],
+    limits:
+      "It only works where the model already assigns a gene, so it says nothing about reactions with no enzyme. It proposes papers about the enzyme's chemistry, not necessarily about this reaction in this compartment or tissue, and UniProt's own annotation can be wrong. Nothing checks that the paper is about humans.",
+    tested:
+      "Run again over reactions that do have a recorded paper, with those papers hidden, and scored on how often the recorded paper comes back.",
+    gapTypes: ["unsupported_reaction"],
+    suggests: "citation",
+  },
+};
+
+export const SUGGESTS_LABELS: Record<Suggests, { label: string; help: string }> = {
+  citation: { label: "Citation", help: "A paper that may be the evidence this reaction is missing." },
+  enzyme: { label: "Enzyme", help: "A human gene that may catalyze this reaction." },
+  reaction: { label: "Reaction", help: "A reaction that may be missing from the model." },
+};
+
+export const METRIC_LABELS: Record<string, { label: string; help: string }> = {
+  coverage: { label: "Coverage", help: "Share of the held-out cases where the method suggested anything at all." },
+  hit_rate: { label: "Hit rate", help: "Of the cases it answered, how often the known answer was among its suggestions." },
+  top_hit_rate: { label: "First-guess hit rate", help: "Of the cases it answered, how often its first suggestion was the known answer." },
+  precision: { label: "Precision", help: "Share of all suggestions that match a known answer. A floor, not a ceiling: a suggestion can be right without being recorded." },
+};
+
+export interface Prediction {
+  id: number;
+  method: string;
+  gap_type: GapType;
+  suggests: Suggests;
+  value: string;
+  label: string;
+  why: string;
+  score: number;
+  reaction_id: string | null;
+  reaction_name: string | null;
+  molecule_id: string | null;
+  molecule_name: string | null;
+  compartment_id: string | null;
+  gene_id: string | null;
+  gene_symbol: string | null;
+  detail: Record<string, unknown>;
+  source_version: string | null;
+}
+
+export interface Benchmark {
+  method: string;
+  metric: string;
+  value: number;
+  sample: number;
+  detail: string;
+  run_at: string;
+}
+
+/** True once migration 022 has run. */
+export function hasPredictions(): Promise<boolean> {
+  return tableExists("prediction");
+}
+
+const SELECT = `SELECT p.id, p.method, p.gap_type, p.suggests, p.value, p.label, p.why, p.score,
+                       p.reaction_id, r.name AS reaction_name, p.molecule_id, m.name AS molecule_name,
+                       p.compartment_id, p.gene_id, g.symbol AS gene_symbol, p.detail, p.source_version
+                FROM prediction p
+                LEFT JOIN reaction r ON r.id = p.reaction_id
+                LEFT JOIN molecule m ON m.id = p.molecule_id
+                LEFT JOIN gene g ON g.id = p.gene_id`;
+
+export async function listPredictions(opts: {
+  method?: string;
+  gapType?: string;
+  suggests?: string;
+  limit?: number;
+  offset?: number;
+} = {}): Promise<{ rows: Prediction[]; total: number }> {
+  if (!(await hasPredictions())) return { rows: [], total: 0 };
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const add = (sql: string, value: unknown) => {
+    params.push(value);
+    where.push(sql.replace("$?", `$${params.length}`));
+  };
+  if (opts.method) add("p.method = $?", opts.method);
+  if (opts.gapType) add("p.gap_type = $?", opts.gapType);
+  if (opts.suggests) add("p.suggests = $?", opts.suggests);
+  const filter = where.length ? ` WHERE ${where.join(" AND ")}` : "";
+  const limit = Math.min(opts.limit ?? 50, 200);
+  const [rows, counted] = await Promise.all([
+    query<Prediction>(
+      `${SELECT}${filter} ORDER BY p.score DESC, p.method, p.id LIMIT ${limit} OFFSET ${Math.max(opts.offset ?? 0, 0)}`,
+      params,
+    ),
+    query<{ total: number }>(`SELECT count(*)::int AS total FROM prediction p${filter}`, params),
+  ]);
+  return { rows, total: counted[0]?.total ?? 0 };
+}
+
+export async function predictionsForReaction(reactionId: string): Promise<Prediction[]> {
+  if (!(await hasPredictions())) return [];
+  return query<Prediction>(`${SELECT} WHERE p.reaction_id = $1 ORDER BY p.score DESC, p.id`, [reactionId]);
+}
+
+export async function predictionsForMolecule(moleculeId: string): Promise<Prediction[]> {
+  if (!(await hasPredictions())) return [];
+  return query<Prediction>(`${SELECT} WHERE p.molecule_id = $1 ORDER BY p.score DESC, p.id`, [moleculeId]);
+}
+
+/** How many predictions each method has, so a page can show the live methods only. */
+export async function countByMethod(): Promise<Record<string, { total: number; gaps: number }>> {
+  if (!(await hasPredictions())) return {};
+  const rows = await query<{ method: string; total: number; gaps: number }>(
+    `SELECT method, count(*)::int AS total,
+            count(DISTINCT (coalesce(reaction_id, '') || '|' || coalesce(molecule_id, '') || '|' || coalesce(compartment_id, '')))::int AS gaps
+     FROM prediction GROUP BY method`,
+  );
+  return Object.fromEntries(rows.map((r) => [r.method, { total: r.total, gaps: r.gaps }]));
+}
+
+export async function listBenchmarks(): Promise<Benchmark[]> {
+  if (!(await tableExists("prediction_benchmark"))) return [];
+  return query<Benchmark>(
+    `SELECT method, metric, value::float8 AS value, sample, detail, run_at FROM prediction_benchmark
+     ORDER BY method, metric`,
+  );
+}
+
+export function methodOf(id: string): Method | undefined {
+  return METHODS[id];
+}
+
+/** "85%" from 0.85. */
+export function asPercent(value: number): string {
+  return `${Math.round(value * 100)}%`;
+}
+
+/** How sure the method is, in words, so nobody reads 0.85 as a probability. */
+export function confidenceWord(score: number): string {
+  if (score >= 0.9) return "Strong";
+  if (score >= 0.7) return "Moderate";
+  return "Weak";
+}
