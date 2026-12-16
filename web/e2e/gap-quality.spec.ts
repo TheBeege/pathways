@@ -7,16 +7,34 @@ const CMAH = "MAR04533";
 // An orphan reaction whose EC number covers a whole enzyme family (phospholipases A2).
 const FAMILY = "MAR09971";
 
-test("a reaction humans can't run says so, and offers a prefilled Human-GEM issue", async ({ page }) => {
+test("a reaction humans can't run offers a Human-GEM issue only after a curator reviews it", async ({ browser, page }) => {
   await page.goto(`/reactions/${CMAH}`);
   await expect(page.getByText("Probably not a human reaction")).toBeVisible();
   await expect(page.getByText(/CMAHP is a pseudogene/)).toBeVisible();
   await expect(page.getByText("Removed in Human-GEM's development version")).toBeVisible();
-  const href = await page.getByRole("link", { name: "Draft a Human-GEM issue" }).getAttribute("href");
+  // An automated check alone doesn't go upstream.
+  await expect(page.getByRole("link", { name: "Draft a Human-GEM issue" })).toHaveCount(0);
+  await expect(page.getByTestId("upstream-waiting")).toContainText("needs a curator to review it");
+
+  const cora = await demoUser(browser, "Cora", { curator: true });
+  await cora.goto(`/reactions/${CMAH}`);
+  await cora.getByText("Curator: mark as not a gap").click();
+  await cora.getByLabel("Why it isn't a gap").selectOption("not_in_humans");
+  await cora.getByLabel(/Explanation/).fill("Checked: CMAHP is a human pseudogene, so humans can't make Neu5Gc.");
+  await cora.getByRole("button", { name: "Mark as not a gap" }).click();
+  await expect(cora.getByText("Closed as not a gap")).toBeVisible();
+
+  const href = await cora.getByRole("link", { name: "Draft a Human-GEM issue" }).getAttribute("href");
   const url = new URL(href!);
   expect(url.origin + url.pathname).toBe("https://github.com/SysBioChalmers/Human-GEM/issues/new");
   expect(url.searchParams.get("title")).toContain(CMAH);
   expect(url.searchParams.get("body")).toContain("### Proposed change");
+  expect(url.searchParams.get("body")).toContain("Reviewed on Pathways");
+
+  // Reopen it, so the demo data is as it was.
+  await cora.getByRole("button", { name: "Reopen" }).click();
+  await expect(cora.getByText("Closed as not a gap")).toHaveCount(0);
+  await expect(cora.getByRole("link", { name: "Draft a Human-GEM issue" })).toHaveCount(0);
 });
 
 test("good first gaps leave out lost enzymes and name specific candidates", async ({ page }) => {
