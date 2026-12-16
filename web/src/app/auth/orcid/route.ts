@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   const res = NextResponse.redirect(url);
   const secure = process.env.NODE_ENV === "production";
   res.cookies.set("orcid_state", state, { httpOnly: true, sameSite: "lax", secure, maxAge: 600, path: "/" });
-  res.cookies.set("orcid_next", next.startsWith("/") && !next.startsWith("//") ? next : "/", {
+  res.cookies.set("orcid_next", next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/", {
     httpOnly: true,
     sameSite: "lax",
     secure,

@@ -111,7 +111,13 @@ export async function getUpstreamStatus(reactionId: string): Promise<UpstreamSta
 
 let dismissalsTable: Promise<boolean> | null = null;
 function hasDismissals(): Promise<boolean> {
-  dismissalsTable ??= query(`SELECT to_regclass('gap_dismissal') IS NOT NULL AS ok`).then((r) => !!r[0]?.ok);
+  if (!dismissalsTable) {
+    const p = query(`SELECT to_regclass('gap_dismissal') IS NOT NULL AS ok`).then((r) => !!r[0]?.ok);
+    p.catch(() => {
+      if (dismissalsTable === p) dismissalsTable = null;
+    });
+    dismissalsTable = p;
+  }
   return dismissalsTable;
 }
 

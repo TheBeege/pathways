@@ -178,7 +178,7 @@ export function OverviewMap({
       excludeHubs: overlay.excludeHubs !== false,
     }).then((rows) => {
       if (!cancelled) setEnrichment(new Map(rows.map((r) => [r.id, r])));
-    });
+    }).catch((err) => console.error("Overlay enrichment failed", err));
     return () => {
       cancelled = true;
     };
