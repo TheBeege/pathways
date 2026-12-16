@@ -1,8 +1,10 @@
 name: Data release
 
 # Publishes a dated, unchanging copy of every download as a GitHub release (tag data-YYYY-MM-DD),
-# so people can cite data that others can download again. Runs on the 1st of each month, after
-# that week's Sync data, or by hand.
+# so people can cite data that others can download again. Runs on the 2nd of each month at 09:00 UTC,
+# or by hand. Sync data runs Mondays from 03:00 UTC for up to 4 hours; if a Sync data run is still
+# going (a late Monday run, or one started by hand), this waits for it so the files are not read
+# halfway through an import.
 #
 # DOIs: if the repository secret ZENODO_TOKEN is set (a Zenodo personal access token with the
 # deposit:write and deposit:actions scopes), the same files are also published as a new version of
@@ -11,11 +13,12 @@ name: Data release
 # so the site's citations show the DOI. Set the variable ZENODO_URL to https://sandbox.zenodo.org to test.
 on:
   schedule:
-    - cron: "0 6 1 * *"
+    - cron: "0 9 2 * *"
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: read # to see whether Sync data is running
 
 jobs:
   release:
@@ -25,9 +28,30 @@ jobs:
       SITE: ${{ vars.PATHWAYS_URL || 'https://pathways.beege.works' }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/scripts
+
+      - name: Wait for any running Sync data
+        timeout-minutes: 250
+        run: |
+          set -euo pipefail
+          while :; do
+            running=0
+            for status in in_progress queued waiting pending requested; do
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/sync-data.yml/runs?status=$status&per_page=1" --jq '.total_count')
+              running=$((running + n))
+            done
+            if [ "$running" -eq 0 ]; then break; fi
+            echo "Sync data is running; checking again in 5 minutes."
+            sleep 300
+          done
+          # The site re-reads the data version at most every 5 minutes; let it catch up after a sync.
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/sync-data.yml/runs?status=completed&per_page=1" --jq '.workflow_runs[0].updated_at // empty')
+          if [ -n "$last" ] && [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -lt 600 ]; then
+            echo "Sync data finished less than 10 minutes ago; waiting for the site to pick up the new data."
+            sleep 600
+          fi
 
       - name: Download every file from the live site
         run: |

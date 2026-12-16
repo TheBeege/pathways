@@ -121,6 +121,7 @@ def main() -> None:
                 min_confidence=args.min_confidence,
                 types=types or literature.SEARCHABLE,
                 dry_run=args.dry_run,
+                reconnect=db.connect,
             )
 
 
