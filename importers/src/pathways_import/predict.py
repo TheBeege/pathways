@@ -6,6 +6,9 @@ travels the normal human path. Predictions are rebuilt from scratch on every dat
 
 Methods so far:
 
+- reaction_similarity: an orphan reaction (nobody knows its enzyme) changes the same chemistry as
+  a reaction some human enzyme is known to catalyze. The idea behind BridgIT: compare what the
+  reaction does to the molecules, not which molecules it uses, and carry the enzyme across.
 - citation_hint: a reaction with no citation is already assigned to a gene, and UniProt's
   catalytic-activity annotation for that gene cites papers for exactly this chemistry (same
   Rhea reaction, or same EC number). Those papers are the obvious candidates for the missing
@@ -26,7 +29,7 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from pathways_import import enrich
+from pathways_import import chemistry, enrich
 from pathways_import.db import is_alive
 from pathways_import.enrich import Activity, rhea_master
 from pathways_import.http import download
@@ -34,7 +37,8 @@ from pathways_import.http import download
 log = logging.getLogger(__name__)
 
 CITATION_HINT = "citation_hint"
-METHODS = (CITATION_HINT,)
+REACTION_SIMILARITY = "reaction_similarity"
+METHODS = (CITATION_HINT, REACTION_SIMILARITY)
 
 # How sure each kind of citation match is. A Rhea id is the same reaction; an EC number is the
 # same kind of chemistry, which the paper may describe for a different substrate.
@@ -45,6 +49,11 @@ CITATION_SCORES = {
     ("ec", False): 0.55,
 }
 MAX_CITATIONS_PER_REACTION = 3
+MAX_ENZYMES_PER_REACTION = 3
+# At or above this similarity two reactions do the same chemistry, usually in another compartment.
+NEAR_IDENTICAL = 0.99
+# Below this many known answers a measurement says nothing, so none is published.
+MIN_BENCHMARK_CASES = 10
 
 
 @dataclass
@@ -146,6 +155,165 @@ def citation_hints(
         ranked = sorted(best.values(), key=lambda p: (-p.score, p.value))
         out.extend(ranked[:per_reaction])
     return out
+
+
+# ------------------------------------------------------------------ enzymes by reaction similarity
+
+
+@dataclass
+class ReactionChemistry:
+    """A reaction as chemistry: the structures on each side, and whoever is known to catalyze it."""
+
+    id: str
+    name: str
+    substrates: list[str] = field(default_factory=list)  # SMILES
+    products: list[str] = field(default_factory=list)
+    ec_codes: list[str] = field(default_factory=list)
+    enzymes: list[Enzyme] = field(default_factory=list)
+
+    def fingerprint(self) -> frozenset[int]:
+        return chemistry.reaction_fingerprint(self.substrates, self.products)
+
+
+def _ec_class(ec: str, digits: int = 3) -> str:
+    return ".".join(ec.split(".")[:digits])
+
+
+def enzymes_by_similarity(
+    queries: list[ReactionChemistry],
+    references: list[ReactionChemistry],
+    per_reaction: int = MAX_ENZYMES_PER_REACTION,
+    neighbours: int = 3,
+    max_similarity: float | None = None,
+) -> list[Prediction]:
+    """Candidate enzymes for a reaction with none, from reactions whose chemistry looks the same."""
+    refs = {r.id: r for r in references if r.enzymes}
+    prints = {rid: r.fingerprint() for rid, r in refs.items()}
+    index = chemistry.SimilarityIndex({rid: fp for rid, fp in prints.items() if fp})
+    out: list[Prediction] = []
+    for q in queries:
+        fp = q.fingerprint()
+        if not fp:
+            continue
+        best: dict[str, Prediction] = {}
+        for n in index.neighbours(fp, k=neighbours, max_similarity=max_similarity):
+            ref = refs[n.id]
+            score = round(min(0.9, n.similarity), 2)
+            same_chemistry = n.similarity >= 0.99
+            for enzyme in ref.enzymes:
+                symbol = enzyme.symbol or enzyme.gene_id
+                kept = best.get(symbol)
+                if kept and kept.score >= score:
+                    continue
+                best[symbol] = Prediction(
+                    method=REACTION_SIMILARITY,
+                    gap_type="orphan_reaction",
+                    suggests="enzyme",
+                    value=symbol,
+                    label=symbol,
+                    why=(
+                        "What this reaction changes is "
+                        + ("the same as" if same_chemistry else f"{round(n.similarity * 100)}% like")
+                        + f" {ref.name} ({ref.id}), which {symbol} is known to catalyze"
+                        + (f" (EC {', '.join(ref.ec_codes[:2])})" if ref.ec_codes else "")
+                        + ". Similarity is chemistry only: the substructures that appear or disappear across "
+                        "the arrow. It says nothing about compartment, tissue or whether the gene is expressed here."
+                    ),
+                    score=score,
+                    reaction_id=q.id,
+                    gene_id=enzyme.gene_id,
+                    detail={
+                        "like_reaction": ref.id,
+                        "like_name": ref.name,
+                        "similarity": round(n.similarity, 3),
+                        "uniprot_id": enzyme.uniprot_id,
+                        "symbol": symbol,
+                        "ec_codes": ref.ec_codes,
+                    },
+                )
+        out.extend(sorted(best.values(), key=lambda p: (-p.score, p.value))[:per_reaction])
+    return out
+
+
+def evaluate_similarity(
+    references: list[ReactionChemistry], sample: int = 300, min_cases: int = MIN_BENCHMARK_CASES
+) -> list[Metric]:
+    """Hide the enzymes of some reactions that have them, and see if the method finds them again.
+
+    Every Nth reaction with an enzyme is held out, the index is built from the rest, and the
+    method is scored on whether a real enzyme of that reaction comes back.
+    """
+    known = [r for r in references if r.enzymes and r.fingerprint()]
+    if len(known) < min_cases:
+        return []
+    step = max(1, len(known) // sample)
+    held = {r.id for r in known[::step]}
+    cases = [r for r in known if r.id in held]
+    rest = [r for r in known if r.id not in held]
+    predictions: dict[str, list[Prediction]] = {}
+    for p in enzymes_by_similarity(cases, rest):
+        predictions.setdefault(p.reaction_id or "", []).append(p)
+    # The same chemistry in another compartment is the easy case and inflates every number, so
+    # score the hard case too: only reactions that are similar without being the same.
+    novel: dict[str, list[Prediction]] = {}
+    for p in enzymes_by_similarity(cases, rest, max_similarity=NEAR_IDENTICAL):
+        novel.setdefault(p.reaction_id or "", []).append(p)
+
+    answered = [r for r in cases if predictions.get(r.id)]
+    truth = {r.id: {(e.symbol or e.gene_id) for e in r.enzymes} for r in cases}
+    hits = [r for r in answered if any(p.value in truth[r.id] for p in predictions[r.id])]
+    top = [r for r in answered if predictions[r.id][0].value in truth[r.id]]
+    # Family-level accuracy: the reaction it matched does the same kind of chemistry (EC x.y.z).
+    with_ec = [r for r in answered if r.ec_codes and predictions[r.id][0].detail.get("ec_codes")]
+    family = [
+        r
+        for r in with_ec
+        if {_ec_class(e) for e in r.ec_codes}
+        & {_ec_class(str(e)) for e in predictions[r.id][0].detail.get("ec_codes") or []}
+    ]
+    novel_answered = [r for r in cases if novel.get(r.id)]
+    novel_hits = [r for r in novel_answered if any(p.value in truth[r.id] for p in novel[r.id])]
+    return [
+        Metric(
+            REACTION_SIMILARITY,
+            "coverage",
+            len(answered) / len(cases),
+            len(cases),
+            f"{len(answered)} of {len(cases)} reactions with a known enzyme had a chemically similar "
+            "reaction to learn from.",
+        ),
+        Metric(
+            REACTION_SIMILARITY,
+            "hit_rate",
+            (len(hits) / len(answered)) if answered else 0.0,
+            len(answered),
+            f"{len(hits)} of those {len(answered)} had a real enzyme of the reaction among the (up to "
+            f"{MAX_ENZYMES_PER_REACTION}) suggestions.",
+        ),
+        Metric(
+            REACTION_SIMILARITY,
+            "top_hit_rate",
+            (len(top) / len(answered)) if answered else 0.0,
+            len(answered),
+            f"{len(top)} had one as the first suggestion.",
+        ),
+        Metric(
+            REACTION_SIMILARITY,
+            "hit_rate_without_twins",
+            (len(novel_hits) / len(novel_answered)) if novel_answered else 0.0,
+            len(novel_answered),
+            f"Harder test: with reactions of identical chemistry (the same reaction in another compartment) "
+            f"thrown out, {len(novel_hits)} of {len(novel_answered)} still had a real enzyme suggested.",
+        ),
+        Metric(
+            REACTION_SIMILARITY,
+            "ec_class_match",
+            (len(family) / len(with_ec)) if with_ec else 0.0,
+            len(with_ec),
+            f"{len(family)} of {len(with_ec)} were matched to a reaction doing the same kind of chemistry "
+            "(the first three digits of the EC number), even where the gene itself was different.",
+        ),
+    ]
 
 
 # ------------------------------------------------------------------ measuring a method
@@ -268,6 +436,47 @@ def _reactions(conn: psycopg.Connection, sql: str, params: tuple = ()) -> list[R
     return list(rows.values())
 
 
+def gap_reaction_ids(conn: psycopg.Connection, gap_type: str) -> set[str]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT reaction_id FROM gap WHERE gap_type = %s AND reaction_id IS NOT NULL", (gap_type,))
+        out = {rid for (rid,) in cur.fetchall()}
+    conn.commit()
+    return out
+
+
+def reaction_chemistry(conn: psycopg.Connection, only_orphans: bool = False) -> list[ReactionChemistry]:
+    """Reactions as chemistry: the SMILES on each side, plus the enzymes the model assigns."""
+    where = (
+        "JOIN gap g ON g.reaction_id = r.id AND g.gap_type = 'orphan_reaction'"
+        if only_orphans
+        else "JOIN reaction_kind k ON k.reaction_id = r.id AND k.kind = 'metabolic'"
+    )
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT r.id, r.name, r.ec_codes FROM reaction r {where}")
+        rows = {rid: ReactionChemistry(rid, name, ec_codes=list(ecs or [])) for rid, name, ecs in cur.fetchall()}
+        if not rows:
+            return []
+        cur.execute(
+            """SELECT p.reaction_id, p.stoichiometry < 0 AS is_substrate, m.smiles
+               FROM reaction_participant p JOIN molecule m ON m.id = p.molecule_id
+               WHERE m.smiles IS NOT NULL AND p.reaction_id = ANY(%s)""",
+            (list(rows),),
+        )
+        for rid, is_substrate, smiles in cur.fetchall():
+            side = rows[rid].substrates if is_substrate else rows[rid].products
+            side.append(smiles)
+        cur.execute(
+            """SELECT c.reaction_id, g.id, g.symbol, g.uniprot_id
+               FROM claim c JOIN gene g ON g.id = c.gene_id
+               WHERE c.predicate = 'catalyzed_by' AND c.status = 'accepted' AND c.reaction_id = ANY(%s)""",
+            (list(rows),),
+        )
+        for rid, gid, symbol, acc in cur.fetchall():
+            rows[rid].enzymes.append(Enzyme(gid, symbol, acc))
+    conn.commit()
+    return list(rows.values())
+
+
 def load_predictions(conn: psycopg.Connection, method: str, predictions: list[Prediction], version: str | None) -> int:
     """Replace one method's predictions. Each method stands alone, so one failing leaves the rest."""
     with conn.transaction(), conn.cursor() as cur:
@@ -352,6 +561,13 @@ def run_all(
             load_predictions(conn, CITATION_HINT, citation_hints(reactions_needing_citations(conn), activities), None)
             if benchmark:
                 load_metrics(conn, evaluate_citations(reactions_with_citations(conn), activities))
+        if REACTION_SIMILARITY in want:
+            everything = reaction_chemistry(conn)
+            orphan_ids = gap_reaction_ids(conn, "orphan_reaction")
+            orphans = [r for r in everything if r.id in orphan_ids]
+            load_predictions(conn, REACTION_SIMILARITY, enzymes_by_similarity(orphans, everything), None)
+            if benchmark:
+                load_metrics(conn, evaluate_similarity(everything))
     finally:
         if opened is not None:
             opened.close()
