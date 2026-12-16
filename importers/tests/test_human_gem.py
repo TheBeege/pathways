@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pathways_import.human_gem import parse, slugify
+from pathways_import.human_gem import _Loader, parse, slugify
 
 FIXTURE = Path(__file__).parent / "fixtures" / "human-gem"
 
@@ -29,3 +29,11 @@ def test_parse_fixture():
     assert model.pathways["transport-reactions"]["kind"] == "transport"
     assert sorted(model.gene_claims) == [("MAR04394", "ENSG00000156515"), ("MAR04394", "ENSG00000159399")]
     assert model.references["MAR04394"] == ["123", "456"]
+
+
+def test_yaml_no_stays_a_string():
+    """Nitric oxide's name and formula are "NO", which YAML 1.1 reads as false."""
+    import yaml
+
+    doc = yaml.load("name: NO\nformula: NO\nflag: true\nother: false\nword: yes", Loader=_Loader)
+    assert doc == {"name": "NO", "formula": "NO", "flag": True, "other": False, "word": "yes"}
