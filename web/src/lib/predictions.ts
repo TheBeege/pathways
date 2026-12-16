@@ -1,0 +1,241 @@
+/**
+ * Predictions (migration 022): what the system guesses might fill a gap.
+ *
+ * A prediction is not a claim and never counts as filling a gap. Everything the site shows about
+ * one says who made it (a method, not a person), how sure the method is, and why — and how often
+ * that method is right when it is tested against answers we already know.
+ *
+ * Production only migrates when the Sync data workflow runs, so every read here works on a
+ * database without these tables: it returns nothing instead of failing.
+ */
+import { query, tableExists } from "./db";
+import type { GapType } from "./domain";
+
+export type Suggests = "citation" | "enzyme" | "reaction";
+
+export interface Method {
+  id: string;
+  title: string;
+  /** One line, for a badge or a list heading. */
+  oneLiner: string;
+  /** How the method works, in plain language. */
+  how: string;
+  /** Where the data comes from, with licences. */
+  sources: { name: string; href: string; licence: string }[];
+  /** What it cannot do, and where it is likely to be wrong. */
+  limits: string;
+  /** How the method is tested against answers we already know. */
+  tested: string;
+  gapTypes: GapType[];
+  suggests: Suggests;
+}
+
+export const METHODS: Record<string, Method> = {
+  citation_hint: {
+    id: "citation_hint",
+    title: "Citation hints from UniProt",
+    oneLiner: "Papers UniProt already cites for this exact chemistry",
+    how: "The reaction has no paper behind it, but the model does say which gene catalyzes it. UniProt's entry for that gene lists its catalytic activities, each with the papers behind them. Where one of those activities is the same reaction (the same Rhea id) or the same EC number, the papers for it are the obvious candidates for the missing citation. A Rhea match means the same reaction; an EC match means the same kind of chemistry, which the paper may have measured on a different substrate.",
+    sources: [
+      { name: "UniProt", href: "https://www.uniprot.org", licence: "CC BY 4.0" },
+      { name: "Rhea", href: "https://www.rhea-db.org", licence: "CC BY 4.0" },
+    ],
+    limits:
+      "It only works where the model already assigns a gene, so it says nothing about reactions with no enzyme. It proposes papers about the enzyme's chemistry, not necessarily about this reaction in this compartment or tissue, and UniProt's own annotation can be wrong. Nothing checks that the paper is about humans.",
+    tested:
+      "Run again over reactions that do have a recorded paper, with those papers hidden, and scored on how often the recorded paper comes back.",
+    gapTypes: ["unsupported_reaction"],
+    suggests: "citation",
+  },
+  reaction_similarity: {
+    id: "reaction_similarity",
+    title: "Enzymes from similar chemistry",
+    oneLiner: "The enzyme of the reaction whose chemistry looks the same",
+    how: "Nobody knows what catalyzes this reaction, but something else in the model does nearly the same chemistry, and that reaction has an enzyme. Each reaction is described by what it changes rather than by which molecules it uses: the circular substructures (Morgan fingerprints, radius 2) that appear on one side of the equation and not the other. Two reactions count as similar when those sets of changes overlap, measured by the Jaccard index. The enzymes of the most similar reactions become the candidates, and the score is that similarity. This is the idea behind BridgIT, built from the structures Human-GEM already carries. Candidates are then re-ordered by tissue: a gene the Human Protein Atlas finds switched on in the tissues where the pathway's known enzymes are moves up, one found in none of them moves down, and either way the reason is written into the suggestion.",
+    sources: [
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+      { name: "RDKit", href: "https://www.rdkit.org", licence: "BSD-3-Clause" },
+      { name: "Human Protein Atlas", href: "https://www.proteinatlas.org", licence: "CC BY 4.0" },
+    ],
+    limits:
+      "It knows chemistry and little else: not the compartment, not the tissue, and the tissue check is RNA across whole tissues, not protein in a cell, so it is a weak signal in its own right. The easy hits are the same reaction in another compartment, which is why the harder number below leaves those out. Generic chemistry (adding a glucuronide, extending an acyl chain) matches many enzymes at once, so a strong score on a common transformation is weak evidence about the particular gene — the family it points at is more reliable than the gene. Reactions whose metabolites have no structure in the model get no suggestion at all.",
+    tested:
+      "Every Nth reaction that does have an enzyme is held out, the index is rebuilt without it, and the method is scored on whether a real enzyme of that reaction comes back. Reported twice: with and without near-identical reactions, which are the easy case.",
+    gapTypes: ["orphan_reaction"],
+    suggests: "enzyme",
+  },
+  missing_step: {
+    id: "missing_step",
+    title: "A missing step between two dead ends",
+    oneLiner: "One reaction that would free two stranded metabolites at once",
+    how: "A dead-end metabolite can only be made here, or only be used up. When one of each sits in the same compartment, and a step from the one to the other is chemistry the model already does somewhere else, that step is a candidate for the reaction nobody has recorded. Pairs are filtered by formula first, since one enzymatic step rarely rebuilds a molecule, then scored by how much the step resembles a known reaction. This is classic gap-filling, with the model itself as the pool of reactions to borrow from.",
+    sources: [
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+      { name: "RDKit", href: "https://www.rdkit.org", licence: "BSD-3-Clause" },
+    ],
+    limits:
+      "It speaks for few gaps: both ends have to be stranded in the same compartment, with structures, and close enough in formula. A looser version that paired a dead end with any metabolite in the compartment was tried and dropped — it answered nearly every gap and picked the right partner 7% of the time, which is a shortlist nobody should read. The direction can be the wrong way round, since it follows what each end needs rather than the thermodynamics, and a chemically tidy step is not evidence that the step happens in a human cell. Nothing here checks that an enzyme for it exists.",
+    tested:
+      "By taking reactions out of the model. A reaction is hidden, the dead ends are recomputed as if it had never existed, the reaction is hidden from the chemistry too, and the method is scored on whether it proposes a step between that reaction's own metabolites.",
+    gapTypes: ["dead_end_metabolite"],
+    suggests: "reaction",
+  },
+  unassigned_enzyme: {
+    id: "unassigned_enzyme",
+    title: "Human proteins with no reaction",
+    oneLiner: "A protein nobody has given a job, in the right family for this chemistry",
+    how: "Two unexplained things are put together: a reaction nobody has an enzyme for, and a reviewed human protein that catalyzes nothing anywhere in the model. The link between them is the protein family. Pathways takes the reaction whose chemistry is closest, looks up the InterPro domains of its enzyme, and lists the unassigned human proteins that carry those same domains. A protein whose own EC number is the same kind of chemistry scores higher, and UniProt's own \"uncharacterized\" or \"putative\" proteins are shown first, since those are the ones the literature has left open.",
+    sources: [
+      { name: "UniProt", href: "https://www.uniprot.org", licence: "CC BY 4.0" },
+      { name: "InterPro", href: "https://www.ebi.ac.uk/interpro/", licence: "CC0" },
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+    ],
+    limits:
+      "A shared domain is a family resemblance, not a job description. Proteins in one family often act on different substrates, some have no catalytic role at all, and a protein with no reaction in Human-GEM may simply be a protein Human-GEM doesn't cover. This is the weakest method here by design: it exists to put a name in front of a curator who knows the family, not to settle anything, and its scores stay low to say so.",
+    tested:
+      "Only reactions whose enzyme catalyzes nothing else can be tested, because any other enzyme stays assigned when the reaction is hidden and would never be offered. Those are held out and the method is scored on whether the real enzyme comes back.",
+    gapTypes: ["orphan_reaction"],
+    suggests: "enzyme",
+  },
+};
+
+export const SUGGESTS_LABELS: Record<Suggests, { label: string; help: string }> = {
+  citation: { label: "Citation", help: "A paper that may be the evidence this reaction is missing." },
+  enzyme: { label: "Enzyme", help: "A human gene that may catalyze this reaction." },
+  reaction: { label: "Reaction", help: "A reaction that may be missing from the model." },
+};
+
+export const METRIC_LABELS: Record<string, { label: string; help: string }> = {
+  coverage: { label: "Coverage", help: "Share of the held-out cases where the method suggested anything at all." },
+  hit_rate: { label: "Hit rate", help: "Of the cases it answered, how often the known answer was among its suggestions." },
+  top_hit_rate: { label: "First-guess hit rate", help: "Of the cases it answered, how often its first suggestion was the known answer." },
+  precision: { label: "Precision", help: "Share of all suggestions that match a known answer. A floor, not a ceiling: a suggestion can be right without being recorded." },
+  hit_rate_without_twins: {
+    label: "Hit rate, hard cases",
+    help: "The same test with near-identical reactions (the same chemistry in another compartment) thrown out, so the method has to generalise.",
+  },
+  top_hit_rate_with_tissues: {
+    label: "First guess, with tissue data",
+    help: "The same first-guess test after candidates expressed where the pathway is are moved up. Compare it with the plain first-guess number to see whether tissue data helps.",
+  },
+  ec_class_match: {
+    label: "Right kind of chemistry",
+    help: "How often the reaction it matched does the same kind of chemistry (the first three digits of the EC number), even where the gene itself was different.",
+  },
+};
+
+export interface Prediction {
+  id: number;
+  method: string;
+  gap_type: GapType;
+  suggests: Suggests;
+  value: string;
+  label: string;
+  why: string;
+  score: number;
+  reaction_id: string | null;
+  reaction_name: string | null;
+  molecule_id: string | null;
+  molecule_name: string | null;
+  compartment_id: string | null;
+  gene_id: string | null;
+  gene_symbol: string | null;
+  detail: Record<string, unknown>;
+  source_version: string | null;
+}
+
+export interface Benchmark {
+  method: string;
+  metric: string;
+  value: number;
+  sample: number;
+  detail: string;
+  run_at: string;
+}
+
+/** True once migration 022 has run. */
+export function hasPredictions(): Promise<boolean> {
+  return tableExists("prediction");
+}
+
+const SELECT = `SELECT p.id, p.method, p.gap_type, p.suggests, p.value, p.label, p.why, p.score,
+                       p.reaction_id, r.name AS reaction_name, p.molecule_id, m.name AS molecule_name,
+                       p.compartment_id, p.gene_id, g.symbol AS gene_symbol, p.detail, p.source_version
+                FROM prediction p
+                LEFT JOIN reaction r ON r.id = p.reaction_id
+                LEFT JOIN molecule m ON m.id = p.molecule_id
+                LEFT JOIN gene g ON g.id = p.gene_id`;
+
+export async function listPredictions(opts: {
+  method?: string;
+  gapType?: string;
+  suggests?: string;
+  limit?: number;
+  offset?: number;
+} = {}): Promise<{ rows: Prediction[]; total: number }> {
+  if (!(await hasPredictions())) return { rows: [], total: 0 };
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const add = (sql: string, value: unknown) => {
+    params.push(value);
+    where.push(sql.replace("$?", `$${params.length}`));
+  };
+  if (opts.method) add("p.method = $?", opts.method);
+  if (opts.gapType) add("p.gap_type = $?", opts.gapType);
+  if (opts.suggests) add("p.suggests = $?", opts.suggests);
+  const filter = where.length ? ` WHERE ${where.join(" AND ")}` : "";
+  const limit = Math.min(opts.limit ?? 50, 200);
+  const [rows, counted] = await Promise.all([
+    query<Prediction>(
+      `${SELECT}${filter} ORDER BY p.score DESC, p.method, p.id LIMIT ${limit} OFFSET ${Math.max(opts.offset ?? 0, 0)}`,
+      params,
+    ),
+    query<{ total: number }>(`SELECT count(*)::int AS total FROM prediction p${filter}`, params),
+  ]);
+  return { rows, total: counted[0]?.total ?? 0 };
+}
+
+export async function predictionsForReaction(reactionId: string): Promise<Prediction[]> {
+  if (!(await hasPredictions())) return [];
+  return query<Prediction>(`${SELECT} WHERE p.reaction_id = $1 ORDER BY p.score DESC, p.id`, [reactionId]);
+}
+
+export async function predictionsForMolecule(moleculeId: string): Promise<Prediction[]> {
+  if (!(await hasPredictions())) return [];
+  return query<Prediction>(`${SELECT} WHERE p.molecule_id = $1 ORDER BY p.score DESC, p.id`, [moleculeId]);
+}
+
+/** How many predictions each method has, so a page can show the live methods only. */
+export async function countByMethod(): Promise<Record<string, { total: number; gaps: number }>> {
+  if (!(await hasPredictions())) return {};
+  const rows = await query<{ method: string; total: number; gaps: number }>(
+    `SELECT method, count(*)::int AS total,
+            count(DISTINCT (coalesce(reaction_id, '') || '|' || coalesce(molecule_id, '') || '|' || coalesce(compartment_id, '')))::int AS gaps
+     FROM prediction GROUP BY method`,
+  );
+  return Object.fromEntries(rows.map((r) => [r.method, { total: r.total, gaps: r.gaps }]));
+}
+
+export async function listBenchmarks(): Promise<Benchmark[]> {
+  if (!(await tableExists("prediction_benchmark"))) return [];
+  return query<Benchmark>(
+    `SELECT method, metric, value::float8 AS value, sample, detail, run_at FROM prediction_benchmark
+     ORDER BY method, metric`,
+  );
+}
+
+export function methodOf(id: string): Method | undefined {
+  return METHODS[id];
+}
+
+/** "85%" from 0.85. */
+export function asPercent(value: number): string {
+  return `${Math.round(value * 100)}%`;
+}
+
+/** How sure the method is, in words, so nobody reads 0.85 as a probability. */
+export function confidenceWord(score: number): string {
+  if (score >= 0.9) return "Strong";
+  if (score >= 0.7) return "Moderate";
+  return "Weak";
+}

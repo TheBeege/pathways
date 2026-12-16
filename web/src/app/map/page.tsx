@@ -16,7 +16,7 @@ export default async function MapPage(props: PageProps<"/map">) {
   const group = one(sp.group);
   const show = one(sp.show);
   const initial = {
-    group: isGrouping(group) ? group : "process",
+    group: isGrouping(group) ? group : "class",
     progress: PROGRESS_FILTERS.some((f) => f.id === show) ? (show as ProgressFilter) : "any",
   } as const;
   const { nodes, edges } = await getOverview();
@@ -25,9 +25,10 @@ export default async function MapPage(props: PageProps<"/map">) {
       <h1 className="text-3xl font-semibold tracking-tight">Map of human metabolism</h1>
       <MapTabs current="overview" />
       <p className="mt-4 max-w-3xl text-muted">
-        Each circle is a pathway, sized by its number of reactions and colored by how complete it is. Lines join
-        pathways that share metabolites (cofactors such as ATP and water are left out). Choose how to group the
-        pathways, or show only those at a given completeness. Point at a circle to see its name (zoom in to see them all), and click it to open the pathway.
+        Each circle is a pathway, sized by its number of reactions and colored by how complete it is. Pathways are
+        grouped by the type of molecule they handle. A line joins two groups when their pathways share metabolites
+        (cofactors such as ATP and water are left out); its number says how many pairs of pathways do. Point at a
+        circle (or tap it) to see its name and its own links, and click it to open the pathway.
       </p>
       <div className="mt-6">
         <OverviewMap nodes={nodes} edges={edges} initial={initial} />

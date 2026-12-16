@@ -5,6 +5,8 @@ import pytest
 
 from pathways_import import http
 
+from .test_literature import conn  # noqa: F401  (database fixture)
+
 
 @pytest.fixture
 def no_sleep(monkeypatch):
@@ -80,3 +82,31 @@ def test_download_raises_after_attempts_and_cleans_up(monkeypatch, tmp_path, no_
     with pytest.raises(TimeoutError):
         http.download("https://example.org/data.tsv", dest, attempts=2)
     assert not dest.exists() and not (tmp_path / "data.tsv.part").exists()
+
+
+def test_download_takes_refresh_positionally(monkeypatch, tmp_path, no_sleep):
+    # enrich passes refresh as the third positional argument; a keyword-only signature broke Sync.
+    monkeypatch.setattr(http.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(b"new"))
+    dest = tmp_path / "x.txt"
+    dest.write_bytes(b"old")
+    assert http.download("https://example.org/x.txt", dest, True).read_bytes() == b"new"
+
+
+
+def test_enrich_sources_call_download_correctly(conn, monkeypatch, tmp_path, caplog, no_sleep):  # noqa: F811
+    """Every download-based enrichment source reaches the network with a valid call (a keyword-only
+    refresh argument once broke all four on a real Sync run). Downloads 404 here, so each source
+    fails, but with an HTTP error, not a TypeError."""
+    from pathways_import import enrich
+
+    urls = []
+
+    def not_found(req, timeout):
+        urls.append(req.full_url)
+        raise _error(req.full_url, 404)
+
+    monkeypatch.setattr(http.urllib.request, "urlopen", not_found)
+    with pytest.raises(SystemExit, match="uniprot, hpa, reactome, publications"):
+        enrich.run_all(conn, tmp_path, only={"uniprot", "hpa", "reactome", "publications"})
+    assert "TypeError" not in caplog.text
+    assert len(urls) == 4

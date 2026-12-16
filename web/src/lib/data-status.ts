@@ -1,5 +1,5 @@
 /**
- * Data freshness, sync history and sync conflicts (migration 022, docs/data-sync.md).
+ * Data freshness, sync history and sync conflicts (migration 023, docs/data-sync.md).
  *
  * - Each source's loaded release (source.version) next to what upstream offers now
  *   (source.latest_version, from the weekly freshness check).
@@ -59,7 +59,7 @@ export async function sourceStatuses(): Promise<SourceStatus[]> {
     );
   } catch (err) {
     if (!isMissingSchema(err)) throw err;
-    // Before migration 022 reaches this database.
+    // Before migration 023 reaches this database.
     rows = (await query(
       `SELECT id, name, url, license, version, imported_at::text AS imported_at FROM source WHERE id <> 'community'`,
     )) as Record<string, unknown>[];

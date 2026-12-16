@@ -91,8 +91,8 @@ def fetch_headers(
 def download(
     url: str,
     dest: Path,
-    *,
     refresh: bool = False,
+    *,
     attempts: int = 4,
     timeout: float = 600,
     backoff: float = 10,

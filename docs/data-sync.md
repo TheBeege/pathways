@@ -1,7 +1,7 @@
 # Data sync: freshness, history and conflicts
 
 Sync data (weekly, `.github/workflows/sync-data.yml`) can run at any time without overwriting
-community work. Migration 022 adds the tables behind this; `/data` shows the state.
+community work. Migration 023 adds the tables behind this; `/data` shows the state.
 
 ## Who wins
 

@@ -10,10 +10,12 @@ import { siteUrl } from "@/lib/site";
 import { getUser } from "@/lib/auth";
 import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getGeneDiseases, getReaction } from "@/lib/data";
+import { predictionsForReaction } from "@/lib/predictions";
 import { DiseaseList } from "@/components/disease-list";
 import { GAP_TYPES, citationUrl, isCurrency, reactionLocation, reactionTitle } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
 import { GapQuality } from "@/components/gap-quality";
+import { PredictionsBlock } from "@/components/predictions";
 import { EnzymeKineticsSection } from "@/components/enzyme-kinetics";
 import { SubmissionList } from "@/components/submission-list";
 import { TrustBadge, TrustLine } from "@/components/trust";
@@ -36,9 +38,10 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
   const { id } = await params;
   const [r, user, version] = await Promise.all([getReaction(id), getUser(), dataVersion()]);
   if (!r) notFound();
-  const [submissions, diseases] = await Promise.all([
+  const [submissions, diseases, predictions] = await Promise.all([
     listSubmissions({ reactionId: id, viewerId: user?.id }),
     getGeneDiseases(r.geneClaims.map((g) => g.id as string)),
+    predictionsForReaction(id),
   ]);
   const title = reactionTitle(r.name, r.id, r.participants);
   const pathway = r.pathways.find((p) => p.kind === "metabolic") ?? r.pathways[0];
@@ -102,6 +105,7 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
               geneClaims: r.geneClaims,
             }}
           />
+          <PredictionsBlock predictions={predictions} />
           {r.gaps.length > 0 && (
             <Section title="Help fill this gap" id="contribute">
               <div className="mb-4 space-y-2">

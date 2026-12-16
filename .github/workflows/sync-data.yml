@@ -2,7 +2,9 @@ name: Sync data
 
 # Re-imports the pinned Human-GEM release (human_gem.RELEASE; see docs/human-gem-upgrades.md), then UniProt, Human Protein Atlas, Reactome, NCBI gene2pubmed and
 # Europe PMC paper records, then the gap-quality checks (Human-GEM QC,
-# fixes on Human-GEM's develop branch, enzyme hints), every week, and records a landscape snapshot for /landscape.
+# fixes on Human-GEM's develop branch, enzyme hints), then the gap-fill predictions
+# (rebuilt from scratch, and measured against answers we already know), every week,
+# and records a landscape snapshot for /landscape.
 # Needs a DATABASE_URL repository secret (e.g. the Neon connection string).
 on:
   schedule:
@@ -29,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: uv sync
+      - run: uv sync --extra chem   # RDKit, for the reaction-similarity predictions
       - name: Import
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -46,6 +48,8 @@ jobs:
           status=0
           uv run pathways-import enrich || status=$?
           uv run pathways-import checks || status=$?
+          # Predictions are rebuilt from scratch each sync, after the checks they build on.
+          uv run pathways-import predict || status=$?
           # What upstream offers now, for /data. Never fails the sync.
           uv run pathways-import freshness || true
           exit $status

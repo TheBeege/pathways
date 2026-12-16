@@ -1,4 +1,4 @@
-"""Sync data history, community edits that stick, conflicts and freshness (migration 022)."""
+"""Sync data history, community edits that stick, conflicts and freshness (migration 023)."""
 
 import copy
 import io

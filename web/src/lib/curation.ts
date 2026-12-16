@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { query, queryOne, refreshGapAfterCommit, tableExists, transaction, type Query } from "./db";
+import { query, queryOne, refreshGapAfterCommit, transaction, type Query } from "./db";
 import {
   ACCEPT_SCORE,
   GAP_TYPES,
@@ -270,7 +270,7 @@ export async function curatorDecide(user: Viewer, submissionId: number, decision
 async function revertIn(q: Query, user: Viewer, sub: Record<string, unknown>, note: string | null) {
   const id = Number(sub.id);
   await q(`DELETE FROM claim WHERE submission_id = $1`, [id]);
-  if (await tableExists("community_override")) {
+  if (await hasOverrides(q)) {
     await q(`DELETE FROM community_override WHERE submission_id = $1`, [id]);
   }
   const applied = (sub.applied ?? {}) as { rhea?: string; ec?: string };
@@ -383,11 +383,20 @@ export async function setRole(admin: Viewer, targetId: string, role: Role) {
 }
 
 /**
+ * Whether migration 023 has reached this database. Asked on the transaction's own connection:
+ * tableExists() would query outside it, which deadlocks PGlite's single connection.
+ */
+async function hasOverrides(q: Query): Promise<boolean> {
+  const [r] = await q(`SELECT to_regclass('public.community_override') IS NOT NULL AS ok`);
+  return !!r?.ok;
+}
+
+/**
  * Remember a contribution that changed an imported field, with the upstream value it replaced, so
  * Sync data puts it back after re-importing Human-GEM (and flags it if upstream changed the field).
  */
 async function keepOverride(q: Query, sub: Record<string, unknown>, field: "rhea_id" | "ec_codes", value: string) {
-  if (!(await tableExists("community_override"))) return;
+  if (!(await hasOverrides(q))) return;
   const base = field === "rhea_id" ? `'null'::jsonb` : `to_jsonb(array_remove(ec_codes, $3))`;
   await q(
     `INSERT INTO community_override (reaction_id, field, value, base, submission_id)

@@ -1,4 +1,4 @@
-"""History and conflicts for Sync data (migration 022, docs/data-sync.md).
+"""History and conflicts for Sync data (migration 023, docs/data-sync.md).
 
 - record_load: one source_load row per import of a source, with its version.
 - diff_model: what a Human-GEM release adds, removes or changes, field by field, compared with
@@ -42,7 +42,7 @@ def has_tables(cur: psycopg.Cursor) -> bool:
 
 
 def record_load(cur: psycopg.Cursor, source_id: str, version: str | None, detail: dict | None = None) -> int | None:
-    """Add a source_load row; returns its id (None before migration 022)."""
+    """Add a source_load row; returns its id (None before migration 023)."""
     if not has_tables(cur):
         return None
     cur.execute(

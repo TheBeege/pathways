@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-from pathways_import import baseline, checks, db, enrich, freshness, human_gem, literature
+from pathways_import import baseline, checks, db, enrich, freshness, human_gem, literature, predict
 
 DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".cache"
 
@@ -51,6 +51,15 @@ def main() -> None:
     ck.add_argument("--only", help="Comma-separated subset: qc,upstream,enzymes")
     ck.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
     ck.add_argument("--refresh", action="store_true", help="Download again even if cached")
+
+    pr = sub.add_parser(
+        "predict",
+        help="Suggest what might fill a gap (never a claim), and measure each method against known answers",
+    )
+    pr.add_argument("--only", help=f"Comma-separated subset: {','.join(predict.METHODS)}")
+    pr.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
+    pr.add_argument("--refresh", action="store_true", help="Download again even if cached")
+    pr.add_argument("--no-benchmark", action="store_true", help="Skip measuring the methods against known answers")
 
     lit = sub.add_parser(
         "literature", help="Search Europe PMC for evidence that closes gaps (needs an Anthropic API key)"
@@ -131,6 +140,16 @@ def main() -> None:
             ref = args.ref or human_gem.loaded_ref(conn)
             checks.run_all(
                 conn, args.cache / "checks", ref, args.upstream_ref, only, args.refresh, reconnect=db.connect
+            )
+        elif args.command == "predict":
+            only = {x.strip() for x in args.only.split(",")} if args.only else None
+            predict.run_all(
+                conn,
+                args.cache / "predict",
+                only,
+                args.refresh,
+                benchmark=not args.no_benchmark,
+                reconnect=db.connect,
             )
         elif args.command == "literature":
             types = tuple(t.strip() for t in args.types.split(",") if t.strip() in literature.SEARCHABLE)
