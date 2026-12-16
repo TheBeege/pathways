@@ -289,6 +289,32 @@ def load(
                 )
 
 
+def apply_review(
+    matches: dict[str, Match],
+    pathway_genes: dict[str, set[str]],
+    reactome_genes: dict[str, set[str]],
+    names: dict[str, str],
+    reviewed: dict[str, str | None],
+) -> dict[str, Match]:
+    """Swap in reviewed matches: drop rejected ones, replace corrected ones. Unreviewed ones stay
+    (for the main route) but get no summary."""
+    out: dict[str, Match] = {}
+    for pid in set(matches) | {p for p, r in reviewed.items() if r}:
+        if pid in reviewed:
+            rid = reviewed[pid]
+            if rid is None or rid not in reactome_genes or pid not in pathway_genes:
+                continue
+            if pid in matches and matches[pid].reactome_id == rid:
+                out[pid] = matches[pid]
+                continue
+            genes, theirs = pathway_genes[pid], reactome_genes[rid]
+            n = len(genes & theirs)
+            out[pid] = Match(pid, rid, names.get(rid, rid), n, round(2 * n / (len(genes) + len(theirs)), 3))
+        else:
+            out[pid] = matches[pid]
+    return out
+
+
 def run(
     conn: psycopg.Connection,
     cache: Path,
@@ -296,8 +322,11 @@ def run(
     fetch: Callable[[str, Path, bool], dict | None] = fetch_summation,
     live: Callable[[], psycopg.Connection] | None = None,
     metabolism: set[str] | None = None,
+    reviewed: dict[str, str | None] | None = None,
 ) -> tuple[int, int]:
     """Match, fetch and store. Returns (pathways with a summary, pathways with a main route)."""
+    if reviewed is None:
+        from pathways_import.reactome_matches import REVIEWED as reviewed
     pathway_genes, reactions, r_genes, r_mols, names = read_inputs(conn)
     conn.commit()
     if not r_genes:
@@ -306,7 +335,9 @@ def run(
         metabolism = metabolism_pathways(cache, refresh)
     if metabolism:
         r_genes = {rid: genes for rid, genes in r_genes.items() if rid in metabolism}
-    matches = best_matches(pathway_genes, r_genes, names)
+    matches = apply_review(best_matches(pathway_genes, r_genes, names), pathway_genes, r_genes, names, reviewed)
+    # Only reviewed matches get a summary; see reactome_matches.py.
+    with_summary = {pid: m for pid, m in matches.items() if reviewed.get(pid) == m.reactome_id}
 
     routes: dict[str, list[str]] = {}
     for pid, m in matches.items():
@@ -319,7 +350,7 @@ def run(
     texts: dict[str, str | None] = {}
     failed: set[str] = set()
     in_a_row = 0
-    for rid in sorted({m.reactome_id for m in matches.values()}):
+    for rid in sorted({m.reactome_id for m in with_summary.values()}):
         if in_a_row >= MAX_CONSECUTIVE_FAILURES:
             failed.add(rid)
             continue
@@ -334,13 +365,18 @@ def run(
             continue
         texts[rid] = parse_summation(payload) if payload else None
         time.sleep(0.1)
-    summaries = {pid: (m, texts[m.reactome_id]) for pid, m in matches.items() if texts.get(m.reactome_id)}
-    keep = {pid for pid, m in matches.items() if m.reactome_id in failed}
+    summaries = {pid: (m, texts[m.reactome_id]) for pid, m in with_summary.items() if texts.get(m.reactome_id)}
+    keep = {pid for pid, m in with_summary.items() if m.reactome_id in failed}
 
     load(live() if live else conn, summaries, routes, keep)
     for pid in sorted(matches):
         m = matches[pid]
-        state = "summary" if pid in summaries else "kept old summary" if pid in keep else "no summary"
+        state = (
+            "summary" if pid in summaries
+            else "kept old summary" if pid in keep
+            else "not reviewed, no summary" if pid not in reviewed
+            else "no summary"
+        )  # fmt: skip
         log.info(
             "  %s -> %s %s (%d shared genes, dice %.2f): %s, main route %d of %d reactions",
             pid, m.reactome_id, m.reactome_name, m.shared, m.dice,

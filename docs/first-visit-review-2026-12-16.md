@@ -23,15 +23,10 @@ the live site (pathways.beege.works) for data that only exists there.
 | 6 | After searching, the results page's search box is empty. | You can't refine a query without retyping it. | The box keeps the query. |
 | 7 | The header search box reads "Search molecules, g" on a laptop. | Cut-off placeholder. | Now "Search, e.g. LDHA". |
 | 8 | The whole-metabolism map is unlabeled dots; group names are about 7px. | Nothing tells a newcomer how to find out what a dot is. | Group names are sized to read at about 13px, and the intro says to point at a circle to see its name. |
+| 9 | "Fatty acid metabolism" would show Reactome's *Sphingolipid catabolism* summary; "Vitamin E metabolism" was matched to *Complex I biogenesis*, several pathways to *Glucuronidation*. | Matching by shared enzyme genes alone picks the wrong Reactome pathway for about half of the 101 matches. A wrong summary is worse than none. | Every match was reviewed by hand (`importers/src/pathways_import/reactome_matches.py`): 48 confirmed, 6 pointed at a better Reactome pathway, 47 rejected. Only reviewed matches show a summary; rejected ones also lose their Reactome-seeded main route. |
 
 ## Seen but not changed
 
-- **Some Reactome matches are wrong.** Matching is by shared enzyme genes, and a few
-  pathways land on an unrelated Reactome pathway, e.g. "Fatty acid metabolism" →
-  "Sphingolipid catabolism" and "Amino sugar and nucleotide sugar metabolism" →
-  "Glycolysis". When summaries come back, those pathways will show the wrong text (the
-  block does name its Reactome source). Worth a curator-reviewed override list, or a
-  stricter match, before testers open those pathways.
 - **Nine header links.** Map, Pathways, Gaps, Overlay, Routes, Funding view, Review,
   Leaderboard, About. Review and Leaderboard mean little before signing in. Left as is to
   hear what testers say.
