@@ -2,7 +2,8 @@ name: Gap baseline
 
 # Records the gap analysis on the live database (read-only) as a dated folder of counts and gap
 # lists, so later records can be compared with it ("before testers" vs "after testers").
-# Download the "gap-baseline" artifact from the run and commit it under docs/baselines/<name>/.
+# The record is committed under docs/baselines/<name>/ on the branch you name (it must already
+# exist; open a PR from it), and also uploaded as the run's "gap-baseline" artifact.
 # Compare two records with: uv run pathways-import baseline compare <before> <after>
 on:
   workflow_dispatch:
@@ -10,6 +11,12 @@ on:
       name:
         description: "Folder name, e.g. 2026-12-16-before-testers (default: today's date)"
         required: false
+      branch:
+        description: "Existing branch to commit the record to (leave empty to only upload the artifact)"
+        required: false
+
+permissions:
+  contents: write
 
 jobs:
   baseline:
@@ -36,3 +43,19 @@ jobs:
         with:
           name: gap-baseline
           path: out/
+      - name: Commit to the branch
+        if: ${{ inputs.branch != '' }}
+        working-directory: .
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin "$BRANCH"
+          git checkout -B "$BRANCH" FETCH_HEAD
+          mkdir -p docs/baselines
+          rm -rf "docs/baselines/$NAME"
+          cp -r "out/$NAME" "docs/baselines/$NAME"
+          git add "docs/baselines/$NAME"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Gap baseline $NAME"
+          git push origin "HEAD:$BRANCH"
