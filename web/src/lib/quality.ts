@@ -12,7 +12,7 @@
  * database without these tables: it returns nothing instead of failing.
  */
 import type { Viewer } from "./auth";
-import { query, queryOne, refreshGapView, tableExists, transaction } from "./db";
+import { query, queryOne, refreshGapAfterCommit, tableExists, transaction } from "./db";
 import { CurationError } from "./curation";
 import { DISMISS_REASONS, FOCUSED_HINTS, GAP_TYPES, isCurator, type DismissReason, type GapType } from "./domain";
 export { isDismissReason } from "./domain";
@@ -348,7 +348,7 @@ export async function dismissGap(
       row.id,
       `${input.gapType} ${input.reactionId ?? `${input.moleculeId}[${input.compartmentId}]`}: ${DISMISS_REASONS[input.reason]}. ${note}`,
     ]);
-    await refreshGapView(q);
+    refreshGapAfterCommit(q);
   });
 }
 
@@ -362,7 +362,7 @@ export async function restoreGap(user: Viewer, dismissalId: number): Promise<voi
       `${d.gap_type} ${d.reaction_id ?? `${d.molecule_id}[${d.compartment_id}]`}`,
     ]);
     await q(`DELETE FROM gap_dismissal WHERE id = $1`, [dismissalId]);
-    await refreshGapView(q);
+    refreshGapAfterCommit(q);
   });
 }
 
