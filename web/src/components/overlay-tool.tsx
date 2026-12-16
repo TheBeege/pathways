@@ -442,14 +442,15 @@ function ShareLink({ payload }: { payload: SharedOverlay }) {
   const create = () =>
     start(async () => {
       setMsg(null);
-      const r = await createOverlayShareAction(payload);
+      const r = await createOverlayShareAction(payload).catch(() => ({ error: "Couldn't reach the server. Please reload the page and try again." }));
       if ("error" in r) return setMsg(r.error);
       setLink({ ...r, url: `${window.location.origin}/overlay?share=${r.token}` });
     });
   const remove = () =>
     start(async () => {
       if (!link) return;
-      const ok = await deleteOverlayShareAction(link.token, link.deleteKey);
+      const ok = await deleteOverlayShareAction(link.token, link.deleteKey).catch(() => null);
+      if (ok === null) return setMsg("Couldn't reach the server. Please reload the page and try again.");
       setLink(null);
       setMsg(ok ? "Link deleted. Your list is no longer stored on Pathways." : "That link was already gone.");
     });

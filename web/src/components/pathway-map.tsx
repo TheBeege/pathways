@@ -109,7 +109,7 @@ export function PathwayMap({
   const [routeSaving, startRouteSaving] = useTransition();
   const toggleRoute = (reactionId: string, on: boolean) => {
     startRouteSaving(async () => {
-      const res = await setRouteStepAction(pathwayId, reactionId, on);
+      const res = await setRouteStepAction(pathwayId, reactionId, on).catch(() => ({ error: "Couldn't reach the server. Please reload the page and try again." }));
       if (res.error) {
         setRouteMsg(res.error);
         return;
@@ -483,7 +483,7 @@ export function PathwayMap({
     // Stay on the full map: without a saved layout the default would switch to the main route.
     setDetail(detail);
     startSaving(async () => {
-      const res = await saveLayoutAction(pathwayId, reset ? null : positions);
+      const res = await saveLayoutAction(pathwayId, reset ? null : positions).catch(() => ({ error: "Couldn't reach the server. Please reload the page and try again." }));
       setLayoutMsg(res.error ?? (reset ? "Layout reset to automatic." : "Layout saved for everyone."));
       if (!res.error) setMoved(false);
     });

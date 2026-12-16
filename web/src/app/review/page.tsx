@@ -46,7 +46,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/review">)
           ? String(sp.status)
           : "open";
   const [viewer, openReports, openSummaries] = await Promise.all([viewerInfo(user), openReportCount(), openSummaryProposalCount()]);
-  const single = Number(sp.id) > 0 ? Number(sp.id) : null;
+  const single = Number.isSafeInteger(Number(sp.id)) && Number(sp.id) > 0 ? Number(sp.id) : null;
   const origin = sp.origin === "literature" || sp.origin === "database" ? sp.origin : undefined;
   const tabs: [string, string, string][] = [
     ["open", "Needs review", "/review"],

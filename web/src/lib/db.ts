@@ -27,6 +27,11 @@ async function connect(): Promise<Backend> {
   if (url) {
     const sql = postgres(url, {
       max: 5,
+      // Serverless instances sit idle between requests; drop idle sockets before Neon
+      // or the network does, and fail fast instead of hanging on a dead connection.
+      idle_timeout: 20,
+      connect_timeout: 10,
+      max_lifetime: 60 * 30,
       prepare: false, // compatible with poolers such as Neon's pgbouncer
       types: { numeric: { to: 1700, from: [1700], serialize: String, parse: Number } },
     });
@@ -60,7 +65,14 @@ async function connect(): Promise<Backend> {
 }
 
 function db(): Promise<Backend> {
-  globalThis.__pathwaysDb ??= connect();
+  if (!globalThis.__pathwaysDb) {
+    const p = connect();
+    // Don't cache a failed connect: let the next request try again.
+    p.catch(() => {
+      if (globalThis.__pathwaysDb === p) globalThis.__pathwaysDb = undefined;
+    });
+    globalThis.__pathwaysDb = p;
+  }
   return globalThis.__pathwaysDb;
 }
 

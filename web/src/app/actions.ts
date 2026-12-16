@@ -24,7 +24,14 @@ export async function signOutAction() {
 
 function safeNext(next: FormDataEntryValue | null): string {
   const s = typeof next === "string" ? next : "/";
-  return s.startsWith("/") && !s.startsWith("//") ? s : "/";
+  return s.startsWith("/") && !s.startsWith("//") && !s.includes("\\") ? s : "/";
+}
+
+/** A positive integer id from a form field, or a user-facing error for stale or tampered forms. */
+function formId(form: FormData, field: string): number {
+  const n = Number(form.get(field));
+  if (!Number.isSafeInteger(n) || n <= 0) throw new CurationError("That item could not be found. Please reload the page.");
+  return n;
 }
 
 export async function demoSignInAction(_: unknown, form: FormData): Promise<{ error?: string }> {
@@ -96,10 +103,9 @@ export async function voteAction(
 ): Promise<{ error?: string; status?: string }> {
   const user = await getUser();
   if (!user) return { error: "Please sign in to review." };
-  const id = Number(form.get("submissionId"));
   const value = Number(form.get("value")) === -1 ? -1 : 1;
   try {
-    const status = await castVote(user, id, value);
+    const status = await castVote(user, formId(form, "submissionId"), value);
     revalidatePath("/", "layout");
     return { status };
   } catch (err) {
@@ -129,27 +135,26 @@ async function run(fn: () => Promise<unknown>): Promise<ActionState> {
 export async function moderateAction(_: ActionState, form: FormData): Promise<ActionState> {
   const user = await getUser();
   if (!user) return { error: "Please sign in." };
-  const id = Number(form.get("submissionId"));
   const op = String(form.get("op"));
   const note = (form.get("note") as string) || null;
   return run(() =>
     op === "revert"
-      ? revertSubmission(user, id, note)
-      : curatorDecide(user, id, op === "accept" ? "accepted" : "rejected", note),
+      ? revertSubmission(user, formId(form, "submissionId"), note)
+      : curatorDecide(user, formId(form, "submissionId"), op === "accept" ? "accepted" : "rejected", note),
   );
 }
 
 export async function flagAction(_: ActionState, form: FormData): Promise<ActionState> {
   const user = await getUser();
   if (!user) return { error: "Please sign in to flag." };
-  return run(() => flagSubmission(user, Number(form.get("submissionId")), String(form.get("reason") ?? "")));
+  return run(() => flagSubmission(user, formId(form, "submissionId"), String(form.get("reason") ?? "")));
 }
 
 export async function resolveFlagAction(_: ActionState, form: FormData): Promise<ActionState> {
   const user = await getUser();
   if (!user) return { error: "Please sign in." };
   const outcome = form.get("outcome") === "upheld" ? "upheld" : "dismissed";
-  return run(() => resolveFlag(user, Number(form.get("flagId")), outcome, (form.get("note") as string) || null));
+  return run(() => resolveFlag(user, formId(form, "flagId"), outcome, (form.get("note") as string) || null));
 }
 
 export async function setRoleAction(_: ActionState, form: FormData): Promise<ActionState> {
@@ -265,7 +270,7 @@ export async function resolveReportAction(_: ActionState, form: FormData): Promi
   if (!user) return { error: "Please sign in." };
   const { resolveReport } = await import("@/lib/reports");
   const outcome = form.get("outcome") === "resolved" ? "resolved" : "dismissed";
-  return run(() => resolveReport(user, Number(form.get("reportId")), outcome, (form.get("note") as string) || null));
+  return run(() => resolveReport(user, formId(form, "reportId"), outcome, (form.get("note") as string) || null));
 }
 
 /** Curator: "not a gap, because ...". */
@@ -293,7 +298,7 @@ export async function restoreGapAction(_: ActionState, form: FormData): Promise<
   const user = await getUser();
   if (!user) return { error: "Please sign in." };
   const { restoreGap } = await import("@/lib/quality");
-  return run(() => restoreGap(user, Number(form.get("dismissalId"))));
+  return run(() => restoreGap(user, formId(form, "dismissalId")));
 }
 
 /** Beta tester feedback. Signed-in testers are linked to their account; everyone else can send it too. */
