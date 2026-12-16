@@ -108,9 +108,23 @@ def _blank(value: str | None) -> str | None:
     return value or None
 
 
+class _Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):  # type: ignore[misc]
+    """SafeLoader that reads only true/false as booleans. YAML 1.1 also reads yes/no/on/off, which
+    turned nitric oxide (name and formula "NO") into False, stored as "f"."""
+
+
+_Loader.yaml_implicit_resolvers = {
+    k: [(tag, rx) for tag, rx in v if tag != "tag:yaml.org,2002:bool"]
+    for k, v in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+_Loader.add_implicit_resolver(
+    "tag:yaml.org,2002:bool", re.compile(r"^(?:true|True|TRUE|false|False|FALSE)$"), list("tTfF")
+)
+
+
 def parse(model_dir: Path) -> Model:
     log.info("Parsing Human-GEM from %s", model_dir)
-    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    loader = _Loader
     with (model_dir / "Human-GEM.yml").open(encoding="utf-8") as fh:
         doc = _omap(yaml.load(fh, Loader=loader))
 
