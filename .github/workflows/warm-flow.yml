@@ -11,6 +11,9 @@ on:
     types: [completed]
   workflow_dispatch:
 
+# Only fetches public pages; needs no access to the repository.
+permissions: {}
+
 jobs:
   warm:
     runs-on: ubuntu-latest
