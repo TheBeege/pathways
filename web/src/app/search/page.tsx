@@ -23,7 +23,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
     <Container className="max-w-4xl py-10">
       <h1 className="text-3xl font-semibold tracking-tight">{q ? `Results for “${q}”` : "Search"}</h1>
       <div className="mt-6">
-        <SearchBox large />
+        <SearchBox large initial={q} key={q} />
       </div>
       {q && hits.length === 0 && (
         <p className="mt-8 text-muted">

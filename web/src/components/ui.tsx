@@ -185,13 +185,14 @@ function MoleculeChip({ p, linked, showCompartment }: { p: Participant; linked: 
   );
 }
 
-export function Stat({ value, label }: { value: number | string; label: string }) {
+export function Stat({ value, label, hint }: { value: number | string; label: string; hint?: string }) {
   return (
     <div>
       <div className="text-2xl font-semibold tabular-nums tracking-tight">
         {typeof value === "number" ? value.toLocaleString("en-US") : value}
       </div>
       <div className="text-sm text-muted">{label}</div>
+      {hint && <div className="text-xs text-faint">{hint}</div>}
     </div>
   );
 }

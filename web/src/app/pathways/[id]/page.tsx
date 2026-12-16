@@ -62,6 +62,9 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
   const molecules = new Set(reactions.flatMap((r) => r.participants.map((p) => p.molecule_id)));
   const gapReactions = reactions.filter((r) => r.gaps.length > 0);
   const incomplete = reactions.filter((r) => r.gaps.some(blocksCompleteness));
+  // Reactions whose only gap is a missing paper. They don't lower completeness, which otherwise
+  // reads as a contradiction ("95% complete" beside "28 open gaps").
+  const citationOnly = gapReactions.filter((r) => r.gaps.every((g) => g === "unsupported_reaction")).length;
   const byType = (t: GapType) => reactions.filter((r) => r.gaps.includes(t));
   const orphans = byType("orphan_reaction");
   const unmapped = byType("unmapped_reaction");
@@ -125,7 +128,11 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
           <Stat value={reactions.length} label="reactions" />
           <Stat value={molecules.size} label="metabolites" />
           <Stat value={genes.size} label="genes" />
-          <Stat value={gapReactions.length + deadEnds.length} label="open gaps" />
+          <Stat
+            value={gapReactions.length + deadEnds.length}
+            label="open gaps"
+            hint={citationOnly ? `${citationOnly} only need a citation` : undefined}
+          />
         </div>
       </div>
 

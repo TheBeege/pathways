@@ -429,9 +429,13 @@ export function PathwayMap({
       }
     } else if (main) {
       instance.fit(main, 40);
-      const z = Math.min(1.1, Math.max(0.75, instance.zoom()));
+      const z = Math.min(1.1, Math.max(0.9, instance.zoom()));
       instance.zoom(z);
       instance.center(main);
+      // A long route doesn't fit at a readable zoom. Centring it then hides both its start and its
+      // end; show it from the top instead, where a reader starts (glucose, not triose phosphates).
+      const bb = main.boundingBox();
+      if (bb.h * z > instance.height() - 60) instance.pan({ x: instance.pan().x, y: 30 - bb.y1 * z });
     }
     instance.on("tap", "node", (e) => {
       const d = e.target.data();

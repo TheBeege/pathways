@@ -56,6 +56,16 @@ CURRENCY = {
 }  # fmt: skip
 
 
+class FetchFailed(Exception):
+    """Reactome didn't answer (as opposed to answering that it has no such pathway)."""
+
+
+# After this many pathways in a row fail every attempt, Reactome is down: stop asking and keep the
+# summaries already stored. (On 2026-12-15 it returned 503 for over an hour, the sync spent that
+# hour retrying, and every pathway lost its summary.)
+MAX_CONSECUTIVE_FAILURES = 3
+
+
 @dataclass
 class Match:
     pathway_id: str
@@ -168,7 +178,9 @@ def parse_summation(payload: dict) -> str | None:
 
 
 def fetch_summation(stid: str, cache: Path, refresh: bool = False, attempts: int = 5) -> dict | None:
-    """The Reactome record for one pathway, cached as JSON. None if Reactome doesn't have it."""
+    """The Reactome record for one pathway, cached as JSON. None if Reactome doesn't have it.
+
+    Raises FetchFailed when Reactome doesn't answer after every attempt."""
     dest = cache / f"{stid}.json"
     if dest.exists() and not refresh:
         return json.loads(dest.read_text())
@@ -189,8 +201,9 @@ def fetch_summation(stid: str, cache: Path, refresh: bool = False, attempts: int
         except (OSError, ValueError) as exc:
             log.warning("Reactome %s: %s (attempt %d)", stid, exc, attempt)
         # Reactome's ContentService returns 503 in bursts; back off well past them.
-        time.sleep(10 * attempt)
-    return None
+        if attempt < attempts:
+            time.sleep(10 * attempt)
+    raise FetchFailed(stid)
 
 
 def metabolism_pathways(cache: Path, refresh: bool = False) -> set[str]:
@@ -246,9 +259,19 @@ def read_inputs(conn: psycopg.Connection):
     return pathway_genes, reactions, r_genes, r_mols, names
 
 
-def load(conn: psycopg.Connection, summaries: dict[str, tuple[Match, str]], routes: dict[str, list[str]]) -> None:
+def load(
+    conn: psycopg.Connection,
+    summaries: dict[str, tuple[Match, str]],
+    routes: dict[str, list[str]],
+    keep: set[str] = frozenset(),  # type: ignore[assignment]
+) -> None:
+    """Replace the Reactome summaries and route steps. Pathways in `keep` (Reactome didn't answer
+    for them this time) keep the summary they already have."""
     with conn.transaction(), conn.cursor() as cur:
-        cur.execute("DELETE FROM pathway_summary WHERE source_id = 'reactome'")
+        cur.execute(
+            "DELETE FROM pathway_summary WHERE source_id = 'reactome' AND NOT (pathway_id = ANY(%s))",
+            (sorted(keep),),
+        )
         for pid, (m, text) in summaries.items():
             cur.execute(
                 """INSERT INTO pathway_summary
@@ -294,22 +317,38 @@ def run(
     # Several pathways can match the same Reactome pathway; fetch each once. Minutes of HTTP calls
     # happen before the write transaction, so a dropped connection costs nothing (see enrich.run_all).
     texts: dict[str, str | None] = {}
+    failed: set[str] = set()
+    in_a_row = 0
     for rid in sorted({m.reactome_id for m in matches.values()}):
-        payload = fetch(rid, cache, refresh)
+        if in_a_row >= MAX_CONSECUTIVE_FAILURES:
+            failed.add(rid)
+            continue
+        try:
+            payload = fetch(rid, cache, refresh)
+            in_a_row = 0
+        except FetchFailed:
+            failed.add(rid)
+            in_a_row += 1
+            if in_a_row == MAX_CONSECUTIVE_FAILURES:
+                log.warning("Reactome isn't answering; keeping the stored summaries for the remaining pathways")
+            continue
         texts[rid] = parse_summation(payload) if payload else None
         time.sleep(0.1)
     summaries = {pid: (m, texts[m.reactome_id]) for pid, m in matches.items() if texts.get(m.reactome_id)}
+    keep = {pid for pid, m in matches.items() if m.reactome_id in failed}
 
-    load(live() if live else conn, summaries, routes)
+    load(live() if live else conn, summaries, routes, keep)
     for pid in sorted(matches):
         m = matches[pid]
+        state = "summary" if pid in summaries else "kept old summary" if pid in keep else "no summary"
         log.info(
             "  %s -> %s %s (%d shared genes, dice %.2f): %s, main route %d of %d reactions",
             pid, m.reactome_id, m.reactome_name, m.shared, m.dice,
-            "summary" if pid in summaries else "no summary", len(routes.get(pid, [])), len(reactions.get(pid, {})),
+            state, len(routes.get(pid, [])), len(reactions.get(pid, {})),
         )  # fmt: skip
     log.info(
-        "Summaries: %d of %d metabolic pathways matched a Reactome pathway; %d have a summary, %d a main route",
-        len(matches), len(reactions), len(summaries), len(routes),
+        "Summaries: %d of %d metabolic pathways matched a Reactome pathway; %d have a new summary, "
+        "%d kept their old one (Reactome didn't answer), %d a main route",
+        len(matches), len(reactions), len(summaries), len(keep), len(routes),
     )  # fmt: skip
     return len(summaries), len(routes)

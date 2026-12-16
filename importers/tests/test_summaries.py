@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from pathways_import import summaries as s
 
 from .test_literature import conn  # noqa: F401  (database fixture)
@@ -90,3 +92,20 @@ def test_run_stores_summary_and_route_and_keeps_curator_edits(conn, monkeypatch,
     s.run(conn, tmp_path, fetch=fake_fetch, metabolism={"R-HSA-70171"})
     assert conn.execute("SELECT on_route, origin FROM pathway_route_step").fetchall() == [(False, "curator")]
     assert conn.execute("SELECT count(*) FROM pathway_summary").fetchone()[0] == 1
+
+    # Reactome is down on the next sync: the stored summary stays.
+    def down(stid, cache, refresh):
+        raise s.FetchFailed(stid)
+
+    assert s.run(conn, tmp_path, fetch=down, metabolism={"R-HSA-70171"}) == (0, 1)
+    assert conn.execute("SELECT count(*) FROM pathway_summary").fetchone()[0] == 1
+
+
+def test_fetch_gives_up_when_reactome_is_down(monkeypatch, tmp_path):
+    def unavailable(req, timeout):
+        raise s.urllib.error.HTTPError(req.full_url, 503, "Service Unavailable", {}, None)
+
+    monkeypatch.setattr(s.urllib.request, "urlopen", unavailable)
+    monkeypatch.setattr(s.time, "sleep", lambda _: None)
+    with pytest.raises(s.FetchFailed):
+        s.fetch_summation("R-HSA-70171", tmp_path, attempts=2)
