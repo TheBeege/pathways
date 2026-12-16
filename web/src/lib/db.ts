@@ -126,3 +126,15 @@ export function isMissingSchema(err: unknown): boolean {
   const code = (err as { code?: string } | null)?.code;
   return code === "42P01" || code === "42703" || /does not exist/.test(String(err));
 }
+
+/**
+ * Refresh the gap view inside a write transaction. Uses CONCURRENTLY (readers aren't blocked)
+ * once migration 021's unique index exists and the view is populated; a plain refresh otherwise.
+ */
+export async function refreshGapView(q: Query): Promise<void> {
+  const [row] = await q(
+    `SELECT ispopulated AND to_regclass('public.gap_key') IS NOT NULL AS ok FROM pg_matviews
+      WHERE schemaname = 'public' AND matviewname = 'gap'`,
+  );
+  await q(row?.ok ? `REFRESH MATERIALIZED VIEW CONCURRENTLY gap` : `REFRESH MATERIALIZED VIEW gap`);
+}
