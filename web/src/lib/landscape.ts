@@ -5,7 +5,7 @@
  *
  * Everything here describes what the databases record. It never says what to fund.
  */
-import { query, queryOne } from "./db";
+import { query, queryOne, tableExists } from "./db";
 import { CURRENCY, categoryOf, isCurrency } from "./domain";
 
 export type Level = "documented" | "no_paper" | "no_enzyme";
@@ -104,9 +104,8 @@ function median(xs: number[]): number | null {
 const HUB = 8;
 
 /** False until migration 009 has run on this database (the weekly data sync applies it). */
-export async function landscapeReady(): Promise<boolean> {
-  const row = await queryOne(`SELECT to_regclass('public.landscape_snapshot') IS NOT NULL AS ok`);
-  return !!row?.ok;
+export function landscapeReady(): Promise<boolean> {
+  return tableExists("landscape_snapshot");
 }
 
 export async function getLandscape(): Promise<Landscape> {

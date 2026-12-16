@@ -1,5 +1,5 @@
 import { goodGapSql, hasQualityTables } from "./quality";
-import { query, queryOne, type Row } from "./db";
+import { isMissingSchema, query, queryOne, tableExists, type Row } from "./db";
 import { networkClusters } from "./grouping";
 import { getEvidenceTypes, withTrust, type Trust } from "./trust";
 import { CURRENCY, categoryOf, isCurrency, type GapType, type Participant } from "./domain";
@@ -27,11 +27,6 @@ export async function getStats(): Promise<Stats> {
            (SELECT count(DISTINCT user_id) FROM submission)::int AS contributors,
            (SELECT version FROM source WHERE id = 'human-gem') AS "sourceVersion"`);
   return row as Stats;
-}
-
-export async function getGapCounts(): Promise<Record<GapType, number>> {
-  const rows = await query(`SELECT gap_type, count(*)::int AS n FROM gap GROUP BY gap_type`);
-  return Object.fromEntries(rows.map((r) => [r.gap_type, r.n])) as Record<GapType, number>;
 }
 
 export interface PathwaySummary {
@@ -256,9 +251,8 @@ export async function getPublications(pmids: string[]): Promise<Map<string, Publ
       ]),
     );
   } catch (err) {
-    // 42P01: no paper table yet; 42703: no species column yet.
-    const code = (err as { code?: string }).code;
-    if (code === "42P01" || code === "42703" || /does not exist/.test(String(err))) return new Map();
+    // No paper table or species column yet.
+    if (isMissingSchema(err)) return new Map();
     throw err;
   }
 }
@@ -516,7 +510,7 @@ function gapContext(): Promise<GapContext> {
   }
   const p = (async (): Promise<GapContext> => {
     const quality = await hasQualityTables();
-    const hasSignatures = !!(await queryOne(`SELECT to_regclass('public.reaction_signature') IS NOT NULL AS ok`))?.ok;
+    const hasSignatures = await tableExists("reaction_signature");
     const [paths, comps, mrx, hints, flags, genes, meta, sigs] = await Promise.all([
       query(
         `SELECT DISTINCT ON (pr.reaction_id) pr.reaction_id, p.id, p.name, p.kind
@@ -894,8 +888,7 @@ export async function getEnzymeKinetics(geneIds: string[]): Promise<EnzymeKineti
       .map((g) => ({ ...(g as EnzymeKinetics), values: byGene.get(g.gene_id as string) ?? [] }))
       .filter((g) => g.values.length || g.activity_regulation || g.subunit);
   } catch (err) {
-    const code = (err as { code?: string }).code;
-    if (code === "42P01" || code === "42703" || /does not exist/.test(String(err))) return [];
+    if (isMissingSchema(err)) return [];
     throw err;
   }
 }

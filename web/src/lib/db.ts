@@ -91,3 +91,38 @@ export async function transaction<T>(fn: (q: Query) => Promise<T>): Promise<T> {
   const { transaction: tx } = await db();
   return tx(fn);
 }
+
+const tableChecks = new Map<string, { at: number; ok: Promise<boolean> }>();
+
+/**
+ * True once `name` exists in the public schema. Production only migrates when the Sync data
+ * workflow runs, so code for newer tables checks first. A table that exists is remembered for the
+ * life of the instance; a missing one is checked again after a minute; a failed check isn't cached.
+ */
+export function tableExists(name: string): Promise<boolean> {
+  const hit = tableChecks.get(name);
+  if (hit && (hit.at === Infinity || Date.now() - hit.at < 60_000)) return hit.ok;
+  const entry = { at: Date.now(), ok: Promise.resolve(false) };
+  entry.ok = queryOne(`SELECT to_regclass($1) IS NOT NULL AS ok`, [`public.${name}`]).then((r) => {
+    const ok = !!r?.ok;
+    if (ok) entry.at = Infinity;
+    return ok;
+  });
+  entry.ok.catch(() => {
+    if (tableChecks.get(name) === entry) tableChecks.delete(name);
+  });
+  tableChecks.set(name, entry);
+  return entry.ok;
+}
+
+/** True for "relation does not exist" (42P01), as on a database that predates a migration. */
+export function isMissingTable(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null;
+  return e?.code === "42P01" || /relation "[^"]+" does not exist/.test(e?.message ?? "");
+}
+
+/** True for a missing table or column (42P01, 42703): the database predates a migration. */
+export function isMissingSchema(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code;
+  return code === "42P01" || code === "42703" || /does not exist/.test(String(err));
+}

@@ -4,7 +4,7 @@
  * contributions, resolved reports, accepted summaries, upheld flags, and reviews whose vote
  * matched the final decision. See docs/gamification-design.md.
  */
-import { query, type Query } from "./db";
+import { query, tableExists, type Query } from "./db";
 import { CREDIT_ACTIVITIES, TRUSTED_AFTER, type CreditActivity } from "./domain";
 
 export interface CreditEvent {
@@ -19,18 +19,6 @@ export interface CreditEvent {
   submission_id: number | null;
 }
 
-const tableCache = new Map<string, Promise<boolean>>();
-/** Tables from later migrations may be missing on a database that hasn't been migrated yet. */
-function hasTable(name: string): Promise<boolean> {
-  let p = tableCache.get(name);
-  if (!p) {
-    p = query(`SELECT to_regclass($1) IS NOT NULL AS ok`, [name]).then(([r]) => !!r?.ok);
-    p.catch(() => tableCache.delete(name));
-    tableCache.set(name, p);
-  }
-  return p;
-}
-
 const pts = (a: CreditActivity) => CREDIT_ACTIVITIES[a].points;
 
 /**
@@ -38,7 +26,7 @@ const pts = (a: CreditActivity) => CREDIT_ACTIVITIES[a].points;
  * may be NULL. `$3` is an optional pathway id that limits events to work on that pathway.
  */
 async function eventsSql(): Promise<string> {
-  const [reports, summaries] = await Promise.all([hasTable("report"), hasTable("summary_proposal")]);
+  const [reports, summaries] = await Promise.all([tableExists("report"), tableExists("summary_proposal")]);
   const inPathway = (reaction: string, molecule: string) => `($3::text IS NULL OR EXISTS (
       SELECT 1 FROM pathway_reaction pr WHERE pr.pathway_id = $3 AND pr.reaction_id = ${reaction})
     OR EXISTS (
