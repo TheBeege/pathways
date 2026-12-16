@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { goodGapSql, hasQualityTables } from "./quality";
 import { isMissingSchema, query, queryOne, tableExists, type Row } from "./db";
 import { networkClusters } from "./grouping";
@@ -63,11 +64,13 @@ export async function listPathways(): Promise<PathwaySummary[]> {
   return rows.map((r) => ({ ...(r as PathwaySummary), category: categoryOf(r.name, r.kind) }));
 }
 
-export async function getPathway(id: string) {
+async function loadPathway(id: string) {
   const p = await queryOne(`SELECT id, name, kind, source_id FROM pathway WHERE id = $1`, [id]);
   if (!p) return null;
   return { ...p, category: categoryOf(p.name, p.kind) } as Row & { category: { id: string; name: string } };
 }
+/** Cached per request, so generateMetadata and the page share one load. */
+export const getPathway = cache(loadPathway);
 
 export interface ReactionRow {
   id: string;
@@ -132,7 +135,7 @@ export async function getPathwayDeadEnds(pathwayId: string) {
   );
 }
 
-export async function getReaction(id: string) {
+async function loadReaction(id: string) {
   const row = await queryOne(`${REACTION_ROW_SQL} WHERE r.id = $1`, [id]);
   if (!row) return null;
   const detail = await queryOne(
@@ -175,6 +178,8 @@ export async function getReaction(id: string) {
     kinetics: EnzymeKinetics[];
   };
 }
+/** Cached per request, so generateMetadata and the page share one load. */
+export const getReaction = cache(loadReaction);
 
 /** How another reaction matches this one. */
 export type SameReactionMatch = "same" | "reversed" | "rhea";
@@ -263,7 +268,7 @@ function shortAuthors(authors: unknown): string | null {
   return names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")}, et al.`;
 }
 
-export async function getMolecule(id: string) {
+async function loadMolecule(id: string) {
   const m = await queryOne(
     `SELECT id, name, formula, charge::float8 AS charge, chebi_id, kegg_id, hmdb_id, metanetx_id, pubchem_id, inchi, smiles
      FROM molecule WHERE id = $1`,
@@ -291,8 +296,10 @@ export async function getMolecule(id: string) {
     deadEnds: string[];
   };
 }
+/** Cached per request, so generateMetadata and the page share one load. */
+export const getMolecule = cache(loadMolecule);
 
-export async function getGene(id: string) {
+async function loadGene(id: string) {
   const g = await queryOne(
     `SELECT id, symbol, name, uniprot_id, entrez_id, protein_name, function FROM gene WHERE id = $1 OR symbol = $1`,
     [id],
@@ -317,6 +324,8 @@ export async function getGene(id: string) {
   );
   return { ...g, reactions: await withTrust(reactions.map(toReactionRow)) } as Row & { reactions: ReactionRow[] };
 }
+/** Cached per request, so generateMetadata and the page share one load. */
+export const getGene = cache(loadGene);
 
 export interface SearchHit {
   type: "pathway" | "molecule" | "gene" | "reaction";

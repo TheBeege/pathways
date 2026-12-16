@@ -8,6 +8,7 @@
  * Production only gets new tables when the Sync data workflow runs migrations, so every read
  * here tolerates migration 016 not having run yet.
  */
+import { cache } from "react";
 import { isMissingTable, query, transaction } from "./db";
 import type { Viewer } from "./auth";
 import { assertActive, CurationError } from "./curation";
@@ -31,7 +32,7 @@ export interface PathwaySummary {
 }
 
 /** Summaries for a pathway, community-written first (they're written to be plain), then Reactome. */
-export async function getPathwaySummaries(pathwayId: string): Promise<PathwaySummary[]> {
+async function loadPathwaySummaries(pathwayId: string): Promise<PathwaySummary[]> {
   try {
     return (await query(
       `SELECT s.text, s.source_id, s.source_pathway_id, s.source_pathway_name, s.url,
@@ -46,6 +47,8 @@ export async function getPathwaySummaries(pathwayId: string): Promise<PathwaySum
     throw err;
   }
 }
+/** Cached per request, so generateMetadata and the page share one load. */
+export const getPathwaySummaries = cache(loadPathwaySummaries);
 
 /** Reaction ids on the pathway's main route (only ones still in the pathway). */
 export async function getMainRoute(pathwayId: string): Promise<string[]> {

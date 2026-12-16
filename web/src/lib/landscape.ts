@@ -5,6 +5,7 @@
  *
  * Everything here describes what the databases record. It never says what to fund.
  */
+import { cache } from "react";
 import { query, queryOne, tableExists } from "./db";
 import { CURRENCY, categoryOf, isCurrency } from "./domain";
 
@@ -108,7 +109,7 @@ export function landscapeReady(): Promise<boolean> {
   return tableExists("landscape_snapshot");
 }
 
-export async function getLandscape(): Promise<Landscape> {
+async function loadLandscape(): Promise<Landscape> {
   const [meta, rows, geneRows, molRows] = await Promise.all([
     queryOne(`
       SELECT (SELECT version FROM source WHERE id = 'human-gem') AS version,
@@ -244,6 +245,8 @@ export async function getLandscape(): Promise<Landscape> {
     loaded,
   };
 }
+/** Cached per request, so generateMetadata and the page share one load. */
+export const getLandscape = cache(loadLandscape);
 
 // ---------------------------------------------------------------- importance signals (UC-24)
 

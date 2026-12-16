@@ -138,6 +138,21 @@ export async function leaderboard(opts: { since?: string | null; pathwayId?: str
   return rows as LeaderRow[];
 }
 
+/** A contributor's all-time leaderboard position (1-based), or null if they aren't on it. */
+export async function contributorRank(userId: string): Promise<number | null> {
+  const [row] = await query(
+    `WITH e AS (${await eventsSql()}),
+     board AS (
+       SELECT u.id, row_number() OVER (ORDER BY sum(e.points) DESC, count(*) FILTER (WHERE e.activity NOT IN ('review_confirmed', 'flag_upheld')) DESC, u.name) AS rank
+         FROM e JOIN app_user u ON u.id = e.user_id
+        WHERE u.role NOT IN ('bot', 'banned')
+        GROUP BY u.id, u.name)
+     SELECT rank::int FROM board WHERE id = $4`,
+    [null, null, null, userId],
+  );
+  return (row?.rank as number | undefined) ?? null;
+}
+
 /** How a contributor's reviews turned out: confirmed out of those already decided. */
 export async function reviewRecord(q: Query, userId: string): Promise<{ decided: number; confirmed: number; pending: number }> {
   const [r] = await q(
