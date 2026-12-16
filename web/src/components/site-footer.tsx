@@ -14,6 +14,9 @@ export function SiteFooter() {
         </p>
         <p className="flex flex-wrap gap-4">
           <TourStart className="link" />
+          <Link className="link" href="/beta">
+            Beta testers
+          </Link>
           <Link className="link" href="/guide">
             Contributor guide
           </Link>

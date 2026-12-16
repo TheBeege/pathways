@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { SiteHeader } from "@/components/site-header";
@@ -38,6 +39,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to content
         </a>
+        <div className="border-b border-line bg-accent-soft/60 px-4 py-1.5 text-center text-xs text-accent-strong">
+          Pathways is in beta.{" "}
+          <Link className="font-medium underline underline-offset-2" href="/beta">
+            Tester guide
+          </Link>{" "}
+          ·{" "}
+          <Link className="font-medium underline underline-offset-2" href="/beta/feedback">
+            Send feedback
+          </Link>
+        </div>
         <SiteHeader />
         <main id="main" className="flex-1">
           {children}
