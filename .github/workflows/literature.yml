@@ -16,21 +16,33 @@ on:
         type: boolean
         default: false
 
+# Sync data and the literature crawler both write to (and migrate) the production database:
+# never run two at once. Queued runs wait instead of cancelling a run halfway.
+concurrency:
+  group: production-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
   crawl:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: importers
     env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       GAPS: ${{ inputs.gaps || '25' }}
       DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
       - name: Crawl
+        # Secrets only in this step, not visible to the third-party setup actions above.
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           if [ -z "$DATABASE_URL" ] || [ -z "$ANTHROPIC_API_KEY" ]; then
             echo "::notice::Set the DATABASE_URL and ANTHROPIC_API_KEY repository secrets to run the crawler."

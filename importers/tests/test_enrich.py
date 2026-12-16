@@ -244,3 +244,29 @@ def test_parse_uniprot_reads_gzip(tmp_path):
     gz = tmp_path / "uniprot.tsv.gz"
     gz.write_bytes(gzip.compress((FIX / "uniprot.tsv").read_bytes()))
     assert [p.symbol for p in enrich.parse_uniprot(gz)] == [p.symbol for p in enrich.parse_uniprot(FIX / "uniprot.tsv")]
+
+
+def test_empty_hpa_download_keeps_stored_expression(conn):  # noqa: F811
+    gene = conn.execute("SELECT id FROM gene LIMIT 1").fetchone()[0]
+    enrich.load_hpa(conn, [(gene, "liver", 12.0)])
+    with pytest.raises(enrich.ShrinkError):
+        enrich.load_hpa(conn, [])
+    assert conn.execute("SELECT count(*) FROM gene_expression").fetchone()[0] == 1
+
+
+def test_europepmc_retries_server_errors(monkeypatch):
+    import io
+    import urllib.error
+
+    calls = []
+
+    def fake_urlopen(req, timeout):
+        calls.append(req.full_url)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError(req.full_url, 500, "Internal Server Error", {}, None)
+        return io.BytesIO(b'{"resultList": {"result": []}}')
+
+    monkeypatch.setattr(enrich.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(enrich.time, "sleep", lambda s: None)
+    assert enrich.fetch_europepmc(["123"]) == []
+    assert len(calls) == 3

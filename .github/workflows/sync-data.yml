@@ -9,9 +9,19 @@ on:
     - cron: "0 3 * * 1"
   workflow_dispatch:
 
+# Sync data and the literature crawler both write to (and migrate) the production database:
+# never run two at once. Queued runs wait instead of cancelling a run halfway.
+concurrency:
+  group: production-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     if: ${{ github.repository == 'TheBeege/pathways' }}
     defaults:
       run:

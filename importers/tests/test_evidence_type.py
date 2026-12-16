@@ -83,3 +83,24 @@ def test_a_paper_cited_twice_counts_once(fresh):
     fresh.execute("INSERT INTO evidence (claim_id, kind, ref) VALUES (%s, 'pmid', '123')", (claim,))
     paper(fresh, "123", species=["human"])
     assert trust(fresh, "MAR04394")[:2] == ("strong", 1)
+
+
+def test_reimport_keeps_community_evidence_on_human_gem_claims(fresh):
+    # A contributor cites a paper for an enzyme link Human-GEM already has (web: applySubmission).
+    cid = fresh.execute(
+        "SELECT id FROM claim WHERE source_id = 'human-gem' AND predicate = 'catalyzed_by' "
+        "AND reaction_id = 'MAR04394' AND gene_id = 'ENSG00000156515'"
+    ).fetchone()[0]
+    fresh.execute("INSERT INTO evidence (claim_id, kind, ref) VALUES (%s, 'pmid', '999999')", (cid,))
+    fresh.commit()
+
+    human_gem.load(fresh, human_gem.parse(FIXTURE))
+    fresh.commit()
+
+    rows = fresh.execute(
+        "SELECT c.reaction_id, c.gene_id, c.source_id FROM evidence e JOIN claim c ON c.id = e.claim_id "
+        "WHERE e.ref = '999999'"
+    ).fetchall()
+    assert rows == [("MAR04394", "ENSG00000156515", "human-gem")]
+    # The model's own references are not duplicated.
+    assert fresh.execute("SELECT count(*) FROM evidence WHERE ref = '123'").fetchone()[0] == 1

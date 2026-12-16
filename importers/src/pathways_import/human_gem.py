@@ -6,8 +6,11 @@ transaction, so readers never see a half-loaded database.
 """
 
 import csv
+import http.client
 import logging
 import re
+import shutil
+import time
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,8 +63,26 @@ def download(dest: Path, ref: str = "main") -> Path:
             continue
         url = RAW_BASE.format(ref=ref) + name
         log.info("Downloading %s", url)
-        urllib.request.urlretrieve(url, target)
+        _fetch(url, target)
     return dest
+
+
+def _fetch(url: str, target: Path, attempts: int = 4, timeout: int = 120) -> None:
+    """Download to a .part file with a timeout and retries, then rename, so a cut-off
+    download never leaves a truncated file that later runs would reuse."""
+    part = target.with_name(target.name + ".part")
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as resp, part.open("wb") as fh:
+                shutil.copyfileobj(resp, fh)
+            part.replace(target)
+            return
+        except (OSError, http.client.HTTPException) as err:
+            part.unlink(missing_ok=True)
+            if attempt == attempts:
+                raise
+            log.warning("Download of %s failed (%s); retrying (%d/%d)", url, err, attempt, attempts - 1)
+            time.sleep(5 * attempt)
 
 
 def slugify(name: str) -> str:
@@ -246,6 +267,15 @@ def load(conn: psycopg.Connection, model: Model) -> None:
             "DELETE FROM pathway_reaction pr USING pathway p WHERE p.id = pr.pathway_id AND p.source_id = %s",
             (SOURCE_ID,),
         )
+        # Claims are rebuilt too, but evidence that contributors attached to a Human-GEM claim
+        # (a paper cited for an enzyme link the model already has) must survive: keep it aside
+        # and re-attach it to the rebuilt claim below.
+        cur.execute(
+            "CREATE TEMP TABLE tmp_kept_evidence ON COMMIT DROP AS "
+            "SELECT c.predicate, c.reaction_id, c.gene_id, e.kind, e.ref, e.evidence_type "
+            "FROM evidence e JOIN claim c ON c.id = e.claim_id WHERE c.source_id = %s",
+            (SOURCE_ID,),
+        )
         cur.execute("DELETE FROM claim WHERE source_id = %s", (SOURCE_ID,))
 
         _upsert(
@@ -301,6 +331,22 @@ def load(conn: psycopg.Connection, model: Model) -> None:
             "JOIN claim c ON c.reaction_id = t.reaction_id AND c.predicate = 'occurs' AND c.source_id = %s",
             (SOURCE_ID,),
         )
+        cur.execute(
+            "INSERT INTO evidence (claim_id, kind, ref, evidence_type) "
+            "SELECT DISTINCT ON (c.id, k.kind, k.ref) c.id, k.kind, k.ref, k.evidence_type FROM tmp_kept_evidence k "
+            "JOIN claim c ON c.source_id = %s AND c.predicate = k.predicate AND c.reaction_id = k.reaction_id "
+            "AND c.gene_id IS NOT DISTINCT FROM k.gene_id "
+            "ON CONFLICT (claim_id, kind, ref) DO NOTHING",
+            (SOURCE_ID,),
+        )
+        lost = cur.execute(
+            "SELECT count(*) FROM tmp_kept_evidence k WHERE NOT EXISTS (SELECT 1 FROM claim c "
+            "WHERE c.source_id = %s AND c.predicate = k.predicate AND c.reaction_id = k.reaction_id "
+            "AND c.gene_id IS NOT DISTINCT FROM k.gene_id)",
+            (SOURCE_ID,),
+        ).fetchone()[0]
+        if lost:
+            log.warning("%d evidence rows pointed at links this Human-GEM version no longer has; dropped", lost)
         cur.execute("REFRESH MATERIALIZED VIEW gap")
         cur.execute("SELECT to_regclass('public.gap_left_out') IS NOT NULL")
         if cur.fetchone()[0]:
