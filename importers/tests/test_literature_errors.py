@@ -66,7 +66,7 @@ def test_search_europe_pmc_builds_the_query_and_parses(monkeypatch):
         seen["url"], seen["timeout"] = url, timeout
         return {"resultList": {"result": [{"pmid": "7", "title": "T", "abstractText": "HK1 phosphorylates glucose."}]}}
 
-    monkeypatch.setattr(literature, "_get_json", fake_get_json)
+    monkeypatch.setattr(literature, "get_json", fake_get_json)
     out = literature.search_europe_pmc('"glucose"', page_size=3)
     assert [p.pmid for p in out] == ["7"]
     assert "pageSize=3" in seen["url"] and "format=json" in seen["url"] and seen["timeout"] == 30
