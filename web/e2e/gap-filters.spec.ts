@@ -74,3 +74,32 @@ test("the same reaction with the same gap in several compartments is listed once
   expect(grouped).toBeTruthy();
   for (const id of grouped!.copies!) expect(rows.map((r) => r.reaction_id)).not.toContain(id);
 });
+
+test("near-identical gaps are grouped into one row that opens to list them", async ({ page }) => {
+  // Find the pathway the peptide hydrolysis reactions sit in; a search lists them one by one.
+  const hit = await (await page.request.get("/api/gaps?type=orphan_reaction&pageSize=1&q=Hydrolysis of AlaGly")).json();
+  const pathway = hit.rows[0].pathway_id as string;
+  const grouped = await (await page.request.get(`/api/gaps?type=orphan_reaction&pageSize=200&pathway=${pathway}`)).json();
+  type Row = { reaction_id: string; family?: { key: string; label: string; members: { reaction_id: string }[] } };
+  const rows = grouped.rows as Row[];
+  const peptides = rows.find((r) => r.family && /peptides/.test(r.family.label));
+  expect(peptides).toBeTruthy();
+  expect(peptides!.family!.members.length).toBeGreaterThan(100);
+  const memberIds = new Set(peptides!.family!.members.map((m) => m.reaction_id));
+  expect(rows.filter((r) => r !== peptides && memberIds.has(r.reaction_id))).toHaveLength(0);
+  expect(grouped.gaps).toBeGreaterThan(grouped.total);
+
+  const each = await (await page.request.get(`/api/gaps?type=orphan_reaction&pageSize=1&similar=each&pathway=${pathway}`)).json();
+  expect(each.total).toBeGreaterThan(grouped.total);
+  const one = await (await page.request.get(`/api/gaps?type=orphan_reaction&pageSize=1&family=${peptides!.family!.key}`)).json();
+  expect(one.total).toBe(peptides!.family!.members.length);
+
+  await page.goto(`/gaps?type=orphan_reaction&pathway=${pathway}`);
+  await expect(page.getByTestId("families-note")).toBeVisible();
+  const row = page.getByTestId("gap-family").filter({ hasText: /peptides/ });
+  await row.getByText(/^Show all/).click();
+  await expect(row.getByRole("listitem").first()).toBeVisible();
+  await row.getByRole("link", { name: "Open group" }).click();
+  await expect(page).toHaveURL(new RegExp(`family=${peptides!.family!.key}`));
+  await expect(page.getByTestId("family-note")).toBeVisible();
+});

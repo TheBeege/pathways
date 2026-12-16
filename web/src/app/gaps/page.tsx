@@ -77,6 +77,42 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
         </p>
       )}
 
+      {gaps.family ? (
+        <p className="mt-4 max-w-3xl text-sm text-muted" data-testid="family-note">
+          The {gaps.family.members.length.toLocaleString("en-US")} gaps in the group &ldquo;{gaps.family.label}&rdquo;, one by
+          one. They differ only in the substrate, so one enzyme or paper often settles many of them.{" "}
+          <Link className="link" href={`/gaps${gapQueryString({ ...query, family: undefined })}`}>
+            Back to all gaps
+          </Link>
+          .
+        </p>
+      ) : query.family ? (
+        <p className="mt-4 max-w-3xl text-sm text-muted">
+          That group of similar gaps no longer exists.{" "}
+          <Link className="link" href={`/gaps${gapQueryString({ ...query, family: undefined })}`}>
+            Back to all gaps
+          </Link>
+          .
+        </p>
+      ) : gaps.families > 0 ? (
+        <p className="mt-4 max-w-3xl text-sm text-muted" data-testid="families-note">
+          Near-identical gaps, such as one reaction repeated for hundreds of different peptides, are grouped into one row
+          each ({gaps.families} group{gaps.families === 1 ? "" : "s"}). These rows stand for {gaps.gaps.toLocaleString("en-US")} gaps in all.{" "}
+          <Link className="link" href={`/gaps${gapQueryString({ ...query, similar: "each" })}`}>
+            List every gap separately
+          </Link>
+          .
+        </p>
+      ) : query.similar ? (
+        <p className="mt-4 max-w-3xl text-sm text-muted">
+          Near-identical gaps are listed one by one.{" "}
+          <Link className="link" href={`/gaps${gapQueryString({ ...query, similar: undefined })}`}>
+            Group them again
+          </Link>
+          .
+        </p>
+      ) : null}
+
       <div className="mt-6 overflow-x-auto rounded-xl border border-line">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="bg-surface text-xs uppercase tracking-wide text-faint">
@@ -91,6 +127,62 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
             {gaps.rows.map((g) => {
               const note = g.reaction_id ? notes.get(g.reaction_id) : undefined;
               const target = g.reaction_id ? `/reactions/${g.reaction_id}#contribute` : `/molecules/${g.molecule_id}#contribute`;
+              if (g.family) {
+                const f = g.family;
+                const href = `/gaps${gapQueryString({ ...query, similar: undefined, family: f.key })}`;
+                // Show only what varies, e.g. "AlaArgCys" rather than "Hydrolysis of AlaArgCys".
+                let prefix = f.members[0].name;
+                for (const m of f.members) while (!m.name.startsWith(prefix)) prefix = prefix.slice(0, -1);
+                prefix = prefix.slice(0, prefix.lastIndexOf(" ") + 1);
+                const examples = f.members.slice(0, 3).map((m) => m.name.slice(prefix.length) || m.name);
+                return (
+                  <tr key={`family-${f.key}`} className="hover:bg-surface/60" data-testid="gap-family">
+                    <td className="px-4 py-3">
+                      <Link href={href} className="font-medium hover:text-accent hover:underline">
+                        {f.label}
+                      </Link>
+                      <div className="text-xs text-faint">
+                        Group of {f.members.length.toLocaleString("en-US")} similar gaps
+                        {g.good && <span className="ml-2 font-medium text-accent-strong">★ includes good first gaps</span>}
+                      </div>
+                      <div className="mt-0.5 text-xs text-muted">
+                        The same kind of reaction on different substrates ({examples.join("; ")}, …). One enzyme or paper
+                        often settles many of them.
+                      </div>
+                      <details className="mt-1 text-xs">
+                        <summary className="cursor-pointer text-muted hover:text-accent">
+                          Show all {f.members.length.toLocaleString("en-US")}
+                        </summary>
+                        <ul className="mt-1 grid max-h-64 grid-cols-1 gap-x-4 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+                          {f.members.map((m) => (
+                            <li key={m.reaction_id}>
+                              <Link className="link" href={`/reactions/${m.reaction_id}#contribute`}>
+                                {/^MAR\d+$/.test(m.name) ? m.reaction_id : m.name}
+                              </Link>
+                              {m.copies?.length ? <span className="text-faint"> +{m.copies.length} compartment{m.copies.length === 1 ? "" : "s"}</span> : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    </td>
+                    <td className="px-4 py-3 text-gap-strong">{GAP_TYPES[g.gap_type].label}</td>
+                    <td className="px-4 py-3">
+                      {g.pathway_id ? (
+                        <Link className="text-muted hover:underline" href={`/pathways/${g.pathway_id}`}>
+                          {g.pathway_name}
+                        </Link>
+                      ) : (
+                        <span className="text-faint">–</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Link href={href} className="whitespace-nowrap rounded-lg border border-line px-3 py-1.5 text-xs font-medium hover:border-accent hover:text-accent">
+                        {g.submissions > 0 ? `${g.submissions} in review · open` : "Open group"}
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              }
               const name = g.reaction_id
                 ? /^MAR\d+$/.test(g.reaction_name ?? "")
                   ? g.reaction_id
