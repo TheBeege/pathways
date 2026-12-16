@@ -61,7 +61,23 @@ test("overview map regroups and dims by completeness", async ({ page }) => {
         .nodes("[kind='category']")
         .map((n) => n.data("label") as string),
     );
-  expect(await groups()).toContain("Building");
+  // Grouped by molecule type by default, like the classic metabolic maps.
+  expect(await groups()).toContain("Lipids & steroids");
+  // Groups are joined by right-angled bundled lines, and a pathway's own links stay hidden until pointed at.
+  const shownLinks = () =>
+    page.evaluate(() => (window as unknown as { __overviewMap: import("cytoscape").Core }).__overviewMap.edges("[kind='link'].shown").length);
+  expect(
+    await page.evaluate(() => (window as unknown as { __overviewMap: import("cytoscape").Core }).__overviewMap.edges("[kind='bundle']").length),
+  ).toBeGreaterThan(0);
+  expect(await shownLinks()).toBe(0);
+  await page.evaluate(() => {
+    const cy = (window as unknown as { __overviewMap: import("cytoscape").Core }).__overviewMap;
+    cy.nodes("[kind='pathway']").filter((n) => n.connectedEdges("[kind='link']").length > 0)[0].emit("mouseover");
+  });
+  expect(await shownLinks()).toBeGreaterThan(0);
+
+  await page.getByLabel("Group by").selectOption("process");
+  await expect.poll(groups).toContain("Building");
 
   await page.getByLabel("Group by").selectOption("network");
   await expect.poll(async () => (await groups()).some((g) => g.startsWith("Around "))).toBe(true);
