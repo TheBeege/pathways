@@ -1,5 +1,4 @@
 import json
-import os
 from types import SimpleNamespace
 
 import psycopg
@@ -8,6 +7,7 @@ import pytest
 from pathways_import import db, human_gem, literature
 from pathways_import.literature import ClaudeExtractor, Gap, Paper, Verdict, build_query, parse_europe_pmc
 
+from .conftest import database_url
 from .test_human_gem import FIXTURE
 
 GLUCOSE = Gap(
@@ -94,9 +94,7 @@ def test_claude_extractor_returns_none_on_refusal():
 
 @pytest.fixture
 def conn():
-    url = os.environ.get("TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("TEST_DATABASE_URL not set")
+    url = database_url()
     with psycopg.connect(url) as c:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
         c.commit()

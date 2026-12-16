@@ -14,9 +14,23 @@ def main() -> None:
     sub.add_parser("migrate", help="Apply database migrations")
 
     hg = sub.add_parser("human-gem", help="Import Human-GEM (runs migrations first)")
-    hg.add_argument("--ref", default="main", help="Git ref of Human-GEM to download (default: main)")
+    hg.add_argument(
+        "--ref",
+        default=human_gem.RELEASE,
+        help=f"Human-GEM release tag (or other git ref) to download (default: {human_gem.RELEASE})",
+    )
     hg.add_argument("--model-dir", type=Path, help="Use already-downloaded model files instead of downloading")
     hg.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
+    hg.add_argument(
+        "--allow-deleting-community-data",
+        action="store_true",
+        help="Load even if the model drops entities with community submissions, layouts, summaries or route edits",
+    )
+    hg.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Report what this release would remove and which community work that touches, then stop",
+    )
 
     en = sub.add_parser("enrich", help="Add UniProt, Human Protein Atlas and Reactome data (after human-gem)")
     en.add_argument("--only", help="Comma-separated subset: uniprot,hpa,reactome,summaries,publications,papers")
@@ -27,7 +41,9 @@ def main() -> None:
         "checks",
         help="Gap quality: Human-GEM QC (MACAW, balance), fixes upstream, enzyme hints, enzymes humans lack",
     )
-    ck.add_argument("--ref", default="main", help="Human-GEM ref whose QC results to import (match human-gem --ref)")
+    ck.add_argument(
+        "--ref", default=human_gem.RELEASE, help="Human-GEM ref whose QC results to import (match human-gem --ref)"
+    )
     ck.add_argument("--upstream-ref", default="develop", help="Human-GEM ref to compare with for upstream fixes")
     ck.add_argument("--only", help="Comma-separated subset: qc,upstream,enzymes")
     ck.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
@@ -76,11 +92,15 @@ def main() -> None:
             baseline.write_snapshot(conn, args.out)
             logging.info("Wrote gap baseline to %s", args.out)
             return
+        if args.command == "human-gem" and args.dry_run:
+            # Read-only, like baseline: shows what an upgrade would remove before anyone runs it.
+            print(human_gem.report_removals(conn, model))
+            return
         applied = db.migrate(conn)
         for name in applied:
             logging.info("Applied migration %s", name)
         if args.command == "human-gem":
-            human_gem.load(conn, model)
+            human_gem.load(conn, model, allow_community_loss=args.allow_deleting_community_data)
             enrich.record_snapshot(conn)
         elif args.command == "enrich":
             only = {x.strip() for x in args.only.split(",")} if args.only else None
