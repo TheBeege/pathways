@@ -3,6 +3,7 @@ import { getUser } from "@/lib/auth";
 import { DISMISS_REASONS, GAP_TYPES, formatCoefficient, isCurator, type GapType, type Participant } from "@/lib/domain";
 import { CHECK_LABELS, FOCUSED_HINTS, LEFT_OUT_REASONS, getReactionQuality, humanGemIssueUrl, upstreamLabel } from "@/lib/quality";
 import { siteUrl } from "@/lib/site";
+import { citationText, getUpstreamStatus } from "@/lib/upstream";
 import { DismissGapForm, RestoreGapButton } from "./dismiss-gap";
 import { Section } from "./ui";
 
@@ -17,8 +18,8 @@ function equationText(participants: Participant[], reversible: boolean): string 
 
 /**
  * What other tools already know about this reaction: Human-GEM's QC flags, fixes already made
- * upstream, candidate enzymes, enzymes humans lack, and curators' "not a gap" notes. Also a
- * prefilled Human-GEM issue so a fix found here can count upstream.
+ * upstream, candidate enzymes, enzymes humans lack, and curators' "not a gap" notes. Once a fix
+ * has passed review here (lib/upstream.ts), a prefilled Human-GEM issue so it can count upstream.
  */
 export async function GapQuality({
   reaction,
@@ -34,7 +35,7 @@ export async function GapQuality({
     geneClaims: { symbol?: string | null; source_id?: string | null }[];
   };
 }) {
-  const [q, user] = await Promise.all([getReactionQuality(reaction.id), getUser()]);
+  const [q, user, status] = await Promise.all([getReactionQuality(reaction.id), getUser(), getUpstreamStatus(reaction.id)]);
   const curator = isCurator(user?.role);
   const orphan = reaction.gaps.includes("orphan_reaction");
   const community = reaction.geneClaims.filter((g) => g.source_id === "community" && g.symbol).map((g) => g.symbol as string);
@@ -50,29 +51,38 @@ export async function GapQuality({
     `GPR: ${reaction.gene_rule || "(none)"}`,
     "```",
   ].join("\n");
-  const issue = q.absence
-    ? humanGemIssueUrl({
-        title: `\`${reaction.id}\` needs an enzyme humans don't have (${q.absence.symbol ?? "no human gene"})`,
-        current,
-        evidence: [`**Human gene status:** ${q.absence.detail}`],
-        proposal: [`**Remove \`${reaction.id}\`** from the human model, or keep it with a note that humans lack the enzyme.`],
-        pageUrl,
-      })
-    : community.length
+  // Only fixes people here have reviewed get a drafted Human-GEM issue (see lib/upstream.ts).
+  const readyEnzymes = status.enzymes.filter((e) => !e.missing.length);
+  const pendingEnzymes = status.enzymes.filter((e) => e.missing.length);
+  const reviewerText = (names: string[]) => names.join(", ");
+  const issue =
+    q.absence && status.absence
       ? humanGemIssueUrl({
-          title: `Add ${community.join(", ")} as the enzyme for \`${reaction.id}\``,
+          title: `\`${reaction.id}\` needs an enzyme humans don't have (${q.absence.symbol ?? "no human gene"})`,
           current,
-          evidence: ["**Accepted on Pathways after community review:** see the evidence listed at the link below."],
-          proposal: [`**Set the GPR of \`${reaction.id}\`** to include ${community.join(" or ")}.`],
+          evidence: [
+            `**Human gene status:** ${q.absence.detail}`,
+            `**Reviewed on Pathways** by curator ${status.absence.curator.name}: ${status.absence.note}`,
+          ],
+          proposal: [`**Remove \`${reaction.id}\`** from the human model, or keep it with a note that humans lack the enzyme.`],
           pageUrl,
         })
-      : humanGemIssueUrl({
-          title: `\`${reaction.id}\` ${reaction.title}: `,
-          current,
-          evidence: [],
-          proposal: ["**...**"],
-          pageUrl,
-        });
+      : readyEnzymes.length
+        ? humanGemIssueUrl({
+            title: `Add ${readyEnzymes.map((e) => e.symbol).join(", ")} as the enzyme for \`${reaction.id}\``,
+            current,
+            evidence: readyEnzymes.map(
+              (e) =>
+                `**${e.symbol}:** ${citationText(e.citation!)}. Accepted on Pathways after review by ${reviewerText(e.reviewers.map((r) => r.name))}.`,
+            ),
+            proposal: [`**Set the GPR of \`${reaction.id}\`** to include ${readyEnzymes.map((e) => e.symbol).join(" or ")}.`],
+            pageUrl,
+          })
+        : null;
+  // Why there's no draft yet, for things that could become one.
+  const waiting: string[] = [];
+  if (q.absence && !status.absence) waiting.push("the \u201chumans lack this enzyme\u201d finding needs a curator to review it and close the gap as not in humans");
+  if (!issue) for (const e of pendingEnzymes) waiting.push(`${e.symbol} still needs ${e.missing.join(", ")}`);
 
   return (
     <Section title="What other tools say" id="checks">
@@ -228,14 +238,23 @@ export async function GapQuality({
           />
         )}
 
-        <p className="text-xs text-muted">
-          Found something Human-GEM should change?{" "}
-          <a className="link" href={issue} target="_blank" rel="noreferrer">
-            Draft a Human-GEM issue
-          </a>{" "}
-          prefilled with this reaction{q.absence ? " and the human gene status" : community.length ? " and the accepted enzyme" : ""}, so the fix
-          reaches everyone who uses the model. You review it and submit it on GitHub yourself.
-        </p>
+        {issue ? (
+          <p className="text-xs text-muted" data-testid="upstream-ready">
+            Reviewed here and ready to share.{" "}
+            <a className="link" href={issue} target="_blank" rel="noreferrer">
+              Draft a Human-GEM issue
+            </a>{" "}
+            prefilled with this reaction{status.absence && q.absence ? " and the curator\u2019s review" : ", the paper and its reviewers"}, so the
+            fix reaches everyone who uses the model. You check it and submit it on GitHub yourself.
+          </p>
+        ) : (
+          (waiting.length > 0 || reaction.gaps.length > 0) && (
+            <p className="text-xs text-muted" data-testid="upstream-waiting">
+              Fixes go to Human-GEM only after review here: a supporting paper, approval from two people including a
+              curator, and no open flags.{waiting.length > 0 && <> Not yet: {waiting.join("; ")}.</>}
+            </p>
+          )
+        )}
       </div>
     </Section>
   );
