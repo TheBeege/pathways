@@ -24,12 +24,14 @@ import logging
 import re
 import time
 import urllib.error
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import psycopg
+
+from pathways_import import vocab
+from pathways_import.http import download, get_json
 
 log = logging.getLogger(__name__)
 
@@ -47,13 +49,9 @@ MIN_METABOLITE_SHARE = 0.5
 # Fewer main-route steps than this isn't a route; leave the pathway without one.
 MIN_ROUTE_STEPS = 3
 
-# Cofactors, ions and other "currency" molecules that say nothing about which route a reaction is on.
-CURRENCY = {
-    "h2o", "h+", "atp", "adp", "amp", "nad+", "nadh", "nadp+", "nadph", "fad", "fadh2", "coa",
-    "co2", "o2", "pi", "ppi", "gtp", "gdp", "gmp", "utp", "udp", "ump", "ctp", "cdp", "cmp",
-    "nh3", "nh4+", "hco3-", "h2o2", "na+", "k+", "cl-", "fe2+", "fe3+", "ca2+", "mg2+",
-    "acetyl-coa", "ubiquinone", "ubiquinol", "fmn", "fmnh2",
-}  # fmt: skip
+# Currency molecules say nothing about which route a reaction is on. Routes also skip the
+# remaining ions and the electron carriers.
+CURRENCY = vocab.CURRENCY | {"nh4+", "ca2+", "mg2+", "ubiquinone", "ubiquinol", "fmn", "fmnh2"}
 
 
 class FetchFailed(Exception):
@@ -185,33 +183,27 @@ def fetch_summation(stid: str, cache: Path, refresh: bool = False, attempts: int
     if dest.exists() and not refresh:
         return json.loads(dest.read_text())
     cache.mkdir(parents=True, exist_ok=True)
-    for attempt in range(1, attempts + 1):
-        try:
-            req = urllib.request.Request(
-                CONTENT_URL.format(stid), headers={"User-Agent": "pathways-importer", "Accept": "application/json"}
-            )
-            with urllib.request.urlopen(req, timeout=60) as res:
-                payload = json.loads(res.read())
-            dest.write_text(json.dumps(payload))
-            return payload
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                return None
-            log.warning("Reactome %s: HTTP %s (attempt %d)", stid, exc.code, attempt)
-        except (OSError, ValueError) as exc:
-            log.warning("Reactome %s: %s (attempt %d)", stid, exc, attempt)
+    try:
         # Reactome's ContentService returns 503 in bursts; back off well past them.
-        if attempt < attempts:
-            time.sleep(10 * attempt)
-    raise FetchFailed(stid)
+        payload = get_json(
+            CONTENT_URL.format(stid), attempts=attempts, timeout=60, headers={"Accept": "application/json"}
+        )
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        log.warning("Reactome %s: HTTP %s", stid, exc.code)
+        raise FetchFailed(stid) from exc
+    except (OSError, ValueError) as exc:
+        log.warning("Reactome %s: %s", stid, exc)
+        raise FetchFailed(stid) from exc
+    dest.write_text(json.dumps(payload))
+    return payload
 
 
 def metabolism_pathways(cache: Path, refresh: bool = False) -> set[str]:
     """Every Reactome pathway under Metabolism, or an empty set (no filter) if the download fails."""
-    from pathways_import.enrich import download
-
     try:
-        path = download(RELATION_URL, cache / "ReactomePathwaysRelation.txt", refresh)
+        path = download(RELATION_URL, cache / "ReactomePathwaysRelation.txt", refresh=refresh)
     except Exception:  # noqa: BLE001
         log.warning("Couldn't download the Reactome pathway hierarchy; matching against all pathways")
         return set()

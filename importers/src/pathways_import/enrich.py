@@ -18,15 +18,11 @@ from __future__ import annotations
 
 import csv
 import gzip
-import http.client
 import io
-import json
 import logging
 import re
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -34,6 +30,8 @@ from pathlib import Path
 
 import psycopg
 from psycopg.types.json import Jsonb
+
+from pathways_import.http import download, get_json
 
 log = logging.getLogger(__name__)
 
@@ -64,29 +62,6 @@ SOURCES = {
     "europepmc": ("Europe PMC", "https://europepmc.org", "Metadata: CC0"),
 }
 
-
-def download(url: str, dest: Path, refresh: bool = False, attempts: int = 4) -> Path:
-    """Download to dest via a temporary file, retrying dropped connections (UniProt's stream drops often)."""
-    if dest.exists() and not refresh:
-        return dest
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".part")
-    for attempt in range(1, attempts + 1):
-        log.info("Downloading %s (attempt %d)", url, attempt)
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "pathways-importer"})
-            with urllib.request.urlopen(req, timeout=600) as res, tmp.open("wb") as fh:
-                while chunk := res.read(1 << 20):
-                    fh.write(chunk)
-            tmp.replace(dest)
-            return dest
-        except (OSError, http.client.HTTPException) as exc:
-            log.warning("Download failed: %s", exc)
-            tmp.unlink(missing_ok=True)
-            if attempt == attempts:
-                raise
-            time.sleep(10 * attempt)
-    return dest
 
 
 class ShrinkError(RuntimeError):
@@ -673,28 +648,10 @@ def fetch_europepmc(pmids: list[str], batch: int = 100) -> list[Paper]:
                 "pageSize": str(batch),
             }
         )
-        papers.extend(parse_europepmc(_get_json(f"{EUROPEPMC_SEARCH}?{params}")))
+        papers.extend(parse_europepmc(get_json(f"{EUROPEPMC_SEARCH}?{params}")))
         time.sleep(0.2)
     return papers
 
-
-def _get_json(url: str, attempts: int = 4, timeout: int = 120):
-    """GET a JSON API, retrying server errors and dropped connections (Europe PMC returns
-    occasional 500s that made a whole Sync data run fail)."""
-    for attempt in range(1, attempts + 1):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "pathways-importer"})
-            with urllib.request.urlopen(req, timeout=timeout) as res:
-                return json.load(res)
-        except urllib.error.HTTPError as exc:
-            if (exc.code < 500 and exc.code != 429) or attempt == attempts:
-                raise
-            log.warning("HTTP %s from %s; retrying (%d/%d)", exc.code, url.split("?")[0], attempt, attempts - 1)
-        except (OSError, http.client.HTTPException, json.JSONDecodeError) as exc:
-            if attempt == attempts:
-                raise
-            log.warning("Request to %s failed (%s); retrying (%d/%d)", url.split("?")[0], exc, attempt, attempts - 1)
-        time.sleep(10 * attempt)
 
 
 PAPER_CHUNK = 500
