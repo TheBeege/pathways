@@ -64,6 +64,12 @@ def main() -> None:
             print(text)
         return
 
+    model = None
+    if args.command == "human-gem":
+        # Download and parse (minutes) before connecting, so Neon can't drop an idle connection meanwhile.
+        model_dir = args.model_dir or human_gem.download(args.cache / f"human-gem-{args.ref}", args.ref)
+        model = human_gem.parse(model_dir)
+
     with db.connect() as conn:
         if args.command == "baseline":
             # Read-only: no migrations, so the record shows the database exactly as it is.
@@ -74,8 +80,7 @@ def main() -> None:
         for name in applied:
             logging.info("Applied migration %s", name)
         if args.command == "human-gem":
-            model_dir = args.model_dir or human_gem.download(args.cache / f"human-gem-{args.ref}", args.ref)
-            human_gem.load(conn, human_gem.parse(model_dir))
+            human_gem.load(conn, model)
             enrich.record_snapshot(conn)
         elif args.command == "enrich":
             only = {x.strip() for x in args.only.split(",")} if args.only else None

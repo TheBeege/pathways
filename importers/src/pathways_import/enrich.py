@@ -24,6 +24,7 @@ import json
 import logging
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -86,6 +87,21 @@ def download(url: str, dest: Path, refresh: bool = False, attempts: int = 4) -> 
                 raise
             time.sleep(10 * attempt)
     return dest
+
+
+class ShrinkError(RuntimeError):
+    """A source parsed to far fewer rows than we already have: likely a format change or outage."""
+
+
+def _guard_shrink(cur: psycopg.Cursor, label: str, existing_sql: str, new: int, min_ratio: float = 0.5) -> None:
+    """Refuse to replace a table's rows with a much smaller set (keeps the old data instead)."""
+    cur.execute(existing_sql)
+    existing = cur.fetchone()[0]
+    if existing and new < existing * min_ratio:
+        raise ShrinkError(
+            f"{label}: parsed {new} rows but {existing} are stored; keeping the stored rows. "
+            "Check whether the upstream file changed format."
+        )
 
 
 def _source(cur: psycopg.Cursor, key: str) -> None:
@@ -476,6 +492,7 @@ def load_hpa(conn: psycopg.Connection, rows: list[tuple[str, str, float]]) -> in
         cur.execute("SELECT id FROM gene")
         known = {r[0] for r in cur.fetchall()}
         keep = [r for r in rows if r[0] in known]
+        _guard_shrink(cur, "HPA", "SELECT count(*) FROM gene_expression", len(keep))
         cur.execute("DELETE FROM gene_expression")
         with cur.copy("COPY gene_expression (gene_id, tissue, ntpm) FROM STDIN") as copy:
             for r in keep:
@@ -512,6 +529,7 @@ def load_reactome(conn: psycopg.Connection, genes: list[tuple], chebi: list[tupl
         for c, p, n, u in chebi:
             for mid in by_chebi.get(c, []):
                 rows.add(("molecule", mid, p, n, u))
+        _guard_shrink(cur, "Reactome", "SELECT count(*) FROM xref_pathway WHERE source_id = 'reactome'", len(rows))
         cur.execute("DELETE FROM xref_pathway WHERE source_id = 'reactome'")
         with cur.copy(
             "COPY xref_pathway (entity_kind, entity_id, source_id, pathway_id, name, url) FROM STDIN"
@@ -543,6 +561,9 @@ def load_publications(conn: psycopg.Connection, counts: dict[str, int]) -> int:
         _source(cur, "ncbi-gene")
         cur.execute("SELECT id, entrez_id FROM gene WHERE entrez_id IS NOT NULL")
         rows = [(counts.get(str(entrez).split(".")[0], 0), gid) for gid, entrez in cur.fetchall()]
+        _guard_shrink(
+            cur, "NCBI gene2pubmed", "SELECT count(*) FROM gene WHERE publications > 0", sum(1 for n, _ in rows if n)
+        )
         cur.executemany("UPDATE gene SET publications = %s WHERE id = %s", rows)
     log.info("NCBI gene2pubmed: publication counts for %d genes", len(rows))
     return len(rows)
@@ -647,11 +668,28 @@ def fetch_europepmc(pmids: list[str], batch: int = 100) -> list[Paper]:
                 "pageSize": str(batch),
             }
         )
-        req = urllib.request.Request(f"{EUROPEPMC_SEARCH}?{params}", headers={"User-Agent": "pathways-importer"})
-        with urllib.request.urlopen(req, timeout=120) as res:
-            papers.extend(parse_europepmc(json.load(res)))
+        papers.extend(parse_europepmc(_get_json(f"{EUROPEPMC_SEARCH}?{params}")))
         time.sleep(0.2)
     return papers
+
+
+def _get_json(url: str, attempts: int = 4, timeout: int = 120):
+    """GET a JSON API, retrying server errors and dropped connections (Europe PMC returns
+    occasional 500s that made a whole Sync data run fail)."""
+    for attempt in range(1, attempts + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "pathways-importer"})
+            with urllib.request.urlopen(req, timeout=timeout) as res:
+                return json.load(res)
+        except urllib.error.HTTPError as exc:
+            if (exc.code < 500 and exc.code != 429) or attempt == attempts:
+                raise
+            log.warning("HTTP %s from %s; retrying (%d/%d)", exc.code, url.split("?")[0], attempt, attempts - 1)
+        except (OSError, http.client.HTTPException, json.JSONDecodeError) as exc:
+            if attempt == attempts:
+                raise
+            log.warning("Request to %s failed (%s); retrying (%d/%d)", url.split("?")[0], exc, attempt, attempts - 1)
+        time.sleep(10 * attempt)
 
 
 PAPER_CHUNK = 500
