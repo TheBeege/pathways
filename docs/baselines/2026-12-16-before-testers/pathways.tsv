@@ -1,0 +1,138 @@
+subsystem	metabolic_reactions	reactions_with_gap	pct_without_gap	orphan_reaction	unsupported_reaction	unmapped_reaction	dead_end_metabolite
+Peptide metabolism	251	244	3	244	244	244	0
+Fatty acid oxidation	366	164	55	17	53	106	40
+Formation and hydrolysis of cholesterol esters	179	158	12	2	158	2	0
+Xenobiotics metabolism	155	149	4	30	147	43	30
+Nucleotide metabolism	125	106	15	8	102	1	6
+Phenylalanine, tyrosine and tryptophan biosynthesis	155	94	39	28	73	25	38
+Sphingolipid metabolism	124	93	25	9	91	14	6
+N-glycan metabolism	93	87	6	21	83	15	9
+Drug metabolism	187	86	54	80	9	83	1
+Keratan sulfate degradation	76	75	1	1	75	1	0
+Inositol phosphate metabolism	93	69	26	3	69	2	5
+Carnitine shuttle (endoplasmic reticular)	70	65	7	0	65	0	0
+Acyl-CoA hydrolysis	68	61	10	2	59	0	2
+Bile acid biosynthesis	230	61	73	38	32	34	19
+Arachidonic acid metabolism	138	60	57	8	57	3	22
+Keratan sulfate biosynthesis	59	59	0	0	59	0	0
+Steroid metabolism	90	59	34	3	57	3	20
+Fatty acid activation (cytosolic)	67	57	15	0	57	0	0
+Retinol metabolism	94	55	41	21	42	21	21
+Glycosphingolipid biosynthesis-lacto and neolacto series	51	51	0	3	51	0	7
+Carnitine shuttle (mitochondrial)	56	48	14	2	48	2	0
+Carnitine shuttle (cytosolic)	57	46	19	2	46	2	1
+Chondroitin / heparan sulfate biosynthesis	45	45	0	3	44	3	0
+Fatty acid activation (endoplasmic reticular)	55	45	18	0	45	0	0
+Chondroitin sulfate degradation	44	44	0	10	44	10	0
+Folate metabolism	64	44	31	0	44	1	1
+Prostaglandin biosynthesis	67	42	37	29	18	25	4
+Blood group biosynthesis	45	40	11	0	40	1	0
+Fatty acid metabolism	44	39	11	0	39	0	50
+Beta oxidation of odd-chain fatty acids (mitochondrial)	38	38	0	2	38	2	0
+Glycerophospholipid metabolism	101	37	63	9	34	3	7
+Tyrosine metabolism	77	37	52	17	23	14	46
+Glycosphingolipid biosynthesis-ganglio series	37	36	3	0	36	0	3
+Arginine and proline metabolism	98	31	68	7	29	5	24
+Glycosylphosphatidylinositol (GPI)-anchor biosynthesis	31	31	0	0	31	5	1
+Lysine metabolism	42	31	26	11	23	7	3
+Heparan sulfate degradation	30	30	0	4	30	4	0
+Leukotriene metabolism	170	30	82	15	22	18	3
+Fatty acid biosynthesis (odd-chain)	29	29	0	0	29	0	0
+Glycine, serine and threonine metabolism	60	28	53	8	24	3	3
+Vitamin E metabolism	43	28	35	11	16	15	9
+Beta oxidation of even-chain fatty acids (mitochondrial)	57	27	53	0	27	0	0
+Cysteine and methionine metabolism	46	27	41	8	23	4	4
+Eicosanoid metabolism	59	26	56	13	15	9	41
+Starch and sucrose metabolism	38	26	32	0	26	0	0
+Nicotinate and nicotinamide metabolism	36	24	33	2	22	0	4
+Linoleate metabolism	35	23	34	16	10	13	7
+Fatty acid biosynthesis	75	22	71	9	15	0	14
+Aminoacyl-tRNA biosynthesis	21	21	0	0	21	0	0
+Beta oxidation of unsaturated fatty acids (n-9) (peroxisomal)	38	21	45	0	21	0	0
+Metabolism of other amino acids	23	21	9	5	21	1	10
+Amino sugar and nucleotide sugar metabolism	38	19	50	10	16	7	2
+Beta oxidation of even-chain fatty acids (peroxisomal)	48	19	60	3	19	3	1
+Glycolysis / Gluconeogenesis	43	19	56	1	18	1	9
+Purine metabolism	109	19	83	13	11	4	6
+O-glycan metabolism	19	18	5	5	18	5	0
+Omega-3 fatty acid metabolism	74	18	76	11	13	11	0
+Porphyrin metabolism	28	18	36	6	12	8	8
+Pyruvate metabolism	32	18	44	0	18	2	1
+Terpenoid backbone biosynthesis	18	17	6	3	17	2	4
+Alanine, aspartate and glutamate metabolism	42	15	64	3	13	0	6
+Estrogen metabolism	66	15	77	4	11	4	3
+Tricarboxylic acid cycle and glyoxylate/dicarboxylate metabolism	34	15	56	4	14	0	0
+Ascorbate and aldarate metabolism	15	14	7	10	12	10	4
+Cholesterol biosynthesis 3 (Kandustch-Russell pathway)	16	14	12	0	14	0	0
+Pentose and glucuronate interconversions	16	14	12	5	13	1	1
+Serotonin and melatonin biosynthesis	20	13	35	3	9	4	6
+Valine, leucine, and isoleucine metabolism	52	13	75	8	5	6	4
+Vitamin D metabolism	26	13	50	8	13	7	5
+Beta oxidation of unsaturated fatty acids (n-9) (mitochondrial)	21	12	43	0	12	0	0
+Ether lipid metabolism	16	12	25	1	12	0	5
+Fatty acid desaturation (even-chain)	12	12	0	0	12	0	0
+Glycosphingolipid metabolism	25	12	52	0	12	1	5
+Pyrimidine metabolism	76	12	84	5	11	1	3
+Glycosphingolipid biosynthesis-globo series	11	11	0	0	11	0	1
+Androgen metabolism	36	10	72	0	10	0	10
+Biotin metabolism	12	10	17	4	10	3	0
+Glycerolipid metabolism	76	9	88	0	9	0	0
+Omega-6 fatty acid metabolism	59	9	85	5	9	4	5
+Pantothenate and CoA metabolism	25	9	64	3	6	3	3
+Propanoate metabolism	25	9	64	7	6	3	3
+Sulfur metabolism	14	9	36	1	7	3	2
+Tryptophan metabolism	17	9	47	4	5	1	8
+Beta oxidation of unsaturated fatty acids (n-7) (mitochondrial)	17	8	53	0	8	0	0
+Beta oxidation of unsaturated fatty acids (n-7) (peroxisomal)	8	8	0	0	8	0	0
+Cholesterol biosynthesis 1 (Bloch pathway)	27	8	70	0	8	0	0
+Histidine metabolism	20	8	60	1	7	0	3
+Protein modification	8	8	0	4	8	4	0
+Biopterin metabolism	27	7	74	1	7	1	0
+Fructose and mannose metabolism	23	7	70	3	4	0	4
+ROS detoxification	10	7	30	2	7	1	0
+Thiamine metabolism	7	7	0	1	7	0	0
+Ubiquinone synthesis	10	7	30	7	0	5	0
+Vitamin A metabolism	10	7	30	7	0	1	6
+Beta-alanine metabolism	16	6	62	1	6	0	4
+C5-branched dibasic acid metabolism	9	6	33	2	6	1	0
+Galactose metabolism	19	6	68	1	6	0	3
+Pentose phosphate pathway	26	6	77	3	4	0	1
+Phenylalanine metabolism	6	5	17	4	3	1	0
+Beta oxidation of di-unsaturated fatty acids (n-6) (mitochondrial)	18	4	78	0	4	0	0
+Cholesterol metabolism	53	4	92	2	1	3	8
+Ubiquinone and other terpenoid-quinone biosynthesis	4	4	0	0	4	0	11
+Acylglycerides metabolism	20	3	85	0	3	0	0
+Fatty acid biosynthesis (even-chain)	32	3	91	0	3	0	0
+Fatty acid elongation (even-chain)	20	3	85	0	3	0	0
+Vitamin B12 metabolism	3	3	0	1	3	0	0
+Vitamin B6 metabolism	11	3	73	0	3	0	0
+Alkaloids biosynthesis	2	2	0	2	0	2	1
+Beta oxidation of di-unsaturated fatty acids (n-6) (peroxisomal)	18	2	89	0	2	0	0
+Fatty acid desaturation (odd-chain)	2	2	0	0	2	0	0
+Glutathione metabolism	17	2	88	0	2	0	0
+Hippurate metabolism	2	2	0	2	0	2	0
+Insect hormone biosynthesis	2	2	0	0	2	0	3
+Lipoic acid metabolism	5	2	60	0	2	0	1
+Riboflavin metabolism	7	2	71	1	0	1	0
+Toluene degradation	2	2	0	0	2	0	1
+octane oxidation	2	2	0	0	2	0	3
+Beta oxidation of odd-chain fatty acids (peroxisomal)	1	1	0	1	0	1	0
+Butanoate metabolism	12	1	92	0	1	0	0
+Fatty acid degradation	1	1	0	0	1	0	1
+Heme degradation	3	1	67	0	0	1	0
+Oxidative phosphorylation	10	1	90	0	1	0	0
+Phosphatidylinositol phosphate metabolism	20	1	95	0	0	1	7
+Triacylglycerol synthesis	1	1	0	1	0	0	0
+Vitamin B2 metabolism	2	1	50	0	1	0	1
+Vitamin C metabolism	2	1	50	1	0	0	1
+Beta oxidation of branched-chain fatty acids (mitochondrial)	13	0	100	0	0	0	0
+Beta oxidation of phytanic acid (peroxisomal)	20	0	100	0	0	0	0
+Beta oxidation of poly-unsaturated fatty acids (mitochondrial)	22	0	100	0	0	0	0
+Bile acid recycling	2	0	100	0	0	0	0
+Carnitine shuttle (peroxisomal)	4	0	100	0	0	0	0
+Cholesterol biosynthesis 2	4	0	100	0	0	0	0
+Fatty acid biosynthesis (unsaturated)	32	0	100	0	0	0	0
+Fatty acid elongation (odd-chain)	12	0	100	0	0	0	0
+Glucocorticoid biosynthesis	11	0	100	0	0	0	0
+Glyoxylate and dicarboxylate metabolism	1	0	100	0	0	0	0
+Urea cycle	1	0	100	0	0	0	0
