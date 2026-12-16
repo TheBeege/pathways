@@ -1,0 +1,5 @@
+Entry	Gene Names (primary)	Protein names	EC number	InterPro	Protein families	Protein existence
+P19367	HK1	Hexokinase-1	2.7.1.1	IPR001312;IPR022672;	Hexokinase family	Evidence at protein level
+Q9NR45	NANS	Sialic acid synthase	2.5.1.56	IPR013132;	NeuB family	Evidence at protein level
+Q8NFV4	ABHD11	Protein ABHD11		IPR000073;	AB hydrolase superfamily	Evidence at protein level
+Q6UWP7	LCLAT1	Uncharacterized acyltransferase LCLAT1	2.3.1.51	IPR002123;	Acyltransferase family	Evidence at protein level

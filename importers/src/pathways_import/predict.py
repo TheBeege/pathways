@@ -12,6 +12,9 @@ Methods so far:
 - missing_step: one dead-end metabolite can only be made and another can only be used up, in the
   same compartment, and a step from one to the other would be chemistry the model already does
   somewhere. Classic gap-filling, with the model itself as the donor pool.
+- unassigned_enzyme: a reviewed human protein that catalyzes nothing in the model shares a protein
+  family (InterPro domains) with the enzyme of the most chemically similar reaction. Two
+  unexplained things — a reaction with no enzyme and a protein with no reaction — put together.
 - citation_hint: a reaction with no citation is already assigned to a gene, and UniProt's
   catalytic-activity annotation for that gene cites papers for exactly this chemistry (same
   Rhea reaction, or same EC number). Those papers are the obvious candidates for the missing
@@ -24,8 +27,11 @@ The numbers land in prediction_benchmark and show on /predictions/methods.
 
 from __future__ import annotations
 
+import csv
+import gzip
 import logging
 import re
+import urllib.parse
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -44,7 +50,8 @@ log = logging.getLogger(__name__)
 CITATION_HINT = "citation_hint"
 REACTION_SIMILARITY = "reaction_similarity"
 MISSING_STEP = "missing_step"
-METHODS = (CITATION_HINT, REACTION_SIMILARITY, MISSING_STEP)
+UNASSIGNED_ENZYME = "unassigned_enzyme"
+METHODS = (CITATION_HINT, REACTION_SIMILARITY, MISSING_STEP, UNASSIGNED_ENZYME)
 
 # How sure each kind of citation match is. A Rhea id is the same reaction; an EC number is the
 # same kind of chemistry, which the paper may describe for a different substrate.
@@ -60,6 +67,17 @@ MAX_ENZYMES_PER_REACTION = 3
 NEAR_IDENTICAL = 0.99
 # Below this many known answers a measurement says nothing, so none is published.
 MIN_BENCHMARK_CASES = 10
+
+# Reviewed human proteins with their protein families. Columns are read by position, so the order
+# here is the order parse_human_proteins expects.
+UNIPROT_FAMILIES_URL = "https://rest.uniprot.org/uniprotkb/stream?" + urllib.parse.urlencode(
+    {
+        "query": "organism_id:9606 AND reviewed:true",
+        "format": "tsv",
+        "fields": "accession,gene_primary,protein_name,ec,xref_interpro,protein_families,protein_existence",
+        "compressed": "true",
+    }
+)
 
 
 @dataclass
@@ -718,6 +736,21 @@ def participant_flow(conn: psycopg.Connection) -> list[Participation]:
     return out
 
 
+def reactions_per_accession(conn: psycopg.Connection) -> dict[str, int]:
+    """How many reactions each UniProt accession is said to catalyze, so we can tell which
+    reviewed human proteins the model gives no job at all."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """SELECT g.uniprot_id, count(DISTINCT c.reaction_id)
+               FROM gene g JOIN claim c ON c.gene_id = g.id
+               WHERE g.uniprot_id IS NOT NULL AND c.predicate = 'catalyzed_by' AND c.status = 'accepted'
+               GROUP BY g.uniprot_id"""
+        )
+        out = {acc: n for acc, n in cur.fetchall()}
+    conn.commit()
+    return out
+
+
 def gap_dead_ends(conn: psycopg.Connection) -> set[tuple[str, str]]:
     """The dead-end metabolites actually filed as gaps (artifacts and dismissals already left out)."""
     with conn.cursor() as cur:
@@ -789,6 +822,203 @@ def load_metrics(conn: psycopg.Connection, metrics: list[Metric]) -> None:
 # ------------------------------------------------------------------ running
 
 
+# ------------------------------------------------------------------ unassigned human enzymes
+
+
+@dataclass
+class HumanProtein:
+    """A reviewed human protein, as the family search sees it."""
+
+    accession: str
+    symbol: str | None
+    name: str
+    ec_codes: list[str] = field(default_factory=list)
+    domains: list[str] = field(default_factory=list)  # InterPro ids
+    families: str = ""
+    existence: str = ""
+
+    @property
+    def uncharacterized(self) -> bool:
+        """UniProt's own words for a protein nobody has pinned a job on."""
+        return bool(re.search(r"\b(uncharacterized|putative|probable)\b", self.name, re.I))
+
+
+def parse_human_proteins(path: Path) -> list[HumanProtein]:
+    """Read the UniProt TSV by column position: the order is ours (UNIPROT_FAMILIES_URL)."""
+    opener = gzip.open if path.suffix == ".gz" else open
+    out = []
+    with opener(path, "rt", newline="", encoding="utf-8") as fh:
+        rows = csv.reader(fh, delimiter="\t")
+        next(rows, None)  # header; the names differ from the field ids, so go by position
+        for row in rows:
+            if len(row) < 7:
+                continue
+            accession, symbol, name, ec, interpro, families, existence = (c.strip() for c in row[:7])
+            out.append(
+                HumanProtein(
+                    accession=accession,
+                    symbol=symbol or None,
+                    name=name,
+                    ec_codes=[e.strip() for e in ec.split(";") if e.strip()],
+                    domains=[d.strip() for d in interpro.split(";") if d.strip()],
+                    families=families,
+                    existence=existence,
+                )
+            )
+    return out
+
+
+def unassigned_enzymes(
+    queries: list[ReactionChemistry],
+    references: list[ReactionChemistry],
+    proteins: list[HumanProtein],
+    assigned: set[str],
+    per_reaction: int = 2,
+    neighbours: int = 2,
+) -> list[Prediction]:
+    """Human proteins with the right domains and no reaction, matched to reactions with no enzyme.
+
+    Two unexplained things meet: a reaction nobody has an enzyme for, and a protein nobody has a
+    reaction for. The link between them is the protein family — the InterPro domains of whatever
+    catalyzes the most chemically similar reaction.
+    """
+    by_accession = {p.accession: p for p in proteins}
+    free_by_domain: dict[str, list[HumanProtein]] = {}
+    for p in proteins:
+        if p.accession in assigned or not p.domains:
+            continue
+        for d in p.domains:
+            free_by_domain.setdefault(d, []).append(p)
+
+    refs = {r.id: r for r in references if r.enzymes}
+    index = chemistry.SimilarityIndex({rid: fp for rid, r in refs.items() if (fp := r.fingerprint())})
+    out: list[Prediction] = []
+    for q in queries:
+        fp = q.fingerprint()
+        if not fp:
+            continue
+        found: dict[str, Prediction] = {}
+        for n in index.neighbours(fp, k=neighbours):
+            ref = refs[n.id]
+            for enzyme in ref.enzymes:
+                known = by_accession.get(enzyme.uniprot_id or "")
+                if not known or not known.domains:
+                    continue
+                for domain in known.domains:
+                    for candidate in free_by_domain.get(domain, []):
+                        shared = sorted(set(candidate.domains) & set(known.domains))
+                        ec_match = bool({_ec_class(e) for e in candidate.ec_codes} & {_ec_class(e) for e in q.ec_codes})
+                        score = round(min(0.6, 0.35 + 0.1 * (len(shared) > 1) + 0.15 * ec_match), 2)
+                        kept = found.get(candidate.accession)
+                        if kept and kept.score >= score:
+                            continue
+                        found[candidate.accession] = Prediction(
+                            method=UNASSIGNED_ENZYME,
+                            gap_type="orphan_reaction",
+                            suggests="enzyme",
+                            value=candidate.symbol or candidate.accession,
+                            label=candidate.symbol or candidate.accession,
+                            why=(
+                                f"{candidate.symbol or candidate.accession} ({candidate.name}) is a reviewed human "
+                                f"protein that catalyzes no reaction in this model, and it shares "
+                                f"{'domains' if len(shared) > 1 else 'a domain'} ({', '.join(shared[:3])}) with "
+                                f"{enzyme.symbol or enzyme.uniprot_id}, the enzyme of {ref.name} ({ref.id}), the "
+                                f"reaction whose chemistry is closest to this one "
+                                f"({round(n.similarity * 100)}% alike)"
+                                + (
+                                    f". Its own EC number ({candidate.ec_codes[0]}) is the same kind of chemistry."
+                                    if ec_match and candidate.ec_codes
+                                    else "."
+                                )
+                                + " A shared domain is a family resemblance, not a job description: proteins in one "
+                                "family often act on different substrates, and some have no catalytic role at all."
+                            ),
+                            score=score,
+                            reaction_id=q.id,
+                            detail={
+                                "uniprot_id": candidate.accession,
+                                "symbol": candidate.symbol,
+                                "protein_name": candidate.name,
+                                "shared_domains": shared[:5],
+                                "families": candidate.families,
+                                "uncharacterized": candidate.uncharacterized,
+                                "like_reaction": ref.id,
+                                "like_enzyme": enzyme.symbol,
+                                "similarity": round(n.similarity, 3),
+                            },
+                        )
+        ranked = sorted(
+            found.values(),
+            key=lambda p: (-p.score, not p.detail.get("uncharacterized"), p.value),
+        )
+        out.extend(ranked[:per_reaction])
+    return out
+
+
+def evaluate_unassigned(
+    references: list[ReactionChemistry],
+    proteins: list[HumanProtein],
+    reactions_per_accession: dict[str, int],
+    sample: int = 200,
+    min_cases: int = MIN_BENCHMARK_CASES,
+) -> list[Metric]:
+    """Hide reactions whose enzyme catalyzes nothing else, so that enzyme really is unassigned.
+
+    Those are the only fair cases: for any other reaction the enzyme stays assigned elsewhere and
+    the method would never offer it.
+    """
+    single = [
+        r
+        for r in references
+        if r.enzymes
+        and r.fingerprint()
+        and any(reactions_per_accession.get(e.uniprot_id or "", 0) == 1 for e in r.enzymes)
+    ]
+    if len(single) < min_cases:
+        return []
+    step = max(1, len(single) // sample)
+    cases = single[::step]
+    held = {r.id for r in cases}
+    rest = [r for r in references if r.id not in held]
+    assigned = {
+        e.uniprot_id
+        for r in rest
+        for e in r.enzymes
+        if e.uniprot_id and reactions_per_accession.get(e.uniprot_id, 0) > 0
+    }
+    assigned -= {e.uniprot_id for r in cases for e in r.enzymes if reactions_per_accession.get(e.uniprot_id or "") == 1}
+    predictions: dict[str, list[Prediction]] = {}
+    for p in unassigned_enzymes(cases, rest, proteins, {a for a in assigned if a}):
+        predictions.setdefault(p.reaction_id or "", []).append(p)
+
+    answered = [r for r in cases if predictions.get(r.id)]
+    truth = {r.id: {e.uniprot_id for e in r.enzymes} for r in cases}
+    hits = [r for r in answered if any(p.detail.get("uniprot_id") in truth[r.id] for p in predictions[r.id])]
+    return [
+        Metric(
+            UNASSIGNED_ENZYME,
+            "coverage",
+            len(answered) / len(cases),
+            len(cases),
+            f"{len(answered)} of {len(cases)} held-out reactions, whose enzyme catalyzes nothing else and so "
+            "counts as unassigned while they are hidden, got a suggestion.",
+        ),
+        Metric(
+            UNASSIGNED_ENZYME,
+            "hit_rate",
+            (len(hits) / len(answered)) if answered else 0.0,
+            len(answered),
+            f"{len(hits)} of those {len(answered)} had the real enzyme among the suggestions. The rest name "
+            "proteins in the right family, which is what this method is for, but not the one on record.",
+        ),
+    ]
+
+
+def human_proteins(cache: Path, refresh: bool = False) -> list[HumanProtein]:
+    """Reviewed human proteins with their families, for the unassigned-enzyme search."""
+    return parse_human_proteins(download(UNIPROT_FAMILIES_URL, cache / "uniprot-human-families.tsv.gz", refresh))
+
+
 def uniprot_activities(cache: Path, refresh: bool = False) -> dict[str, list[Activity]]:
     """UniProt's catalytic-activity annotations for reviewed human proteins, by accession."""
     path = download(enrich.UNIPROT_URL, cache / "uniprot-human.tsv.gz", refresh)
@@ -807,6 +1037,7 @@ def run_all(
     """Download first, then predict: downloads take minutes and Neon drops idle connections."""
     want = only or set(METHODS)
     activities = uniprot_activities(cache, refresh) if CITATION_HINT in want else {}
+    proteins = human_proteins(cache, refresh) if UNASSIGNED_ENZYME in want else []
 
     opened = None
     if not is_alive(conn):
@@ -838,6 +1069,20 @@ def run_all(
             )
             if benchmark:
                 load_metrics(conn, evaluate_missing_steps(flow, mols, index, names, enzymes))
+        if UNASSIGNED_ENZYME in want:
+            everything = reaction_chemistry(conn)
+            orphan_ids = gap_reaction_ids(conn, "orphan_reaction")
+            orphans = [r for r in everything if r.id in orphan_ids]
+            per_accession = reactions_per_accession(conn)
+            assigned = {acc for acc, n in per_accession.items() if n > 0}
+            load_predictions(
+                conn,
+                UNASSIGNED_ENZYME,
+                unassigned_enzymes(orphans, everything, proteins, assigned),
+                None,
+            )
+            if benchmark:
+                load_metrics(conn, evaluate_unassigned(everything, proteins, per_accession))
         if REACTION_SIMILARITY in want:
             everything = reaction_chemistry(conn)
             orphan_ids = gap_reaction_ids(conn, "orphan_reaction")

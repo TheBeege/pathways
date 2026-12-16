@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pathways_import import chemistry, predict
 from pathways_import.enrich import Activity
 from pathways_import.predict import Enzyme, ReactionFacts
@@ -252,3 +254,52 @@ def test_the_missing_step_benchmark_puts_back_a_reaction_it_was_not_shown():
     # R2 itself is hidden from the index, so the suggestion has to come from the other reaction.
     assert metrics["hit_rate"].value == 1.0
     assert metrics["hit_rate"].sample == 1
+
+
+# ------------------------------------------------------------------ unassigned human enzymes
+
+FAMILIES = Path(__file__).parent / "fixtures" / "predict" / "uniprot-families.tsv"
+
+
+def test_human_proteins_are_read_by_column_position():
+    proteins = {p.accession: p for p in predict.parse_human_proteins(FAMILIES)}
+    hk1 = proteins["P19367"]
+    assert hk1.symbol == "HK1" and hk1.ec_codes == ["2.7.1.1"]
+    assert hk1.domains == ["IPR001312", "IPR022672"]
+    assert hk1.families == "Hexokinase family"
+    assert not hk1.uncharacterized
+    assert proteins["Q6UWP7"].uncharacterized  # "Uncharacterized acyltransferase"
+    assert proteins["Q8NFV4"].ec_codes == []
+
+
+def test_an_unassigned_protein_in_the_same_family_is_offered_for_an_orphan():
+    twin = predict.HumanProtein("Q00000", "HKDC1", "Hexokinase HKDC1", ["2.7.1.1"], ["IPR001312", "IPR022672"])
+    proteins = predict.parse_human_proteins(FAMILIES) + [twin]
+    orphan = chem("MAR0Q", [ATP, FRUCTOSE], [ADP, F6P], ec=["2.7.1.1"])
+    rows = predict.unassigned_enzymes([orphan], [HEXOKINASE], proteins, assigned={"P19367"})
+    assert [r.value for r in rows] == ["HKDC1"]
+    row = rows[0]
+    assert row.detail["uniprot_id"] == "Q00000"
+    assert row.detail["shared_domains"] == ["IPR001312", "IPR022672"]
+    assert "HK1" in row.why and "MAR04394" in row.why
+    assert "family resemblance, not a job description" in row.why
+    assert 0.35 <= row.score <= 0.6
+
+
+def test_proteins_with_a_reaction_already_or_no_shared_domain_are_left_out():
+    proteins = predict.parse_human_proteins(FAMILIES)
+    orphan = chem("MAR0Q", [ATP, FRUCTOSE], [ADP, F6P], ec=["2.7.1.1"])
+    # Everything in the fixture either has HK1's job or shares none of its domains.
+    assert predict.unassigned_enzymes([orphan], [HEXOKINASE], proteins, assigned={"P19367"}) == []
+    # And a reaction whose own enzyme UniProt doesn't describe can't lend a family.
+    unknown = chem("MAR0U", [ATP, GLUCOSE], [ADP, G6P], [Enzyme("g", "XX", "Q99999")])
+    assert predict.unassigned_enzymes([orphan], [unknown], proteins, assigned=set()) == []
+
+
+def test_the_unassigned_benchmark_only_counts_enzymes_with_nothing_else_to_do():
+    proteins = predict.parse_human_proteins(FAMILIES)
+    # HK1 catalyzes two reactions here, so hiding one leaves it assigned: not a fair case.
+    busy = {"P19367": 2}
+    assert predict.evaluate_unassigned([HEXOKINASE], proteins, busy, min_cases=1) == []
+    metrics = predict.evaluate_unassigned([HEXOKINASE, FRUCTOKINASE], proteins, {"P19367": 1}, min_cases=1)
+    assert {m.metric for m in metrics} == {"coverage", "hit_rate"}

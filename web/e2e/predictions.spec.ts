@@ -6,7 +6,7 @@ test("the methods page explains each method, its licences and its accuracy", asy
   await expect(page.getByText("A prediction is never a claim")).toBeVisible();
   await expect(page.getByText("Nothing predicted can reach Human-GEM")).toBeVisible();
 
-  for (const id of ["citation_hint", "reaction_similarity", "missing_step"]) {
+  for (const id of ["citation_hint", "reaction_similarity", "missing_step", "unassigned_enzyme"]) {
     await expect(page.locator(`#${id}`)).toBeVisible();
   }
 
