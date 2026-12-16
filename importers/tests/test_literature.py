@@ -187,7 +187,7 @@ def test_run_stops_after_many_failing_gaps(conn):
 
 
 def test_run_reconnects_when_the_connection_drops(conn):
-    url = os.environ["TEST_DATABASE_URL"]
+    url = database_url()
     abstract = "Recombinant human HK1 phosphorylates glucose to glucose-6-phosphate."
     verdict = Verdict(True, 0.9, "HK1", "Recombinant human HK1 phosphorylates glucose", "Direct assay.")
     first = psycopg.connect(url)
