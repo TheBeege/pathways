@@ -144,14 +144,23 @@ def test_similarity_explains_a_partial_match_with_its_percentage():
 
 def test_similarity_says_nothing_without_structures_or_without_a_match():
     assert predict.enzymes_by_similarity([chem("MAR0Q", [], [])], [HEXOKINASE]) == []
-    assert predict.enzymes_by_similarity([chem("MAR0Q", [ATP, GLUCOSE], [ADP, G6P])], [chem("MAR0R", [ATP], [ADP])]) == []
+    assert (
+        predict.enzymes_by_similarity([chem("MAR0Q", [ATP, GLUCOSE], [ADP, G6P])], [chem("MAR0R", [ATP], [ADP])]) == []
+    )
     # A reaction nobody has an enzyme for can't lend one.
-    assert predict.enzymes_by_similarity([chem("MAR0Q", [ATP, GLUCOSE], [ADP, G6P])], [chem("MAR0R", [ATP, GLUCOSE], [ADP, G6P])]) == []
+    assert (
+        predict.enzymes_by_similarity(
+            [chem("MAR0Q", [ATP, GLUCOSE], [ADP, G6P])], [chem("MAR0R", [ATP, GLUCOSE], [ADP, G6P])]
+        )
+        == []
+    )
 
 
 def test_similarity_benchmark_reports_the_hard_case_separately():
     twin = chem("MAR0T", [ATP, GLUCOSE], [ADP, G6P], [HK1], ["2.7.1.1"])
-    metrics = {m.metric: m for m in predict.evaluate_similarity([HEXOKINASE, twin, FRUCTOKINASE], sample=3, min_cases=3)}
+    metrics = {
+        m.metric: m for m in predict.evaluate_similarity([HEXOKINASE, twin, FRUCTOKINASE], sample=3, min_cases=3)
+    }
     assert set(metrics) == {"coverage", "hit_rate", "top_hit_rate", "hit_rate_without_twins", "ec_class_match"}
     # Held out one at a time, hexokinase and its twin find each other; the fructose kinase is close
     # enough to be suggested too, so the easy number beats the hard one.
