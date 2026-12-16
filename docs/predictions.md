@@ -48,6 +48,7 @@ recorded. Say so wherever the number is shown.
 | --- | --- | --- | --- |
 | `citation_hint` | Needs a citation | The model already names the enzyme; UniProt cites papers for that enzyme's catalytic activities. Where an activity is the same Rhea reaction or the same EC number, those papers are the obvious candidates. | UniProt (CC BY 4.0), Rhea (CC BY 4.0) |
 | `reaction_similarity` | Enzyme unknown | Describe a reaction by what it changes (Morgan substructures that appear on one side and not the other) and carry the enzyme over from the reactions whose changes look the same. BridgIT's idea, from Human-GEM's own structures. | Human-GEM (CC BY 4.0), RDKit |
+| `unassigned_enzyme` | Enzyme unknown | A reviewed human protein that catalyzes nothing in the model shares InterPro domains with the enzyme of the most chemically similar reaction. The weakest method here, and scored as such. | UniProt (CC BY 4.0), InterPro (CC0), Human-GEM (CC BY 4.0) |
 | `missing_step` | Dead-end metabolite | One metabolite can only be made here, another can only be used up: a step between them is a candidate, if the model already does that chemistry somewhere. | Human-GEM (CC BY 4.0), RDKit |
 
 Held out for `citation_hint`: reactions that do have a recorded paper. The method never sees
@@ -65,6 +66,12 @@ recomputed as if the reaction had never existed, the reaction is hidden from the
 too, and the method is scored on whether it proposes a step between that reaction's own
 metabolites. Measured on 2026-12-16: of 400 removals, 28 stranded two metabolites this method
 could join back up, and all 28 were re-derived correctly. Low coverage, high precision.
+
+Held out for `unassigned_enzyme`: only reactions whose enzyme catalyzes nothing else. For any other
+reaction the enzyme stays assigned while the reaction is hidden, so the method would never offer
+it. Those cases are hidden, their enzymes count as unassigned, and the method is scored on whether
+the real one comes back. The numbers need a UniProt download, so they appear after a data sync, not
+from a sandbox.
 
 ### What was tried and dropped
 

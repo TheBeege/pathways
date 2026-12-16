@@ -79,6 +79,23 @@ export const METHODS: Record<string, Method> = {
     gapTypes: ["dead_end_metabolite"],
     suggests: "reaction",
   },
+  unassigned_enzyme: {
+    id: "unassigned_enzyme",
+    title: "Human proteins with no reaction",
+    oneLiner: "A protein nobody has given a job, in the right family for this chemistry",
+    how: "Two unexplained things are put together: a reaction nobody has an enzyme for, and a reviewed human protein that catalyzes nothing anywhere in the model. The link between them is the protein family. Pathways takes the reaction whose chemistry is closest, looks up the InterPro domains of its enzyme, and lists the unassigned human proteins that carry those same domains. A protein whose own EC number is the same kind of chemistry scores higher, and UniProt's own \"uncharacterized\" or \"putative\" proteins are shown first, since those are the ones the literature has left open.",
+    sources: [
+      { name: "UniProt", href: "https://www.uniprot.org", licence: "CC BY 4.0" },
+      { name: "InterPro", href: "https://www.ebi.ac.uk/interpro/", licence: "CC0" },
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+    ],
+    limits:
+      "A shared domain is a family resemblance, not a job description. Proteins in one family often act on different substrates, some have no catalytic role at all, and a protein with no reaction in Human-GEM may simply be a protein Human-GEM doesn't cover. This is the weakest method here by design: it exists to put a name in front of a curator who knows the family, not to settle anything, and its scores stay low to say so.",
+    tested:
+      "Only reactions whose enzyme catalyzes nothing else can be tested, because any other enzyme stays assigned when the reaction is hidden and would never be offered. Those are held out and the method is scored on whether the real enzyme comes back.",
+    gapTypes: ["orphan_reaction"],
+    suggests: "enzyme",
+  },
 };
 
 export const SUGGESTS_LABELS: Record<Suggests, { label: string; help: string }> = {
