@@ -14,6 +14,7 @@ export type Query = (text: string, params?: unknown[]) => Promise<Row[]>;
 interface Backend {
   query: Query;
   transaction: <T>(fn: (q: Query) => Promise<T>) => Promise<T>;
+  close: () => Promise<void>;
 }
 
 export const demoMode = !process.env.DATABASE_URL;
@@ -46,6 +47,7 @@ async function connect(): Promise<Backend> {
     return {
       query: run(sql),
       transaction: (fn) => sql.begin((tx) => fn(run(tx))) as never,
+      close: () => sql.end(),
     };
   }
 
@@ -61,6 +63,7 @@ async function connect(): Promise<Backend> {
   return {
     query: run(db),
     transaction: (fn) => db.transaction((tx) => fn(run(tx))),
+    close: () => db.close(),
   };
 }
 
@@ -161,4 +164,11 @@ export async function refreshGapView(): Promise<void> {
   } catch (err) {
     console.error("Refreshing the gap view failed", err);
   }
+}
+
+/** Close the connection (scripts and tests; the app keeps its connection for its lifetime). */
+export async function closeDb(): Promise<void> {
+  const p = globalThis.__pathwaysDb;
+  globalThis.__pathwaysDb = undefined;
+  if (p) await (await p).close();
 }

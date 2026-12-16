@@ -34,10 +34,30 @@ jobs:
       - run: uv run pytest -q
 
   web:
+    # The same tests twice: on the bundled PGlite snapshot (demo mode) and on real Postgres through
+    # postgres.js, the client production uses with Neon.
+    name: web (${{ matrix.db }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [pglite, postgres]
     defaults:
       run:
         working-directory: web
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pathways
+          POSTGRES_PASSWORD: pathways
+          POSTGRES_DB: pathways_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pathways" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Empty in the pglite job, which makes the app fall back to the snapshot.
+      DATABASE_URL: ${{ matrix.db == 'postgres' && 'postgresql://pathways:pathways@localhost:5432/pathways_test' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -50,14 +70,20 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+        if: matrix.db == 'pglite'
       - run: pnpm typecheck
+        if: matrix.db == 'pglite'
+      # Migrations, then the snapshot's rows, into the empty Postgres (before the build, which reads it).
+      - run: pnpm snapshot:to-postgres
+        if: matrix.db == 'postgres'
       - run: pnpm build
-      # End-to-end and accessibility tests against the production build, in demo (PGlite) mode.
+      - run: pnpm test:unit
+      # End-to-end and accessibility tests against the production build.
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm exec playwright test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.db }}
           path: web/test-results/
           retention-days: 7

@@ -47,7 +47,10 @@ export const productionSite = process.env.VERCEL_ENV === "production" || process
 export const demoSignInAllowed = !productionSite && (!orcidEnabled || process.env.ALLOW_DEMO_SIGNIN === "true");
 /** Demo deployments (no ORCID) let anyone try the curator tools. Never once real sign-in is on. */
 export const demoCuratorsAllowed = demoSignInAllowed && !orcidEnabled;
-export const orcidBase = process.env.ORCID_ENV === "sandbox" ? "https://sandbox.orcid.org" : "https://orcid.org";
+/** ORCID_BASE_URL is for tests only (a stand-in ORCID server, e2e/fake-orcid.mjs); the production site ignores it. */
+export const orcidBase =
+  (!productionSite && process.env.ORCID_BASE_URL) ||
+  (process.env.ORCID_ENV === "sandbox" ? "https://sandbox.orcid.org" : "https://orcid.org");
 
 export function isDemoId(id: string): boolean {
   return id.startsWith("demo:");
