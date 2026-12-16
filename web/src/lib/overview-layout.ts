@@ -66,7 +66,7 @@ export function bundleEdges<N extends LayoutNode>(nodes: N[], edges: LayoutEdge[
     cur.shared += e.shared;
     out.set(key, cur);
   }
-  return [...out.values()].sort((x, y) => y.shared - x.shared || (x.a + x.b).localeCompare(y.a + y.b));
+  return [...out.values()].sort((x, y) => y.pairs - x.pairs || y.shared - x.shared || (x.a + x.b).localeCompare(y.a + y.b));
 }
 
 /** The strongest few bundles of each box, so every box keeps at least one line. */
@@ -155,6 +155,7 @@ interface Block {
   id: string;
   ids: string[];
   cols: number;
+  gridW: number;
   w: number;
   h: number;
 }
@@ -195,7 +196,13 @@ const score = (c: { crossings: number; throughBoxes: number; length: number }) =
 /**
  * Lay out the overview. Deterministic: same input, same picture.
  */
-export function overviewLayout<N extends LayoutNode>(nodes: N[], edges: LayoutEdge[], groupKey: (n: N) => string): OverviewLayout {
+export function overviewLayout<N extends LayoutNode>(
+  nodes: N[],
+  edges: LayoutEdge[],
+  groupKey: (n: N) => string,
+  /** Width the box's title needs; a box is at least that wide so titles never overlap. */
+  titleWidth: (groupId: string) => number = () => 0,
+): OverviewLayout {
   const weight = new Map<string, Map<string, number>>();
   for (const e of edges) {
     for (const [a, b] of [
@@ -239,7 +246,8 @@ export function overviewLayout<N extends LayoutNode>(nodes: N[], edges: LayoutEd
     .map(([id, list]) => {
       const cols = Math.max(1, Math.ceil(Math.sqrt(list.length * 1.5)));
       const rows = Math.ceil(list.length / cols);
-      return { id, ids: order(list), cols, w: cols * CELL_W, h: rows * CELL_H };
+      const gridW = cols * CELL_W;
+      return { id, ids: order(list), cols, gridW, w: Math.max(gridW, titleWidth(id)), h: rows * CELL_H };
     })
     .sort((a, b) => b.ids.length - a.ids.length || a.id.localeCompare(b.id));
 
@@ -275,7 +283,7 @@ export function overviewLayout<N extends LayoutNode>(nodes: N[], edges: LayoutEd
     b.ids.forEach((id, i) => {
       const r = Math.floor(i / b.cols);
       const c = r % 2 === 0 ? i % b.cols : b.cols - 1 - (i % b.cols);
-      positions.set(id, { x: box.x + c * CELL_W + CELL_W / 2, y: box.y + r * CELL_H + CELL_H / 2 });
+      positions.set(id, { x: box.x + (b.w - b.gridW) / 2 + c * CELL_W + CELL_W / 2, y: box.y + r * CELL_H + CELL_H / 2 });
     });
   }
   return { positions, boxes: bestBoxes, bundles, crossings: bundleCost(bestBoxes, bundles).crossings };
@@ -409,7 +417,7 @@ export function routeBundles(boxes: Map<string, Box>, bundles: Bundle[], titleHa
   };
 
   const routes: Route[] = [];
-  const order = [...bundles].sort((x, y) => y.shared - x.shared);
+  const order = [...bundles].sort((x, y) => y.pairs - x.pairs || y.shared - x.shared);
   for (const bundle of order) {
     const ai = ids.indexOf(bundle.a);
     const bi = ids.indexOf(bundle.b);
