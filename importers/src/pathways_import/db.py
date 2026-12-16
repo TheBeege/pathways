@@ -14,6 +14,18 @@ def connect() -> psycopg.Connection:
     return psycopg.connect(url)
 
 
+def is_alive(conn: psycopg.Connection) -> bool:
+    """True if conn still answers. Neon drops connections that sit idle during long downloads."""
+    if conn.closed or conn.broken:
+        return False
+    try:
+        conn.execute("SELECT 1")
+        conn.commit()
+        return True
+    except psycopg.OperationalError:
+        return False
+
+
 # Any fixed number shared by every process that migrates this database ("pathways" in hex-ish).
 MIGRATE_LOCK_KEY = 0x7061_7468
 

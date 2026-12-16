@@ -19,7 +19,9 @@ from typing import Protocol
 
 import psycopg
 
-from pathways_import.enrich import _get_json
+from pathways_import import vocab
+from pathways_import.db import is_alive
+from pathways_import.http import get_json
 
 log = logging.getLogger(__name__)
 
@@ -28,47 +30,8 @@ BOT_USER = "bot:literature"
 DEFAULT_MODEL = "claude-opus-5-5"
 SEARCHABLE = ("orphan_reaction", "unsupported_reaction")
 
-# Cofactors and ions say nothing about which reaction a paper is about.
-CURRENCY = {
-    "h2o",
-    "h+",
-    "atp",
-    "adp",
-    "amp",
-    "nad+",
-    "nadh",
-    "nadp+",
-    "nadph",
-    "fad",
-    "fadh2",
-    "coa",
-    "co2",
-    "o2",
-    "pi",
-    "ppi",
-    "gtp",
-    "gdp",
-    "utp",
-    "udp",
-    "ctp",
-    "cdp",
-    "h2o2",
-    "nh3",
-    "na+",
-    "k+",
-    "cl-",
-    "fe2+",
-    "fe3+",
-    "hco3-",
-    "acetyl-coa",
-    "ump",
-    "gmp",
-    "cmp",
-    "sam",
-    "sah",
-    "s-adenosyl-l-methionine",
-    "s-adenosyl-l-homocysteine",
-}
+# Cofactors and ions say nothing about which reaction a paper is about; nor do the methyl donors.
+CURRENCY = vocab.CURRENCY | {"s-adenosyl-l-methionine", "s-adenosyl-l-homocysteine", "sam", "sah"}
 
 
 @dataclass
@@ -155,7 +118,7 @@ def search_europe_pmc(query: str, page_size: int = 8, timeout: float = 30) -> li
         {"query": query, "format": "json", "resultType": "core", "pageSize": page_size, "sort": "RELEVANCE"}
     )
     # Retries 5xx, 429 and dropped connections.
-    return parse_europe_pmc(_get_json(f"{EUROPE_PMC}?{params}", timeout=int(timeout)))
+    return parse_europe_pmc(get_json(f"{EUROPE_PMC}?{params}", timeout=timeout))
 
 
 def parse_europe_pmc(data: dict) -> list[Paper]:
@@ -362,13 +325,8 @@ def file_suggestion(conn: psycopg.Connection, gap: Gap, paper: Paper, verdict: V
 
 def _live(conn: psycopg.Connection, reconnect: Callable[[], psycopg.Connection] | None) -> psycopg.Connection:
     """conn if it still works, else a new one from reconnect (Neon drops idle connections)."""
-    if not conn.closed and not conn.broken:
-        try:
-            conn.execute("SELECT 1")
-            conn.commit()
-            return conn
-        except psycopg.OperationalError:
-            pass
+    if is_alive(conn):
+        return conn
     if reconnect is None:
         raise psycopg.OperationalError("Database connection was dropped and no reconnect was given")
     log.info("Database connection was dropped; reconnecting")
