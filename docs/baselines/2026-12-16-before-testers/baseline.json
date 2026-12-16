@@ -1,0 +1,181 @@
+{
+  "code_commit": "b48ac39b41bfae89e1a921462e41bd2583e82239",
+  "community": {
+    "accepted_by_kind": {},
+    "community_claims": 0,
+    "submissions_by_status": {},
+    "users": 0
+  },
+  "dead_ends": {
+    "by_cause": {
+      "never_consumed": 33,
+      "never_produced": 11,
+      "only_one_reaction": 888
+    },
+    "by_compartment": {
+      "Cytosol": 435,
+      "Endoplasmic reticulum": 147,
+      "Extracellular": 24,
+      "Golgi apparatus": 59,
+      "Inner mitochondria": 1,
+      "Lysosome": 45,
+      "Mitochondria": 92,
+      "Nucleus": 74,
+      "Peroxisome": 55
+    }
+  },
+  "dismissals": {},
+  "gaps": {
+    "by_type": {
+      "dead_end_metabolite": 932,
+      "orphan_reaction": 876,
+      "unmapped_reaction": 863,
+      "unsupported_reaction": 2996
+    },
+    "metabolic_reactions_with_any_gap": 3473,
+    "metabolic_reactions_with_no_gap": 2617,
+    "reaction_gaps_counting_compartment_copies_once": {
+      "orphan_reaction": 845,
+      "unmapped_reaction": 828,
+      "unsupported_reaction": 2486
+    },
+    "total": 5667
+  },
+  "knowledge_levels": {
+    "documented": 2699,
+    "no_enzyme": 943,
+    "no_paper": 2448
+  },
+  "left_out": {
+    "by_rule": {
+      "enzyme_elsewhere": {
+        "orphan_reaction": 67
+      },
+      "placeholder": {
+        "dead_end_metabolite": 111
+      },
+      "pseudo": {
+        "orphan_reaction": 42,
+        "unmapped_reaction": 67,
+        "unsupported_reaction": 58
+      },
+      "transport": {
+        "orphan_reaction": 337,
+        "unmapped_reaction": 574,
+        "unsupported_reaction": 299
+      }
+    },
+    "candidates_before_cleanup": 7222,
+    "total": 1555
+  },
+  "macaw_agreement": {
+    "both": 932,
+    "jaccard": 0.693,
+    "macaw_dead_end_metabolites": 1344,
+    "only_macaw": 412,
+    "only_macaw_that_we_left_out_as_placeholders": 111,
+    "only_ours": 0,
+    "our_dead_end_metabolites": 932
+  },
+  "migrations": [
+    "001_init.sql",
+    "002_curation.sql",
+    "003_moderation.sql",
+    "004_watch_notify.sql",
+    "005_layouts.sql",
+    "006_literature.sql",
+    "007_enrichment.sql",
+    "008_reports.sql",
+    "009_landscape.sql",
+    "010_paper_details.sql",
+    "011_gap_quality.sql",
+    "012_evidence_type.sql",
+    "013_overlay_share.sql",
+    "014_disease_description.sql",
+    "015_enzyme_kinetics.sql",
+    "016_pathway_summary.sql",
+    "017_gap_cleanup.sql",
+    "018_beta_feedback.sql"
+  ],
+  "model": {
+    "genes": 2870,
+    "metabolic_reactions": 6090,
+    "metabolites_in_compartments": 8374,
+    "molecules": 4102,
+    "reactions": 12748,
+    "reactions_by_kind": {
+      "exchange": 1652,
+      "metabolic": 6090,
+      "other": 372,
+      "transport": 4634
+    },
+    "subsystems": {
+      "exchange": 1,
+      "metabolic": 137,
+      "other": 7,
+      "transport": 1
+    }
+  },
+  "model_qc": {
+    "dead_end_clusters": 569,
+    "flags_by_check": {
+      "charge_imbalance": 172,
+      "dead_end": 1111,
+      "duplicate_coefficients": 340,
+      "duplicate_direction": 10,
+      "mass_imbalance": 69
+    },
+    "source_version": "2.1.1"
+  },
+  "orphans": {
+    "already_changed_upstream": 33,
+    "enzyme_lost_in_humans": 5,
+    "no_lead": 750,
+    "total": 876,
+    "with_candidate_human_enzyme_any": 99,
+    "with_candidate_human_enzyme_same_rhea": 22
+  },
+  "sources": {
+    "community": {
+      "imported_at": null,
+      "name": "Pathways contributors",
+      "version": null
+    },
+    "europepmc": {
+      "imported_at": "2026-12-15T16:13:04.936028+00:00",
+      "name": "Europe PMC",
+      "version": null
+    },
+    "hpa": {
+      "imported_at": "2026-12-15T13:38:26.958526+00:00",
+      "name": "Human Protein Atlas",
+      "version": null
+    },
+    "human-gem": {
+      "imported_at": "2026-12-16T05:55:31.567048+00:00",
+      "name": "Human-GEM",
+      "version": "2.1.1"
+    },
+    "ncbi-gene": {
+      "imported_at": "2026-12-15T16:12:26.969322+00:00",
+      "name": "NCBI Gene",
+      "version": null
+    },
+    "reactome": {
+      "imported_at": "2026-12-15T13:38:33.252473+00:00",
+      "name": "Reactome",
+      "version": null
+    },
+    "uniprot": {
+      "imported_at": "2026-12-15T13:36:54.026850+00:00",
+      "name": "UniProt",
+      "version": null
+    }
+  },
+  "taken_at": "2026-12-16T05:58:51+00:00",
+  "upstream_changes": {
+    "chemistry_mapped": 24,
+    "genes_added": 14,
+    "removed": 90
+  }
+}

@@ -1,0 +1,1556 @@
+key	rule	gap_type	reaction_id	molecule_id	compartment_id	detail
+orphan_reaction:MAR00129	enzyme_elsewhere	orphan_reaction	MAR00129			MAR00586
+orphan_reaction:MAR00584	enzyme_elsewhere	orphan_reaction	MAR00584			MAR01612
+orphan_reaction:MAR00805	enzyme_elsewhere	orphan_reaction	MAR00805			MAR08149
+orphan_reaction:MAR00806	enzyme_elsewhere	orphan_reaction	MAR00806			MAR08149
+orphan_reaction:MAR00907	enzyme_elsewhere	orphan_reaction	MAR00907			MAR00082
+orphan_reaction:MAR01615	enzyme_elsewhere	orphan_reaction	MAR01615			MAR00582
+orphan_reaction:MAR02492	enzyme_elsewhere	orphan_reaction	MAR02492			MAR03278
+orphan_reaction:MAR02496	enzyme_elsewhere	orphan_reaction	MAR02496			MAR02210
+orphan_reaction:MAR02781	enzyme_elsewhere	orphan_reaction	MAR02781			MAR06553
+orphan_reaction:MAR02782	enzyme_elsewhere	orphan_reaction	MAR02782			MAR06553
+orphan_reaction:MAR02784	enzyme_elsewhere	orphan_reaction	MAR02784			MAR06583
+orphan_reaction:MAR02820	enzyme_elsewhere	orphan_reaction	MAR02820			MAR03282
+orphan_reaction:MAR02826	enzyme_elsewhere	orphan_reaction	MAR02826			MAR03286
+orphan_reaction:MAR02828	enzyme_elsewhere	orphan_reaction	MAR02828			MAR03292
+orphan_reaction:MAR02860	enzyme_elsewhere	orphan_reaction	MAR02860			MAR01584
+orphan_reaction:MAR02887	enzyme_elsewhere	orphan_reaction	MAR02887			MAR01810
+orphan_reaction:MAR02889	enzyme_elsewhere	orphan_reaction	MAR02889			MAR02891
+orphan_reaction:MAR02893	enzyme_elsewhere	orphan_reaction	MAR02893			MAR01815
+orphan_reaction:MAR02933	enzyme_elsewhere	orphan_reaction	MAR02933			MAR01817
+orphan_reaction:MAR02934	enzyme_elsewhere	orphan_reaction	MAR02934			MAR01819
+orphan_reaction:MAR02935	enzyme_elsewhere	orphan_reaction	MAR02935			MAR01687
+orphan_reaction:MAR02936	enzyme_elsewhere	orphan_reaction	MAR02936			MAR01790
+orphan_reaction:MAR02937	enzyme_elsewhere	orphan_reaction	MAR02937			MAR01794
+orphan_reaction:MAR02938	enzyme_elsewhere	orphan_reaction	MAR02938			MAR01796
+orphan_reaction:MAR02939	enzyme_elsewhere	orphan_reaction	MAR02939			MAR01792
+orphan_reaction:MAR02941	enzyme_elsewhere	orphan_reaction	MAR02941			MAR02950
+orphan_reaction:MAR03216	enzyme_elsewhere	orphan_reaction	MAR03216			MAR01800
+orphan_reaction:MAR03248	enzyme_elsewhere	orphan_reaction	MAR03248			MAR00919
+orphan_reaction:MAR03249	enzyme_elsewhere	orphan_reaction	MAR03249			MAR00919
+orphan_reaction:MAR03266	enzyme_elsewhere	orphan_reaction	MAR03266			MAR03254
+orphan_reaction:MAR03267	enzyme_elsewhere	orphan_reaction	MAR03267			MAR03262
+orphan_reaction:MAR03268	enzyme_elsewhere	orphan_reaction	MAR03268			MAR03269
+orphan_reaction:MAR03324	enzyme_elsewhere	orphan_reaction	MAR03324			MAR03318
+orphan_reaction:MAR03388	enzyme_elsewhere	orphan_reaction	MAR03388			MAR03389
+orphan_reaction:MAR03390	enzyme_elsewhere	orphan_reaction	MAR03390			MAR03493
+orphan_reaction:MAR03392	enzyme_elsewhere	orphan_reaction	MAR03392			MAR03391
+orphan_reaction:MAR03419	enzyme_elsewhere	orphan_reaction	MAR03419			MAR01526
+orphan_reaction:MAR03435	enzyme_elsewhere	orphan_reaction	MAR03435			MAR03436
+orphan_reaction:MAR03437	enzyme_elsewhere	orphan_reaction	MAR03437			MAR03438
+orphan_reaction:MAR03620	enzyme_elsewhere	orphan_reaction	MAR03620			MAR03621
+orphan_reaction:MAR03623	enzyme_elsewhere	orphan_reaction	MAR03623			MAR03624
+orphan_reaction:MAR03745	enzyme_elsewhere	orphan_reaction	MAR03745			MAR03749
+orphan_reaction:MAR03758	enzyme_elsewhere	orphan_reaction	MAR03758			MAR03764
+orphan_reaction:MAR03840	enzyme_elsewhere	orphan_reaction	MAR03840			MAR03842
+orphan_reaction:MAR03909	enzyme_elsewhere	orphan_reaction	MAR03909			MAR03913
+orphan_reaction:MAR03934	enzyme_elsewhere	orphan_reaction	MAR03934			MAR03932
+orphan_reaction:MAR03936	enzyme_elsewhere	orphan_reaction	MAR03936			MAR03932
+orphan_reaction:MAR04017	enzyme_elsewhere	orphan_reaction	MAR04017			MAR04019
+orphan_reaction:MAR04053	enzyme_elsewhere	orphan_reaction	MAR04053			MAR04055
+orphan_reaction:MAR04088	enzyme_elsewhere	orphan_reaction	MAR04088			MAR04090
+orphan_reaction:MAR04473	enzyme_elsewhere	orphan_reaction	MAR04473			MAR04474
+orphan_reaction:MAR04604	enzyme_elsewhere	orphan_reaction	MAR04604			MAR01437
+orphan_reaction:MAR04733	enzyme_elsewhere	orphan_reaction	MAR04733			MAR04725
+orphan_reaction:MAR06623	enzyme_elsewhere	orphan_reaction	MAR06623			MAR06624
+orphan_reaction:MAR08204	enzyme_elsewhere	orphan_reaction	MAR08204			MAR04732
+orphan_reaction:MAR08450	enzyme_elsewhere	orphan_reaction	MAR08450			MAR08451
+orphan_reaction:MAR08552	enzyme_elsewhere	orphan_reaction	MAR08552			MAR01085
+orphan_reaction:MAR08738	enzyme_elsewhere	orphan_reaction	MAR08738			MAR04163
+orphan_reaction:MAR08820	enzyme_elsewhere	orphan_reaction	MAR08820			MAR06547
+orphan_reaction:MAR08978	enzyme_elsewhere	orphan_reaction	MAR08978			MAR07731
+orphan_reaction:MAR08984	enzyme_elsewhere	orphan_reaction	MAR08984			MAR08792
+orphan_reaction:MAR11321	enzyme_elsewhere	orphan_reaction	MAR11321			MAR01820
+orphan_reaction:MAR11398	enzyme_elsewhere	orphan_reaction	MAR11398			MAR04643
+orphan_reaction:MAR11406	enzyme_elsewhere	orphan_reaction	MAR11406			MAR01044
+orphan_reaction:MAR12080	enzyme_elsewhere	orphan_reaction	MAR12080			MAR00735
+orphan_reaction:MAR12125	enzyme_elsewhere	orphan_reaction	MAR12125			MAR03980
+orphan_reaction:MAR20117	enzyme_elsewhere	orphan_reaction	MAR20117			MAR06509
+dead_end_metabolite:MAM00096@c	placeholder	dead_end_metabolite		MAM00096	c	macromolecule
+dead_end_metabolite:MAM00136@c	placeholder	dead_end_metabolite		MAM00136	c	undefined_formula
+dead_end_metabolite:MAM00137@c	placeholder	dead_end_metabolite		MAM00137	c	undefined_formula
+dead_end_metabolite:MAM00184@m	placeholder	dead_end_metabolite		MAM00184	m	macromolecule
+dead_end_metabolite:MAM00187@c	placeholder	dead_end_metabolite		MAM00187	c	macromolecule
+dead_end_metabolite:MAM00201@c	placeholder	dead_end_metabolite		MAM00201	c	macromolecule
+dead_end_metabolite:MAM00202@c	placeholder	dead_end_metabolite		MAM00202	c	macromolecule
+dead_end_metabolite:MAM00203@c	placeholder	dead_end_metabolite		MAM00203	c	macromolecule
+dead_end_metabolite:MAM00207@c	placeholder	dead_end_metabolite		MAM00207	c	macromolecule
+dead_end_metabolite:MAM00214@c	placeholder	dead_end_metabolite		MAM00214	c	macromolecule
+dead_end_metabolite:MAM00216@c	placeholder	dead_end_metabolite		MAM00216	c	macromolecule
+dead_end_metabolite:MAM00217@c	placeholder	dead_end_metabolite		MAM00217	c	macromolecule
+dead_end_metabolite:MAM00240@g	placeholder	dead_end_metabolite		MAM00240	g	pool
+dead_end_metabolite:MAM00240@r	placeholder	dead_end_metabolite		MAM00240	r	pool
+dead_end_metabolite:MAM00485@c	placeholder	dead_end_metabolite		MAM00485	c	pool
+dead_end_metabolite:MAM00486@c	placeholder	dead_end_metabolite		MAM00486	c	pool
+dead_end_metabolite:MAM00487@c	placeholder	dead_end_metabolite		MAM00487	c	pool
+dead_end_metabolite:MAM00488@c	placeholder	dead_end_metabolite		MAM00488	c	pool
+dead_end_metabolite:MAM00489@c	placeholder	dead_end_metabolite		MAM00489	c	pool
+dead_end_metabolite:MAM00490@c	placeholder	dead_end_metabolite		MAM00490	c	pool
+dead_end_metabolite:MAM00535@c	placeholder	dead_end_metabolite		MAM00535	c	pool
+dead_end_metabolite:MAM01018@c	placeholder	dead_end_metabolite		MAM01018	c	macromolecule
+dead_end_metabolite:MAM01128@c	placeholder	dead_end_metabolite		MAM01128	c	macromolecule
+dead_end_metabolite:MAM01270@c	placeholder	dead_end_metabolite		MAM01270	c	pool
+dead_end_metabolite:MAM01271@c	placeholder	dead_end_metabolite		MAM01271	c	pool
+dead_end_metabolite:MAM01272@c	placeholder	dead_end_metabolite		MAM01272	c	pool
+dead_end_metabolite:MAM01273@c	placeholder	dead_end_metabolite		MAM01273	c	pool
+dead_end_metabolite:MAM01274@c	placeholder	dead_end_metabolite		MAM01274	c	pool
+dead_end_metabolite:MAM01275@c	placeholder	dead_end_metabolite		MAM01275	c	pool
+dead_end_metabolite:MAM01276@c	placeholder	dead_end_metabolite		MAM01276	c	pool
+dead_end_metabolite:MAM01277@c	placeholder	dead_end_metabolite		MAM01277	c	pool
+dead_end_metabolite:MAM01699@g	placeholder	dead_end_metabolite		MAM01699	g	pool
+dead_end_metabolite:MAM01699@r	placeholder	dead_end_metabolite		MAM01699	r	pool
+dead_end_metabolite:MAM01710@c	placeholder	dead_end_metabolite		MAM01710	c	undefined_formula
+dead_end_metabolite:MAM01719@c	placeholder	dead_end_metabolite		MAM01719	c	macromolecule
+dead_end_metabolite:MAM01720@c	placeholder	dead_end_metabolite		MAM01720	c	macromolecule
+dead_end_metabolite:MAM01721@c	placeholder	dead_end_metabolite		MAM01721	c	macromolecule
+dead_end_metabolite:MAM01722@c	placeholder	dead_end_metabolite		MAM01722	c	macromolecule
+dead_end_metabolite:MAM01808@c	placeholder	dead_end_metabolite		MAM01808	c	pool
+dead_end_metabolite:MAM01808@r	placeholder	dead_end_metabolite		MAM01808	r	pool
+dead_end_metabolite:MAM01809@c	placeholder	dead_end_metabolite		MAM01809	c	pool
+dead_end_metabolite:MAM01810@c	placeholder	dead_end_metabolite		MAM01810	c	pool
+dead_end_metabolite:MAM01811@c	placeholder	dead_end_metabolite		MAM01811	c	pool
+dead_end_metabolite:MAM01812@c	placeholder	dead_end_metabolite		MAM01812	c	pool
+dead_end_metabolite:MAM01813@c	placeholder	dead_end_metabolite		MAM01813	c	pool
+dead_end_metabolite:MAM01814@c	placeholder	dead_end_metabolite		MAM01814	c	pool
+dead_end_metabolite:MAM01815@c	placeholder	dead_end_metabolite		MAM01815	c	pool
+dead_end_metabolite:MAM01838@c	placeholder	dead_end_metabolite		MAM01838	c	macromolecule
+dead_end_metabolite:MAM02339@c	placeholder	dead_end_metabolite		MAM02339	c	undefined_formula
+dead_end_metabolite:MAM02375@c	placeholder	dead_end_metabolite		MAM02375	c	macromolecule
+dead_end_metabolite:MAM02436@c	placeholder	dead_end_metabolite		MAM02436	c	macromolecule
+dead_end_metabolite:MAM02437@c	placeholder	dead_end_metabolite		MAM02437	c	macromolecule
+dead_end_metabolite:MAM02442@m	placeholder	dead_end_metabolite		MAM02442	m	macromolecule
+dead_end_metabolite:MAM02472@c	placeholder	dead_end_metabolite		MAM02472	c	macromolecule
+dead_end_metabolite:MAM02493@c	placeholder	dead_end_metabolite		MAM02493	c	undefined_formula
+dead_end_metabolite:MAM02576@c	placeholder	dead_end_metabolite		MAM02576	c	macromolecule
+dead_end_metabolite:MAM02626@c	placeholder	dead_end_metabolite		MAM02626	c	macromolecule
+dead_end_metabolite:MAM02643@m	placeholder	dead_end_metabolite		MAM02643	m	macromolecule
+dead_end_metabolite:MAM02645@c	placeholder	dead_end_metabolite		MAM02645	c	undefined_formula
+dead_end_metabolite:MAM02663@c	placeholder	dead_end_metabolite		MAM02663	c	undefined_formula
+dead_end_metabolite:MAM02665@c	placeholder	dead_end_metabolite		MAM02665	c	undefined_formula
+dead_end_metabolite:MAM02665@m	placeholder	dead_end_metabolite		MAM02665	m	undefined_formula
+dead_end_metabolite:MAM02685@g	placeholder	dead_end_metabolite		MAM02685	g	pool
+dead_end_metabolite:MAM02699@c	placeholder	dead_end_metabolite		MAM02699	c	macromolecule
+dead_end_metabolite:MAM02700@c	placeholder	dead_end_metabolite		MAM02700	c	macromolecule
+dead_end_metabolite:MAM02701@c	placeholder	dead_end_metabolite		MAM02701	c	macromolecule
+dead_end_metabolite:MAM02703@c	placeholder	dead_end_metabolite		MAM02703	c	macromolecule
+dead_end_metabolite:MAM02704@c	placeholder	dead_end_metabolite		MAM02704	c	macromolecule
+dead_end_metabolite:MAM02705@c	placeholder	dead_end_metabolite		MAM02705	c	macromolecule
+dead_end_metabolite:MAM02708@c	placeholder	dead_end_metabolite		MAM02708	c	macromolecule
+dead_end_metabolite:MAM02733@e	placeholder	dead_end_metabolite		MAM02733	e	pool
+dead_end_metabolite:MAM02733@g	placeholder	dead_end_metabolite		MAM02733	g	pool
+dead_end_metabolite:MAM02733@m	placeholder	dead_end_metabolite		MAM02733	m	pool
+dead_end_metabolite:MAM02733@r	placeholder	dead_end_metabolite		MAM02733	r	pool
+dead_end_metabolite:MAM02737@c	placeholder	dead_end_metabolite		MAM02737	c	macromolecule
+dead_end_metabolite:MAM02827@c	placeholder	dead_end_metabolite		MAM02827	c	undefined_formula
+dead_end_metabolite:MAM02828@c	placeholder	dead_end_metabolite		MAM02828	c	undefined_formula
+dead_end_metabolite:MAM02828@m	placeholder	dead_end_metabolite		MAM02828	m	undefined_formula
+dead_end_metabolite:MAM02848@c	placeholder	dead_end_metabolite		MAM02848	c	macromolecule
+dead_end_metabolite:MAM02849@c	placeholder	dead_end_metabolite		MAM02849	c	macromolecule
+dead_end_metabolite:MAM02893@c	placeholder	dead_end_metabolite		MAM02893	c	macromolecule
+dead_end_metabolite:MAM02958@l	placeholder	dead_end_metabolite		MAM02958	l	pool
+dead_end_metabolite:MAM03058@c	placeholder	dead_end_metabolite		MAM03058	c	macromolecule
+dead_end_metabolite:MAM03059@c	placeholder	dead_end_metabolite		MAM03059	c	macromolecule
+dead_end_metabolite:MAM03060@c	placeholder	dead_end_metabolite		MAM03060	c	macromolecule
+dead_end_metabolite:MAM03061@c	placeholder	dead_end_metabolite		MAM03061	c	macromolecule
+dead_end_metabolite:MAM03062@c	placeholder	dead_end_metabolite		MAM03062	c	macromolecule
+dead_end_metabolite:MAM03085@c	placeholder	dead_end_metabolite		MAM03085	c	macromolecule
+dead_end_metabolite:MAM03086@c	placeholder	dead_end_metabolite		MAM03086	c	macromolecule
+dead_end_metabolite:MAM03087@c	placeholder	dead_end_metabolite		MAM03087	c	macromolecule
+dead_end_metabolite:MAM03393@c	placeholder	dead_end_metabolite		MAM03393	c	pool
+dead_end_metabolite:MAM03481@c	placeholder	dead_end_metabolite		MAM03481	c	macromolecule
+dead_end_metabolite:MAM03482@c	placeholder	dead_end_metabolite		MAM03482	c	macromolecule
+dead_end_metabolite:MAM03511@c	placeholder	dead_end_metabolite		MAM03511	c	undefined_formula
+dead_end_metabolite:MAM03646@c	placeholder	dead_end_metabolite		MAM03646	c	macromolecule
+dead_end_metabolite:MAM03647@e	placeholder	dead_end_metabolite		MAM03647	e	undefined_formula
+dead_end_metabolite:MAM03692@e	placeholder	dead_end_metabolite		MAM03692	e	undefined_formula
+dead_end_metabolite:MAM03710@e	placeholder	dead_end_metabolite		MAM03710	e	undefined_formula
+dead_end_metabolite:MAM03725@c	placeholder	dead_end_metabolite		MAM03725	c	macromolecule
+dead_end_metabolite:MAM03726@c	placeholder	dead_end_metabolite		MAM03726	c	macromolecule
+dead_end_metabolite:MAM03750@r	placeholder	dead_end_metabolite		MAM03750	r	undefined_formula
+dead_end_metabolite:MAM03786@c	placeholder	dead_end_metabolite		MAM03786	c	macromolecule
+dead_end_metabolite:MAM03788@c	placeholder	dead_end_metabolite		MAM03788	c	macromolecule
+dead_end_metabolite:MAM03795@c	placeholder	dead_end_metabolite		MAM03795	c	macromolecule
+dead_end_metabolite:MAM03968@c	placeholder	dead_end_metabolite		MAM03968	c	macromolecule
+dead_end_metabolite:MAM04074@c	placeholder	dead_end_metabolite		MAM04074	c	undefined_formula
+dead_end_metabolite:MAM10004@l	placeholder	dead_end_metabolite		MAM10004	l	pool
+dead_end_metabolite:MAM10004@r	placeholder	dead_end_metabolite		MAM10004	r	pool
+dead_end_metabolite:MAM10007@g	placeholder	dead_end_metabolite		MAM10007	g	pool
+dead_end_metabolite:MAM10008@c	placeholder	dead_end_metabolite		MAM10008	c	macromolecule
+dead_end_metabolite:MAM10009@c	placeholder	dead_end_metabolite		MAM10009	c	macromolecule
+orphan_reaction:MAR05155	pseudo	orphan_reaction	MAR05155			
+orphan_reaction:MAR05156	pseudo	orphan_reaction	MAR05156			
+orphan_reaction:MAR05161	pseudo	orphan_reaction	MAR05161			
+orphan_reaction:MAR05167	pseudo	orphan_reaction	MAR05167			
+orphan_reaction:MAR05168	pseudo	orphan_reaction	MAR05168			
+orphan_reaction:MAR05169	pseudo	orphan_reaction	MAR05169			
+orphan_reaction:MAR05170	pseudo	orphan_reaction	MAR05170			
+orphan_reaction:MAR05171	pseudo	orphan_reaction	MAR05171			
+orphan_reaction:MAR05172	pseudo	orphan_reaction	MAR05172			
+orphan_reaction:MAR05174	pseudo	orphan_reaction	MAR05174			
+orphan_reaction:MAR05260	pseudo	orphan_reaction	MAR05260			
+orphan_reaction:MAR05262	pseudo	orphan_reaction	MAR05262			
+orphan_reaction:MAR05264	pseudo	orphan_reaction	MAR05264			
+orphan_reaction:MAR05266	pseudo	orphan_reaction	MAR05266			
+orphan_reaction:MAR05267	pseudo	orphan_reaction	MAR05267			
+orphan_reaction:MAR05268	pseudo	orphan_reaction	MAR05268			
+orphan_reaction:MAR05269	pseudo	orphan_reaction	MAR05269			
+orphan_reaction:MAR05270	pseudo	orphan_reaction	MAR05270			
+orphan_reaction:MAR05271	pseudo	orphan_reaction	MAR05271			
+orphan_reaction:MAR05273	pseudo	orphan_reaction	MAR05273			
+orphan_reaction:MAR05275	pseudo	orphan_reaction	MAR05275			
+orphan_reaction:MAR05277	pseudo	orphan_reaction	MAR05277			
+orphan_reaction:MAR05279	pseudo	orphan_reaction	MAR05279			
+orphan_reaction:MAR05281	pseudo	orphan_reaction	MAR05281			
+orphan_reaction:MAR05283	pseudo	orphan_reaction	MAR05283			
+orphan_reaction:MAR05288	pseudo	orphan_reaction	MAR05288			
+orphan_reaction:MAR05291	pseudo	orphan_reaction	MAR05291			
+orphan_reaction:MAR06867	pseudo	orphan_reaction	MAR06867			
+orphan_reaction:MAR06868	pseudo	orphan_reaction	MAR06868			
+orphan_reaction:MAR06869	pseudo	orphan_reaction	MAR06869			
+orphan_reaction:MAR06919	pseudo	orphan_reaction	MAR06919			
+orphan_reaction:MAR06920	pseudo	orphan_reaction	MAR06920			
+orphan_reaction:MAR06922	pseudo	orphan_reaction	MAR06922			
+orphan_reaction:MAR07159	pseudo	orphan_reaction	MAR07159			
+orphan_reaction:MAR07176	pseudo	orphan_reaction	MAR07176			
+orphan_reaction:MAR07177	pseudo	orphan_reaction	MAR07177			
+orphan_reaction:MAR07195	pseudo	orphan_reaction	MAR07195			
+orphan_reaction:MAR07255	pseudo	orphan_reaction	MAR07255			
+orphan_reaction:MAR07439	pseudo	orphan_reaction	MAR07439			
+orphan_reaction:MAR09817	pseudo	orphan_reaction	MAR09817			
+orphan_reaction:MAR09818	pseudo	orphan_reaction	MAR09818			
+orphan_reaction:MAR13078	pseudo	orphan_reaction	MAR13078			
+unmapped_reaction:MAR05151	pseudo	unmapped_reaction	MAR05151			
+unmapped_reaction:MAR05152	pseudo	unmapped_reaction	MAR05152			
+unmapped_reaction:MAR05153	pseudo	unmapped_reaction	MAR05153			
+unmapped_reaction:MAR05154	pseudo	unmapped_reaction	MAR05154			
+unmapped_reaction:MAR05155	pseudo	unmapped_reaction	MAR05155			
+unmapped_reaction:MAR05156	pseudo	unmapped_reaction	MAR05156			
+unmapped_reaction:MAR05157	pseudo	unmapped_reaction	MAR05157			
+unmapped_reaction:MAR05158	pseudo	unmapped_reaction	MAR05158			
+unmapped_reaction:MAR05159	pseudo	unmapped_reaction	MAR05159			
+unmapped_reaction:MAR05160	pseudo	unmapped_reaction	MAR05160			
+unmapped_reaction:MAR05161	pseudo	unmapped_reaction	MAR05161			
+unmapped_reaction:MAR05164	pseudo	unmapped_reaction	MAR05164			
+unmapped_reaction:MAR05165	pseudo	unmapped_reaction	MAR05165			
+unmapped_reaction:MAR05167	pseudo	unmapped_reaction	MAR05167			
+unmapped_reaction:MAR05168	pseudo	unmapped_reaction	MAR05168			
+unmapped_reaction:MAR05169	pseudo	unmapped_reaction	MAR05169			
+unmapped_reaction:MAR05170	pseudo	unmapped_reaction	MAR05170			
+unmapped_reaction:MAR05171	pseudo	unmapped_reaction	MAR05171			
+unmapped_reaction:MAR05172	pseudo	unmapped_reaction	MAR05172			
+unmapped_reaction:MAR05174	pseudo	unmapped_reaction	MAR05174			
+unmapped_reaction:MAR05258	pseudo	unmapped_reaction	MAR05258			
+unmapped_reaction:MAR05259	pseudo	unmapped_reaction	MAR05259			
+unmapped_reaction:MAR05260	pseudo	unmapped_reaction	MAR05260			
+unmapped_reaction:MAR05261	pseudo	unmapped_reaction	MAR05261			
+unmapped_reaction:MAR05262	pseudo	unmapped_reaction	MAR05262			
+unmapped_reaction:MAR05263	pseudo	unmapped_reaction	MAR05263			
+unmapped_reaction:MAR05264	pseudo	unmapped_reaction	MAR05264			
+unmapped_reaction:MAR05265	pseudo	unmapped_reaction	MAR05265			
+unmapped_reaction:MAR05266	pseudo	unmapped_reaction	MAR05266			
+unmapped_reaction:MAR05267	pseudo	unmapped_reaction	MAR05267			
+unmapped_reaction:MAR05268	pseudo	unmapped_reaction	MAR05268			
+unmapped_reaction:MAR05269	pseudo	unmapped_reaction	MAR05269			
+unmapped_reaction:MAR05270	pseudo	unmapped_reaction	MAR05270			
+unmapped_reaction:MAR05271	pseudo	unmapped_reaction	MAR05271			
+unmapped_reaction:MAR05272	pseudo	unmapped_reaction	MAR05272			
+unmapped_reaction:MAR05273	pseudo	unmapped_reaction	MAR05273			
+unmapped_reaction:MAR05274	pseudo	unmapped_reaction	MAR05274			
+unmapped_reaction:MAR05275	pseudo	unmapped_reaction	MAR05275			
+unmapped_reaction:MAR05276	pseudo	unmapped_reaction	MAR05276			
+unmapped_reaction:MAR05277	pseudo	unmapped_reaction	MAR05277			
+unmapped_reaction:MAR05278	pseudo	unmapped_reaction	MAR05278			
+unmapped_reaction:MAR05279	pseudo	unmapped_reaction	MAR05279			
+unmapped_reaction:MAR05280	pseudo	unmapped_reaction	MAR05280			
+unmapped_reaction:MAR05281	pseudo	unmapped_reaction	MAR05281			
+unmapped_reaction:MAR05282	pseudo	unmapped_reaction	MAR05282			
+unmapped_reaction:MAR05283	pseudo	unmapped_reaction	MAR05283			
+unmapped_reaction:MAR05284	pseudo	unmapped_reaction	MAR05284			
+unmapped_reaction:MAR05285	pseudo	unmapped_reaction	MAR05285			
+unmapped_reaction:MAR05286	pseudo	unmapped_reaction	MAR05286			
+unmapped_reaction:MAR05287	pseudo	unmapped_reaction	MAR05287			
+unmapped_reaction:MAR05290	pseudo	unmapped_reaction	MAR05290			
+unmapped_reaction:MAR05291	pseudo	unmapped_reaction	MAR05291			
+unmapped_reaction:MAR06867	pseudo	unmapped_reaction	MAR06867			
+unmapped_reaction:MAR06868	pseudo	unmapped_reaction	MAR06868			
+unmapped_reaction:MAR06869	pseudo	unmapped_reaction	MAR06869			
+unmapped_reaction:MAR06919	pseudo	unmapped_reaction	MAR06919			
+unmapped_reaction:MAR06920	pseudo	unmapped_reaction	MAR06920			
+unmapped_reaction:MAR06922	pseudo	unmapped_reaction	MAR06922			
+unmapped_reaction:MAR07159	pseudo	unmapped_reaction	MAR07159			
+unmapped_reaction:MAR07176	pseudo	unmapped_reaction	MAR07176			
+unmapped_reaction:MAR07177	pseudo	unmapped_reaction	MAR07177			
+unmapped_reaction:MAR07195	pseudo	unmapped_reaction	MAR07195			
+unmapped_reaction:MAR07255	pseudo	unmapped_reaction	MAR07255			
+unmapped_reaction:MAR07439	pseudo	unmapped_reaction	MAR07439			
+unmapped_reaction:MAR09817	pseudo	unmapped_reaction	MAR09817			
+unmapped_reaction:MAR09818	pseudo	unmapped_reaction	MAR09818			
+unmapped_reaction:MAR13078	pseudo	unmapped_reaction	MAR13078			
+unsupported_reaction:MAR05151	pseudo	unsupported_reaction	MAR05151			
+unsupported_reaction:MAR05152	pseudo	unsupported_reaction	MAR05152			
+unsupported_reaction:MAR05153	pseudo	unsupported_reaction	MAR05153			
+unsupported_reaction:MAR05154	pseudo	unsupported_reaction	MAR05154			
+unsupported_reaction:MAR05155	pseudo	unsupported_reaction	MAR05155			
+unsupported_reaction:MAR05156	pseudo	unsupported_reaction	MAR05156			
+unsupported_reaction:MAR05157	pseudo	unsupported_reaction	MAR05157			
+unsupported_reaction:MAR05158	pseudo	unsupported_reaction	MAR05158			
+unsupported_reaction:MAR05159	pseudo	unsupported_reaction	MAR05159			
+unsupported_reaction:MAR05160	pseudo	unsupported_reaction	MAR05160			
+unsupported_reaction:MAR05161	pseudo	unsupported_reaction	MAR05161			
+unsupported_reaction:MAR05162	pseudo	unsupported_reaction	MAR05162			
+unsupported_reaction:MAR05163	pseudo	unsupported_reaction	MAR05163			
+unsupported_reaction:MAR05164	pseudo	unsupported_reaction	MAR05164			
+unsupported_reaction:MAR05165	pseudo	unsupported_reaction	MAR05165			
+unsupported_reaction:MAR05166	pseudo	unsupported_reaction	MAR05166			
+unsupported_reaction:MAR05169	pseudo	unsupported_reaction	MAR05169			
+unsupported_reaction:MAR05170	pseudo	unsupported_reaction	MAR05170			
+unsupported_reaction:MAR05171	pseudo	unsupported_reaction	MAR05171			
+unsupported_reaction:MAR05174	pseudo	unsupported_reaction	MAR05174			
+unsupported_reaction:MAR05258	pseudo	unsupported_reaction	MAR05258			
+unsupported_reaction:MAR05259	pseudo	unsupported_reaction	MAR05259			
+unsupported_reaction:MAR05260	pseudo	unsupported_reaction	MAR05260			
+unsupported_reaction:MAR05261	pseudo	unsupported_reaction	MAR05261			
+unsupported_reaction:MAR05262	pseudo	unsupported_reaction	MAR05262			
+unsupported_reaction:MAR05263	pseudo	unsupported_reaction	MAR05263			
+unsupported_reaction:MAR05264	pseudo	unsupported_reaction	MAR05264			
+unsupported_reaction:MAR05265	pseudo	unsupported_reaction	MAR05265			
+unsupported_reaction:MAR05266	pseudo	unsupported_reaction	MAR05266			
+unsupported_reaction:MAR05267	pseudo	unsupported_reaction	MAR05267			
+unsupported_reaction:MAR05268	pseudo	unsupported_reaction	MAR05268			
+unsupported_reaction:MAR05269	pseudo	unsupported_reaction	MAR05269			
+unsupported_reaction:MAR05270	pseudo	unsupported_reaction	MAR05270			
+unsupported_reaction:MAR05271	pseudo	unsupported_reaction	MAR05271			
+unsupported_reaction:MAR05272	pseudo	unsupported_reaction	MAR05272			
+unsupported_reaction:MAR05273	pseudo	unsupported_reaction	MAR05273			
+unsupported_reaction:MAR05274	pseudo	unsupported_reaction	MAR05274			
+unsupported_reaction:MAR05275	pseudo	unsupported_reaction	MAR05275			
+unsupported_reaction:MAR05276	pseudo	unsupported_reaction	MAR05276			
+unsupported_reaction:MAR05277	pseudo	unsupported_reaction	MAR05277			
+unsupported_reaction:MAR05278	pseudo	unsupported_reaction	MAR05278			
+unsupported_reaction:MAR05279	pseudo	unsupported_reaction	MAR05279			
+unsupported_reaction:MAR05280	pseudo	unsupported_reaction	MAR05280			
+unsupported_reaction:MAR05281	pseudo	unsupported_reaction	MAR05281			
+unsupported_reaction:MAR05282	pseudo	unsupported_reaction	MAR05282			
+unsupported_reaction:MAR05283	pseudo	unsupported_reaction	MAR05283			
+unsupported_reaction:MAR05284	pseudo	unsupported_reaction	MAR05284			
+unsupported_reaction:MAR05285	pseudo	unsupported_reaction	MAR05285			
+unsupported_reaction:MAR05286	pseudo	unsupported_reaction	MAR05286			
+unsupported_reaction:MAR05287	pseudo	unsupported_reaction	MAR05287			
+unsupported_reaction:MAR05290	pseudo	unsupported_reaction	MAR05290			
+unsupported_reaction:MAR05291	pseudo	unsupported_reaction	MAR05291			
+unsupported_reaction:MAR07195	pseudo	unsupported_reaction	MAR07195			
+unsupported_reaction:MAR07255	pseudo	unsupported_reaction	MAR07255			
+unsupported_reaction:MAR07439	pseudo	unsupported_reaction	MAR07439			
+unsupported_reaction:MAR09817	pseudo	unsupported_reaction	MAR09817			
+unsupported_reaction:MAR09818	pseudo	unsupported_reaction	MAR09818			
+unsupported_reaction:MAR13078	pseudo	unsupported_reaction	MAR13078			
+orphan_reaction:MAR00112	transport	orphan_reaction	MAR00112			
+orphan_reaction:MAR00286	transport	orphan_reaction	MAR00286			
+orphan_reaction:MAR00315	transport	orphan_reaction	MAR00315			
+orphan_reaction:MAR00316	transport	orphan_reaction	MAR00316			
+orphan_reaction:MAR00333	transport	orphan_reaction	MAR00333			
+orphan_reaction:MAR01587	transport	orphan_reaction	MAR01587			
+orphan_reaction:MAR02340	transport	orphan_reaction	MAR02340			
+orphan_reaction:MAR03027	transport	orphan_reaction	MAR03027			
+orphan_reaction:MAR03520	transport	orphan_reaction	MAR03520			
+orphan_reaction:MAR04783	transport	orphan_reaction	MAR04783			
+orphan_reaction:MAR04807	transport	orphan_reaction	MAR04807			
+orphan_reaction:MAR04809	transport	orphan_reaction	MAR04809			
+orphan_reaction:MAR04813	transport	orphan_reaction	MAR04813			
+orphan_reaction:MAR06498	transport	orphan_reaction	MAR06498			
+orphan_reaction:MAR06724	transport	orphan_reaction	MAR06724			
+orphan_reaction:MAR06769	transport	orphan_reaction	MAR06769			
+orphan_reaction:MAR06773	transport	orphan_reaction	MAR06773			
+orphan_reaction:MAR08418	transport	orphan_reaction	MAR08418			
+orphan_reaction:MAR11898	transport	orphan_reaction	MAR11898			
+orphan_reaction:MAR11899	transport	orphan_reaction	MAR11899			
+orphan_reaction:MAR12040	transport	orphan_reaction	MAR12040			
+orphan_reaction:MAR12309	transport	orphan_reaction	MAR12309			
+orphan_reaction:MAR12310	transport	orphan_reaction	MAR12310			
+orphan_reaction:MAR12313	transport	orphan_reaction	MAR12313			
+orphan_reaction:MAR12314	transport	orphan_reaction	MAR12314			
+orphan_reaction:MAR12316	transport	orphan_reaction	MAR12316			
+orphan_reaction:MAR12317	transport	orphan_reaction	MAR12317			
+orphan_reaction:MAR12320	transport	orphan_reaction	MAR12320			
+orphan_reaction:MAR12323	transport	orphan_reaction	MAR12323			
+orphan_reaction:MAR12324	transport	orphan_reaction	MAR12324			
+orphan_reaction:MAR12326	transport	orphan_reaction	MAR12326			
+orphan_reaction:MAR12327	transport	orphan_reaction	MAR12327			
+orphan_reaction:MAR12330	transport	orphan_reaction	MAR12330			
+orphan_reaction:MAR12331	transport	orphan_reaction	MAR12331			
+orphan_reaction:MAR12332	transport	orphan_reaction	MAR12332			
+orphan_reaction:MAR12334	transport	orphan_reaction	MAR12334			
+orphan_reaction:MAR12336	transport	orphan_reaction	MAR12336			
+orphan_reaction:MAR12338	transport	orphan_reaction	MAR12338			
+orphan_reaction:MAR12345	transport	orphan_reaction	MAR12345			
+orphan_reaction:MAR12351	transport	orphan_reaction	MAR12351			
+orphan_reaction:MAR12353	transport	orphan_reaction	MAR12353			
+orphan_reaction:MAR12354	transport	orphan_reaction	MAR12354			
+orphan_reaction:MAR12356	transport	orphan_reaction	MAR12356			
+orphan_reaction:MAR12358	transport	orphan_reaction	MAR12358			
+orphan_reaction:MAR12359	transport	orphan_reaction	MAR12359			
+orphan_reaction:MAR12361	transport	orphan_reaction	MAR12361			
+orphan_reaction:MAR12364	transport	orphan_reaction	MAR12364			
+orphan_reaction:MAR12365	transport	orphan_reaction	MAR12365			
+orphan_reaction:MAR12366	transport	orphan_reaction	MAR12366			
+orphan_reaction:MAR12368	transport	orphan_reaction	MAR12368			
+orphan_reaction:MAR12370	transport	orphan_reaction	MAR12370			
+orphan_reaction:MAR12374	transport	orphan_reaction	MAR12374			
+orphan_reaction:MAR12377	transport	orphan_reaction	MAR12377			
+orphan_reaction:MAR12380	transport	orphan_reaction	MAR12380			
+orphan_reaction:MAR12384	transport	orphan_reaction	MAR12384			
+orphan_reaction:MAR12388	transport	orphan_reaction	MAR12388			
+orphan_reaction:MAR12389	transport	orphan_reaction	MAR12389			
+orphan_reaction:MAR12391	transport	orphan_reaction	MAR12391			
+orphan_reaction:MAR12395	transport	orphan_reaction	MAR12395			
+orphan_reaction:MAR12400	transport	orphan_reaction	MAR12400			
+orphan_reaction:MAR12402	transport	orphan_reaction	MAR12402			
+orphan_reaction:MAR12405	transport	orphan_reaction	MAR12405			
+orphan_reaction:MAR12408	transport	orphan_reaction	MAR12408			
+orphan_reaction:MAR12411	transport	orphan_reaction	MAR12411			
+orphan_reaction:MAR12413	transport	orphan_reaction	MAR12413			
+orphan_reaction:MAR12415	transport	orphan_reaction	MAR12415			
+orphan_reaction:MAR12416	transport	orphan_reaction	MAR12416			
+orphan_reaction:MAR12418	transport	orphan_reaction	MAR12418			
+orphan_reaction:MAR12419	transport	orphan_reaction	MAR12419			
+orphan_reaction:MAR12420	transport	orphan_reaction	MAR12420			
+orphan_reaction:MAR12422	transport	orphan_reaction	MAR12422			
+orphan_reaction:MAR12424	transport	orphan_reaction	MAR12424			
+orphan_reaction:MAR12426	transport	orphan_reaction	MAR12426			
+orphan_reaction:MAR12429	transport	orphan_reaction	MAR12429			
+orphan_reaction:MAR12433	transport	orphan_reaction	MAR12433			
+orphan_reaction:MAR12435	transport	orphan_reaction	MAR12435			
+orphan_reaction:MAR12438	transport	orphan_reaction	MAR12438			
+orphan_reaction:MAR12442	transport	orphan_reaction	MAR12442			
+orphan_reaction:MAR12445	transport	orphan_reaction	MAR12445			
+orphan_reaction:MAR12447	transport	orphan_reaction	MAR12447			
+orphan_reaction:MAR12448	transport	orphan_reaction	MAR12448			
+orphan_reaction:MAR12450	transport	orphan_reaction	MAR12450			
+orphan_reaction:MAR12451	transport	orphan_reaction	MAR12451			
+orphan_reaction:MAR12452	transport	orphan_reaction	MAR12452			
+orphan_reaction:MAR12454	transport	orphan_reaction	MAR12454			
+orphan_reaction:MAR12456	transport	orphan_reaction	MAR12456			
+orphan_reaction:MAR12459	transport	orphan_reaction	MAR12459			
+orphan_reaction:MAR12460	transport	orphan_reaction	MAR12460			
+orphan_reaction:MAR12463	transport	orphan_reaction	MAR12463			
+orphan_reaction:MAR12469	transport	orphan_reaction	MAR12469			
+orphan_reaction:MAR12476	transport	orphan_reaction	MAR12476			
+orphan_reaction:MAR12478	transport	orphan_reaction	MAR12478			
+orphan_reaction:MAR12480	transport	orphan_reaction	MAR12480			
+orphan_reaction:MAR12482	transport	orphan_reaction	MAR12482			
+orphan_reaction:MAR12483	transport	orphan_reaction	MAR12483			
+orphan_reaction:MAR12485	transport	orphan_reaction	MAR12485			
+orphan_reaction:MAR12486	transport	orphan_reaction	MAR12486			
+orphan_reaction:MAR12488	transport	orphan_reaction	MAR12488			
+orphan_reaction:MAR12490	transport	orphan_reaction	MAR12490			
+orphan_reaction:MAR12491	transport	orphan_reaction	MAR12491			
+orphan_reaction:MAR12493	transport	orphan_reaction	MAR12493			
+orphan_reaction:MAR12494	transport	orphan_reaction	MAR12494			
+orphan_reaction:MAR12496	transport	orphan_reaction	MAR12496			
+orphan_reaction:MAR12498	transport	orphan_reaction	MAR12498			
+orphan_reaction:MAR12501	transport	orphan_reaction	MAR12501			
+orphan_reaction:MAR12502	transport	orphan_reaction	MAR12502			
+orphan_reaction:MAR12504	transport	orphan_reaction	MAR12504			
+orphan_reaction:MAR12505	transport	orphan_reaction	MAR12505			
+orphan_reaction:MAR12507	transport	orphan_reaction	MAR12507			
+orphan_reaction:MAR12508	transport	orphan_reaction	MAR12508			
+orphan_reaction:MAR12513	transport	orphan_reaction	MAR12513			
+orphan_reaction:MAR12522	transport	orphan_reaction	MAR12522			
+orphan_reaction:MAR12524	transport	orphan_reaction	MAR12524			
+orphan_reaction:MAR12525	transport	orphan_reaction	MAR12525			
+orphan_reaction:MAR12526	transport	orphan_reaction	MAR12526			
+orphan_reaction:MAR12527	transport	orphan_reaction	MAR12527			
+orphan_reaction:MAR12529	transport	orphan_reaction	MAR12529			
+orphan_reaction:MAR12530	transport	orphan_reaction	MAR12530			
+orphan_reaction:MAR12532	transport	orphan_reaction	MAR12532			
+orphan_reaction:MAR12534	transport	orphan_reaction	MAR12534			
+orphan_reaction:MAR12536	transport	orphan_reaction	MAR12536			
+orphan_reaction:MAR12546	transport	orphan_reaction	MAR12546			
+orphan_reaction:MAR12548	transport	orphan_reaction	MAR12548			
+orphan_reaction:MAR12550	transport	orphan_reaction	MAR12550			
+orphan_reaction:MAR12553	transport	orphan_reaction	MAR12553			
+orphan_reaction:MAR12554	transport	orphan_reaction	MAR12554			
+orphan_reaction:MAR12555	transport	orphan_reaction	MAR12555			
+orphan_reaction:MAR12560	transport	orphan_reaction	MAR12560			
+orphan_reaction:MAR12563	transport	orphan_reaction	MAR12563			
+orphan_reaction:MAR12565	transport	orphan_reaction	MAR12565			
+orphan_reaction:MAR12566	transport	orphan_reaction	MAR12566			
+orphan_reaction:MAR12568	transport	orphan_reaction	MAR12568			
+orphan_reaction:MAR12571	transport	orphan_reaction	MAR12571			
+orphan_reaction:MAR12573	transport	orphan_reaction	MAR12573			
+orphan_reaction:MAR12574	transport	orphan_reaction	MAR12574			
+orphan_reaction:MAR12722	transport	orphan_reaction	MAR12722			
+orphan_reaction:MAR12723	transport	orphan_reaction	MAR12723			
+orphan_reaction:MAR12725	transport	orphan_reaction	MAR12725			
+orphan_reaction:MAR12726	transport	orphan_reaction	MAR12726			
+orphan_reaction:MAR12729	transport	orphan_reaction	MAR12729			
+orphan_reaction:MAR12730	transport	orphan_reaction	MAR12730			
+orphan_reaction:MAR12731	transport	orphan_reaction	MAR12731			
+orphan_reaction:MAR12733	transport	orphan_reaction	MAR12733			
+orphan_reaction:MAR12734	transport	orphan_reaction	MAR12734			
+orphan_reaction:MAR12735	transport	orphan_reaction	MAR12735			
+orphan_reaction:MAR12742	transport	orphan_reaction	MAR12742			
+orphan_reaction:MAR12743	transport	orphan_reaction	MAR12743			
+orphan_reaction:MAR12750	transport	orphan_reaction	MAR12750			
+orphan_reaction:MAR12751	transport	orphan_reaction	MAR12751			
+orphan_reaction:MAR12752	transport	orphan_reaction	MAR12752			
+orphan_reaction:MAR12755	transport	orphan_reaction	MAR12755			
+orphan_reaction:MAR12757	transport	orphan_reaction	MAR12757			
+orphan_reaction:MAR12759	transport	orphan_reaction	MAR12759			
+orphan_reaction:MAR12762	transport	orphan_reaction	MAR12762			
+orphan_reaction:MAR12764	transport	orphan_reaction	MAR12764			
+orphan_reaction:MAR12766	transport	orphan_reaction	MAR12766			
+orphan_reaction:MAR12768	transport	orphan_reaction	MAR12768			
+orphan_reaction:MAR12769	transport	orphan_reaction	MAR12769			
+orphan_reaction:MAR12771	transport	orphan_reaction	MAR12771			
+orphan_reaction:MAR12772	transport	orphan_reaction	MAR12772			
+orphan_reaction:MAR12773	transport	orphan_reaction	MAR12773			
+orphan_reaction:MAR12783	transport	orphan_reaction	MAR12783			
+orphan_reaction:MAR12784	transport	orphan_reaction	MAR12784			
+orphan_reaction:MAR12785	transport	orphan_reaction	MAR12785			
+orphan_reaction:MAR12789	transport	orphan_reaction	MAR12789			
+orphan_reaction:MAR12791	transport	orphan_reaction	MAR12791			
+orphan_reaction:MAR12795	transport	orphan_reaction	MAR12795			
+orphan_reaction:MAR12798	transport	orphan_reaction	MAR12798			
+orphan_reaction:MAR12799	transport	orphan_reaction	MAR12799			
+orphan_reaction:MAR12800	transport	orphan_reaction	MAR12800			
+orphan_reaction:MAR12804	transport	orphan_reaction	MAR12804			
+orphan_reaction:MAR12805	transport	orphan_reaction	MAR12805			
+orphan_reaction:MAR12807	transport	orphan_reaction	MAR12807			
+orphan_reaction:MAR12810	transport	orphan_reaction	MAR12810			
+orphan_reaction:MAR12814	transport	orphan_reaction	MAR12814			
+orphan_reaction:MAR12819	transport	orphan_reaction	MAR12819			
+orphan_reaction:MAR12824	transport	orphan_reaction	MAR12824			
+orphan_reaction:MAR12825	transport	orphan_reaction	MAR12825			
+orphan_reaction:MAR12827	transport	orphan_reaction	MAR12827			
+orphan_reaction:MAR12834	transport	orphan_reaction	MAR12834			
+orphan_reaction:MAR12837	transport	orphan_reaction	MAR12837			
+orphan_reaction:MAR12840	transport	orphan_reaction	MAR12840			
+orphan_reaction:MAR12846	transport	orphan_reaction	MAR12846			
+orphan_reaction:MAR12849	transport	orphan_reaction	MAR12849			
+orphan_reaction:MAR12851	transport	orphan_reaction	MAR12851			
+orphan_reaction:MAR12853	transport	orphan_reaction	MAR12853			
+orphan_reaction:MAR12855	transport	orphan_reaction	MAR12855			
+orphan_reaction:MAR12858	transport	orphan_reaction	MAR12858			
+orphan_reaction:MAR12859	transport	orphan_reaction	MAR12859			
+orphan_reaction:MAR12861	transport	orphan_reaction	MAR12861			
+orphan_reaction:MAR12863	transport	orphan_reaction	MAR12863			
+orphan_reaction:MAR12865	transport	orphan_reaction	MAR12865			
+orphan_reaction:MAR12866	transport	orphan_reaction	MAR12866			
+orphan_reaction:MAR12868	transport	orphan_reaction	MAR12868			
+orphan_reaction:MAR12871	transport	orphan_reaction	MAR12871			
+orphan_reaction:MAR12872	transport	orphan_reaction	MAR12872			
+orphan_reaction:MAR12875	transport	orphan_reaction	MAR12875			
+orphan_reaction:MAR12876	transport	orphan_reaction	MAR12876			
+orphan_reaction:MAR12877	transport	orphan_reaction	MAR12877			
+orphan_reaction:MAR12878	transport	orphan_reaction	MAR12878			
+orphan_reaction:MAR12879	transport	orphan_reaction	MAR12879			
+orphan_reaction:MAR12880	transport	orphan_reaction	MAR12880			
+orphan_reaction:MAR12881	transport	orphan_reaction	MAR12881			
+orphan_reaction:MAR12882	transport	orphan_reaction	MAR12882			
+orphan_reaction:MAR12883	transport	orphan_reaction	MAR12883			
+orphan_reaction:MAR12884	transport	orphan_reaction	MAR12884			
+orphan_reaction:MAR12885	transport	orphan_reaction	MAR12885			
+orphan_reaction:MAR12886	transport	orphan_reaction	MAR12886			
+orphan_reaction:MAR12887	transport	orphan_reaction	MAR12887			
+orphan_reaction:MAR12888	transport	orphan_reaction	MAR12888			
+orphan_reaction:MAR12889	transport	orphan_reaction	MAR12889			
+orphan_reaction:MAR12890	transport	orphan_reaction	MAR12890			
+orphan_reaction:MAR12891	transport	orphan_reaction	MAR12891			
+orphan_reaction:MAR12892	transport	orphan_reaction	MAR12892			
+orphan_reaction:MAR12893	transport	orphan_reaction	MAR12893			
+orphan_reaction:MAR12894	transport	orphan_reaction	MAR12894			
+orphan_reaction:MAR12895	transport	orphan_reaction	MAR12895			
+orphan_reaction:MAR12896	transport	orphan_reaction	MAR12896			
+orphan_reaction:MAR12897	transport	orphan_reaction	MAR12897			
+orphan_reaction:MAR12898	transport	orphan_reaction	MAR12898			
+orphan_reaction:MAR12899	transport	orphan_reaction	MAR12899			
+orphan_reaction:MAR12900	transport	orphan_reaction	MAR12900			
+orphan_reaction:MAR12901	transport	orphan_reaction	MAR12901			
+orphan_reaction:MAR12902	transport	orphan_reaction	MAR12902			
+orphan_reaction:MAR12903	transport	orphan_reaction	MAR12903			
+orphan_reaction:MAR12904	transport	orphan_reaction	MAR12904			
+orphan_reaction:MAR12905	transport	orphan_reaction	MAR12905			
+orphan_reaction:MAR12906	transport	orphan_reaction	MAR12906			
+orphan_reaction:MAR12907	transport	orphan_reaction	MAR12907			
+orphan_reaction:MAR12908	transport	orphan_reaction	MAR12908			
+orphan_reaction:MAR12909	transport	orphan_reaction	MAR12909			
+orphan_reaction:MAR12910	transport	orphan_reaction	MAR12910			
+orphan_reaction:MAR12911	transport	orphan_reaction	MAR12911			
+orphan_reaction:MAR12912	transport	orphan_reaction	MAR12912			
+orphan_reaction:MAR12913	transport	orphan_reaction	MAR12913			
+orphan_reaction:MAR12914	transport	orphan_reaction	MAR12914			
+orphan_reaction:MAR12915	transport	orphan_reaction	MAR12915			
+orphan_reaction:MAR12916	transport	orphan_reaction	MAR12916			
+orphan_reaction:MAR12917	transport	orphan_reaction	MAR12917			
+orphan_reaction:MAR12918	transport	orphan_reaction	MAR12918			
+orphan_reaction:MAR12919	transport	orphan_reaction	MAR12919			
+orphan_reaction:MAR12920	transport	orphan_reaction	MAR12920			
+orphan_reaction:MAR12921	transport	orphan_reaction	MAR12921			
+orphan_reaction:MAR12922	transport	orphan_reaction	MAR12922			
+orphan_reaction:MAR12923	transport	orphan_reaction	MAR12923			
+orphan_reaction:MAR12924	transport	orphan_reaction	MAR12924			
+orphan_reaction:MAR12925	transport	orphan_reaction	MAR12925			
+orphan_reaction:MAR12926	transport	orphan_reaction	MAR12926			
+orphan_reaction:MAR12927	transport	orphan_reaction	MAR12927			
+orphan_reaction:MAR12928	transport	orphan_reaction	MAR12928			
+orphan_reaction:MAR12929	transport	orphan_reaction	MAR12929			
+orphan_reaction:MAR12930	transport	orphan_reaction	MAR12930			
+orphan_reaction:MAR12931	transport	orphan_reaction	MAR12931			
+orphan_reaction:MAR12932	transport	orphan_reaction	MAR12932			
+orphan_reaction:MAR12933	transport	orphan_reaction	MAR12933			
+orphan_reaction:MAR12934	transport	orphan_reaction	MAR12934			
+orphan_reaction:MAR12935	transport	orphan_reaction	MAR12935			
+orphan_reaction:MAR12936	transport	orphan_reaction	MAR12936			
+orphan_reaction:MAR12937	transport	orphan_reaction	MAR12937			
+orphan_reaction:MAR12938	transport	orphan_reaction	MAR12938			
+orphan_reaction:MAR12939	transport	orphan_reaction	MAR12939			
+orphan_reaction:MAR12940	transport	orphan_reaction	MAR12940			
+orphan_reaction:MAR12941	transport	orphan_reaction	MAR12941			
+orphan_reaction:MAR12942	transport	orphan_reaction	MAR12942			
+orphan_reaction:MAR12943	transport	orphan_reaction	MAR12943			
+orphan_reaction:MAR12944	transport	orphan_reaction	MAR12944			
+orphan_reaction:MAR12945	transport	orphan_reaction	MAR12945			
+orphan_reaction:MAR12946	transport	orphan_reaction	MAR12946			
+orphan_reaction:MAR12947	transport	orphan_reaction	MAR12947			
+orphan_reaction:MAR12948	transport	orphan_reaction	MAR12948			
+orphan_reaction:MAR12949	transport	orphan_reaction	MAR12949			
+orphan_reaction:MAR12950	transport	orphan_reaction	MAR12950			
+orphan_reaction:MAR12951	transport	orphan_reaction	MAR12951			
+orphan_reaction:MAR12952	transport	orphan_reaction	MAR12952			
+orphan_reaction:MAR12953	transport	orphan_reaction	MAR12953			
+orphan_reaction:MAR12954	transport	orphan_reaction	MAR12954			
+orphan_reaction:MAR12955	transport	orphan_reaction	MAR12955			
+orphan_reaction:MAR12956	transport	orphan_reaction	MAR12956			
+orphan_reaction:MAR12957	transport	orphan_reaction	MAR12957			
+orphan_reaction:MAR12958	transport	orphan_reaction	MAR12958			
+orphan_reaction:MAR12959	transport	orphan_reaction	MAR12959			
+orphan_reaction:MAR12960	transport	orphan_reaction	MAR12960			
+orphan_reaction:MAR12961	transport	orphan_reaction	MAR12961			
+orphan_reaction:MAR12962	transport	orphan_reaction	MAR12962			
+orphan_reaction:MAR12963	transport	orphan_reaction	MAR12963			
+orphan_reaction:MAR12964	transport	orphan_reaction	MAR12964			
+orphan_reaction:MAR12965	transport	orphan_reaction	MAR12965			
+orphan_reaction:MAR12967	transport	orphan_reaction	MAR12967			
+orphan_reaction:MAR12968	transport	orphan_reaction	MAR12968			
+orphan_reaction:MAR12969	transport	orphan_reaction	MAR12969			
+orphan_reaction:MAR12970	transport	orphan_reaction	MAR12970			
+orphan_reaction:MAR12971	transport	orphan_reaction	MAR12971			
+orphan_reaction:MAR12972	transport	orphan_reaction	MAR12972			
+orphan_reaction:MAR12973	transport	orphan_reaction	MAR12973			
+orphan_reaction:MAR12974	transport	orphan_reaction	MAR12974			
+orphan_reaction:MAR12975	transport	orphan_reaction	MAR12975			
+orphan_reaction:MAR12976	transport	orphan_reaction	MAR12976			
+orphan_reaction:MAR12978	transport	orphan_reaction	MAR12978			
+orphan_reaction:MAR12979	transport	orphan_reaction	MAR12979			
+orphan_reaction:MAR12980	transport	orphan_reaction	MAR12980			
+orphan_reaction:MAR12981	transport	orphan_reaction	MAR12981			
+orphan_reaction:MAR12982	transport	orphan_reaction	MAR12982			
+orphan_reaction:MAR12983	transport	orphan_reaction	MAR12983			
+orphan_reaction:MAR12984	transport	orphan_reaction	MAR12984			
+orphan_reaction:MAR12985	transport	orphan_reaction	MAR12985			
+orphan_reaction:MAR12986	transport	orphan_reaction	MAR12986			
+orphan_reaction:MAR12987	transport	orphan_reaction	MAR12987			
+orphan_reaction:MAR12988	transport	orphan_reaction	MAR12988			
+orphan_reaction:MAR12989	transport	orphan_reaction	MAR12989			
+orphan_reaction:MAR12990	transport	orphan_reaction	MAR12990			
+orphan_reaction:MAR12997	transport	orphan_reaction	MAR12997			
+orphan_reaction:MAR12998	transport	orphan_reaction	MAR12998			
+orphan_reaction:MAR12999	transport	orphan_reaction	MAR12999			
+orphan_reaction:MAR13000	transport	orphan_reaction	MAR13000			
+orphan_reaction:MAR13004	transport	orphan_reaction	MAR13004			
+orphan_reaction:MAR13005	transport	orphan_reaction	MAR13005			
+orphan_reaction:MAR13006	transport	orphan_reaction	MAR13006			
+orphan_reaction:MAR13007	transport	orphan_reaction	MAR13007			
+orphan_reaction:MAR13008	transport	orphan_reaction	MAR13008			
+orphan_reaction:MAR13009	transport	orphan_reaction	MAR13009			
+orphan_reaction:MAR13010	transport	orphan_reaction	MAR13010			
+orphan_reaction:MAR13011	transport	orphan_reaction	MAR13011			
+orphan_reaction:MAR13012	transport	orphan_reaction	MAR13012			
+orphan_reaction:MAR13013	transport	orphan_reaction	MAR13013			
+orphan_reaction:MAR13014	transport	orphan_reaction	MAR13014			
+orphan_reaction:MAR13015	transport	orphan_reaction	MAR13015			
+orphan_reaction:MAR13016	transport	orphan_reaction	MAR13016			
+orphan_reaction:MAR13017	transport	orphan_reaction	MAR13017			
+orphan_reaction:MAR13018	transport	orphan_reaction	MAR13018			
+orphan_reaction:MAR13019	transport	orphan_reaction	MAR13019			
+orphan_reaction:MAR13020	transport	orphan_reaction	MAR13020			
+orphan_reaction:MAR13021	transport	orphan_reaction	MAR13021			
+orphan_reaction:MAR13022	transport	orphan_reaction	MAR13022			
+orphan_reaction:MAR13023	transport	orphan_reaction	MAR13023			
+orphan_reaction:MAR13024	transport	orphan_reaction	MAR13024			
+orphan_reaction:MAR13025	transport	orphan_reaction	MAR13025			
+orphan_reaction:MAR13026	transport	orphan_reaction	MAR13026			
+unmapped_reaction:MAR00064	transport	unmapped_reaction	MAR00064			
+unmapped_reaction:MAR00076	transport	unmapped_reaction	MAR00076			
+unmapped_reaction:MAR00102	transport	unmapped_reaction	MAR00102			
+unmapped_reaction:MAR00107	transport	unmapped_reaction	MAR00107			
+unmapped_reaction:MAR00111	transport	unmapped_reaction	MAR00111			
+unmapped_reaction:MAR00112	transport	unmapped_reaction	MAR00112			
+unmapped_reaction:MAR00128	transport	unmapped_reaction	MAR00128			
+unmapped_reaction:MAR00160	transport	unmapped_reaction	MAR00160			
+unmapped_reaction:MAR00162	transport	unmapped_reaction	MAR00162			
+unmapped_reaction:MAR00252	transport	unmapped_reaction	MAR00252			
+unmapped_reaction:MAR00316	transport	unmapped_reaction	MAR00316			
+unmapped_reaction:MAR00451	transport	unmapped_reaction	MAR00451			
+unmapped_reaction:MAR01441	transport	unmapped_reaction	MAR01441			
+unmapped_reaction:MAR01482	transport	unmapped_reaction	MAR01482			
+unmapped_reaction:MAR01487	transport	unmapped_reaction	MAR01487			
+unmapped_reaction:MAR01491	transport	unmapped_reaction	MAR01491			
+unmapped_reaction:MAR01492	transport	unmapped_reaction	MAR01492			
+unmapped_reaction:MAR01587	transport	unmapped_reaction	MAR01587			
+unmapped_reaction:MAR01588	transport	unmapped_reaction	MAR01588			
+unmapped_reaction:MAR01659	transport	unmapped_reaction	MAR01659			
+unmapped_reaction:MAR01755	transport	unmapped_reaction	MAR01755			
+unmapped_reaction:MAR01775	transport	unmapped_reaction	MAR01775			
+unmapped_reaction:MAR01853	transport	unmapped_reaction	MAR01853			
+unmapped_reaction:MAR01862	transport	unmapped_reaction	MAR01862			
+unmapped_reaction:MAR01863	transport	unmapped_reaction	MAR01863			
+unmapped_reaction:MAR01864	transport	unmapped_reaction	MAR01864			
+unmapped_reaction:MAR01865	transport	unmapped_reaction	MAR01865			
+unmapped_reaction:MAR01866	transport	unmapped_reaction	MAR01866			
+unmapped_reaction:MAR01867	transport	unmapped_reaction	MAR01867			
+unmapped_reaction:MAR01875	transport	unmapped_reaction	MAR01875			
+unmapped_reaction:MAR01876	transport	unmapped_reaction	MAR01876			
+unmapped_reaction:MAR01877	transport	unmapped_reaction	MAR01877			
+unmapped_reaction:MAR01879	transport	unmapped_reaction	MAR01879			
+unmapped_reaction:MAR01880	transport	unmapped_reaction	MAR01880			
+unmapped_reaction:MAR01881	transport	unmapped_reaction	MAR01881			
+unmapped_reaction:MAR01882	transport	unmapped_reaction	MAR01882			
+unmapped_reaction:MAR01883	transport	unmapped_reaction	MAR01883			
+unmapped_reaction:MAR01884	transport	unmapped_reaction	MAR01884			
+unmapped_reaction:MAR01885	transport	unmapped_reaction	MAR01885			
+unmapped_reaction:MAR01886	transport	unmapped_reaction	MAR01886			
+unmapped_reaction:MAR01887	transport	unmapped_reaction	MAR01887			
+unmapped_reaction:MAR01888	transport	unmapped_reaction	MAR01888			
+unmapped_reaction:MAR01889	transport	unmapped_reaction	MAR01889			
+unmapped_reaction:MAR01890	transport	unmapped_reaction	MAR01890			
+unmapped_reaction:MAR01891	transport	unmapped_reaction	MAR01891			
+unmapped_reaction:MAR01892	transport	unmapped_reaction	MAR01892			
+unmapped_reaction:MAR01893	transport	unmapped_reaction	MAR01893			
+unmapped_reaction:MAR01894	transport	unmapped_reaction	MAR01894			
+unmapped_reaction:MAR01896	transport	unmapped_reaction	MAR01896			
+unmapped_reaction:MAR02340	transport	unmapped_reaction	MAR02340			
+unmapped_reaction:MAR02592	transport	unmapped_reaction	MAR02592			
+unmapped_reaction:MAR02596	transport	unmapped_reaction	MAR02596			
+unmapped_reaction:MAR02600	transport	unmapped_reaction	MAR02600			
+unmapped_reaction:MAR02603	transport	unmapped_reaction	MAR02603			
+unmapped_reaction:MAR02606	transport	unmapped_reaction	MAR02606			
+unmapped_reaction:MAR02609	transport	unmapped_reaction	MAR02609			
+unmapped_reaction:MAR02612	transport	unmapped_reaction	MAR02612			
+unmapped_reaction:MAR02616	transport	unmapped_reaction	MAR02616			
+unmapped_reaction:MAR02621	transport	unmapped_reaction	MAR02621			
+unmapped_reaction:MAR02624	transport	unmapped_reaction	MAR02624			
+unmapped_reaction:MAR02629	transport	unmapped_reaction	MAR02629			
+unmapped_reaction:MAR02634	transport	unmapped_reaction	MAR02634			
+unmapped_reaction:MAR02638	transport	unmapped_reaction	MAR02638			
+unmapped_reaction:MAR02644	transport	unmapped_reaction	MAR02644			
+unmapped_reaction:MAR02649	transport	unmapped_reaction	MAR02649			
+unmapped_reaction:MAR02652	transport	unmapped_reaction	MAR02652			
+unmapped_reaction:MAR02655	transport	unmapped_reaction	MAR02655			
+unmapped_reaction:MAR02658	transport	unmapped_reaction	MAR02658			
+unmapped_reaction:MAR02661	transport	unmapped_reaction	MAR02661			
+unmapped_reaction:MAR02664	transport	unmapped_reaction	MAR02664			
+unmapped_reaction:MAR02667	transport	unmapped_reaction	MAR02667			
+unmapped_reaction:MAR02670	transport	unmapped_reaction	MAR02670			
+unmapped_reaction:MAR02673	transport	unmapped_reaction	MAR02673			
+unmapped_reaction:MAR02676	transport	unmapped_reaction	MAR02676			
+unmapped_reaction:MAR02679	transport	unmapped_reaction	MAR02679			
+unmapped_reaction:MAR02682	transport	unmapped_reaction	MAR02682			
+unmapped_reaction:MAR02685	transport	unmapped_reaction	MAR02685			
+unmapped_reaction:MAR02688	transport	unmapped_reaction	MAR02688			
+unmapped_reaction:MAR02691	transport	unmapped_reaction	MAR02691			
+unmapped_reaction:MAR02695	transport	unmapped_reaction	MAR02695			
+unmapped_reaction:MAR02700	transport	unmapped_reaction	MAR02700			
+unmapped_reaction:MAR02703	transport	unmapped_reaction	MAR02703			
+unmapped_reaction:MAR02706	transport	unmapped_reaction	MAR02706			
+unmapped_reaction:MAR02709	transport	unmapped_reaction	MAR02709			
+unmapped_reaction:MAR02712	transport	unmapped_reaction	MAR02712			
+unmapped_reaction:MAR02715	transport	unmapped_reaction	MAR02715			
+unmapped_reaction:MAR02718	transport	unmapped_reaction	MAR02718			
+unmapped_reaction:MAR02722	transport	unmapped_reaction	MAR02722			
+unmapped_reaction:MAR02727	transport	unmapped_reaction	MAR02727			
+unmapped_reaction:MAR02731	transport	unmapped_reaction	MAR02731			
+unmapped_reaction:MAR02734	transport	unmapped_reaction	MAR02734			
+unmapped_reaction:MAR02737	transport	unmapped_reaction	MAR02737			
+unmapped_reaction:MAR02740	transport	unmapped_reaction	MAR02740			
+unmapped_reaction:MAR02744	transport	unmapped_reaction	MAR02744			
+unmapped_reaction:MAR02748	transport	unmapped_reaction	MAR02748			
+unmapped_reaction:MAR02753	transport	unmapped_reaction	MAR02753			
+unmapped_reaction:MAR02757	transport	unmapped_reaction	MAR02757			
+unmapped_reaction:MAR02760	transport	unmapped_reaction	MAR02760			
+unmapped_reaction:MAR02764	transport	unmapped_reaction	MAR02764			
+unmapped_reaction:MAR02769	transport	unmapped_reaction	MAR02769			
+unmapped_reaction:MAR02772	transport	unmapped_reaction	MAR02772			
+unmapped_reaction:MAR02775	transport	unmapped_reaction	MAR02775			
+unmapped_reaction:MAR02778	transport	unmapped_reaction	MAR02778			
+unmapped_reaction:MAR02783	transport	unmapped_reaction	MAR02783			
+unmapped_reaction:MAR02787	transport	unmapped_reaction	MAR02787			
+unmapped_reaction:MAR02789	transport	unmapped_reaction	MAR02789			
+unmapped_reaction:MAR02791	transport	unmapped_reaction	MAR02791			
+unmapped_reaction:MAR02793	transport	unmapped_reaction	MAR02793			
+unmapped_reaction:MAR02795	transport	unmapped_reaction	MAR02795			
+unmapped_reaction:MAR02797	transport	unmapped_reaction	MAR02797			
+unmapped_reaction:MAR02799	transport	unmapped_reaction	MAR02799			
+unmapped_reaction:MAR02801	transport	unmapped_reaction	MAR02801			
+unmapped_reaction:MAR02805	transport	unmapped_reaction	MAR02805			
+unmapped_reaction:MAR02807	transport	unmapped_reaction	MAR02807			
+unmapped_reaction:MAR02811	transport	unmapped_reaction	MAR02811			
+unmapped_reaction:MAR02813	transport	unmapped_reaction	MAR02813			
+unmapped_reaction:MAR02815	transport	unmapped_reaction	MAR02815			
+unmapped_reaction:MAR02817	transport	unmapped_reaction	MAR02817			
+unmapped_reaction:MAR02821	transport	unmapped_reaction	MAR02821			
+unmapped_reaction:MAR02823	transport	unmapped_reaction	MAR02823			
+unmapped_reaction:MAR02825	transport	unmapped_reaction	MAR02825			
+unmapped_reaction:MAR02829	transport	unmapped_reaction	MAR02829			
+unmapped_reaction:MAR02831	transport	unmapped_reaction	MAR02831			
+unmapped_reaction:MAR02833	transport	unmapped_reaction	MAR02833			
+unmapped_reaction:MAR02835	transport	unmapped_reaction	MAR02835			
+unmapped_reaction:MAR02837	transport	unmapped_reaction	MAR02837			
+unmapped_reaction:MAR02839	transport	unmapped_reaction	MAR02839			
+unmapped_reaction:MAR02841	transport	unmapped_reaction	MAR02841			
+unmapped_reaction:MAR02843	transport	unmapped_reaction	MAR02843			
+unmapped_reaction:MAR02845	transport	unmapped_reaction	MAR02845			
+unmapped_reaction:MAR02847	transport	unmapped_reaction	MAR02847			
+unmapped_reaction:MAR02849	transport	unmapped_reaction	MAR02849			
+unmapped_reaction:MAR02851	transport	unmapped_reaction	MAR02851			
+unmapped_reaction:MAR02853	transport	unmapped_reaction	MAR02853			
+unmapped_reaction:MAR02855	transport	unmapped_reaction	MAR02855			
+unmapped_reaction:MAR02857	transport	unmapped_reaction	MAR02857			
+unmapped_reaction:MAR02861	transport	unmapped_reaction	MAR02861			
+unmapped_reaction:MAR02863	transport	unmapped_reaction	MAR02863			
+unmapped_reaction:MAR02865	transport	unmapped_reaction	MAR02865			
+unmapped_reaction:MAR02867	transport	unmapped_reaction	MAR02867			
+unmapped_reaction:MAR02869	transport	unmapped_reaction	MAR02869			
+unmapped_reaction:MAR02871	transport	unmapped_reaction	MAR02871			
+unmapped_reaction:MAR02873	transport	unmapped_reaction	MAR02873			
+unmapped_reaction:MAR02875	transport	unmapped_reaction	MAR02875			
+unmapped_reaction:MAR02878	transport	unmapped_reaction	MAR02878			
+unmapped_reaction:MAR02880	transport	unmapped_reaction	MAR02880			
+unmapped_reaction:MAR02884	transport	unmapped_reaction	MAR02884			
+unmapped_reaction:MAR02888	transport	unmapped_reaction	MAR02888			
+unmapped_reaction:MAR02892	transport	unmapped_reaction	MAR02892			
+unmapped_reaction:MAR02896	transport	unmapped_reaction	MAR02896			
+unmapped_reaction:MAR02898	transport	unmapped_reaction	MAR02898			
+unmapped_reaction:MAR02900	transport	unmapped_reaction	MAR02900			
+unmapped_reaction:MAR02902	transport	unmapped_reaction	MAR02902			
+unmapped_reaction:MAR02904	transport	unmapped_reaction	MAR02904			
+unmapped_reaction:MAR02907	transport	unmapped_reaction	MAR02907			
+unmapped_reaction:MAR02910	transport	unmapped_reaction	MAR02910			
+unmapped_reaction:MAR02913	transport	unmapped_reaction	MAR02913			
+unmapped_reaction:MAR02916	transport	unmapped_reaction	MAR02916			
+unmapped_reaction:MAR02919	transport	unmapped_reaction	MAR02919			
+unmapped_reaction:MAR02922	transport	unmapped_reaction	MAR02922			
+unmapped_reaction:MAR02925	transport	unmapped_reaction	MAR02925			
+unmapped_reaction:MAR02928	transport	unmapped_reaction	MAR02928			
+unmapped_reaction:MAR02931	transport	unmapped_reaction	MAR02931			
+unmapped_reaction:MAR03027	transport	unmapped_reaction	MAR03027			
+unmapped_reaction:MAR03033	transport	unmapped_reaction	MAR03033			
+unmapped_reaction:MAR03035	transport	unmapped_reaction	MAR03035			
+unmapped_reaction:MAR03520	transport	unmapped_reaction	MAR03520			
+unmapped_reaction:MAR04438	transport	unmapped_reaction	MAR04438			
+unmapped_reaction:MAR04439	transport	unmapped_reaction	MAR04439			
+unmapped_reaction:MAR04443	transport	unmapped_reaction	MAR04443			
+unmapped_reaction:MAR04479	transport	unmapped_reaction	MAR04479			
+unmapped_reaction:MAR04515	transport	unmapped_reaction	MAR04515			
+unmapped_reaction:MAR04566	transport	unmapped_reaction	MAR04566			
+unmapped_reaction:MAR04578	transport	unmapped_reaction	MAR04578			
+unmapped_reaction:MAR04616	transport	unmapped_reaction	MAR04616			
+unmapped_reaction:MAR04661	transport	unmapped_reaction	MAR04661			
+unmapped_reaction:MAR04728	transport	unmapped_reaction	MAR04728			
+unmapped_reaction:MAR04783	transport	unmapped_reaction	MAR04783			
+unmapped_reaction:MAR04807	transport	unmapped_reaction	MAR04807			
+unmapped_reaction:MAR04809	transport	unmapped_reaction	MAR04809			
+unmapped_reaction:MAR04813	transport	unmapped_reaction	MAR04813			
+unmapped_reaction:MAR05103	transport	unmapped_reaction	MAR05103			
+unmapped_reaction:MAR06485	transport	unmapped_reaction	MAR06485			
+unmapped_reaction:MAR06487	transport	unmapped_reaction	MAR06487			
+unmapped_reaction:MAR06489	transport	unmapped_reaction	MAR06489			
+unmapped_reaction:MAR06491	transport	unmapped_reaction	MAR06491			
+unmapped_reaction:MAR06493	transport	unmapped_reaction	MAR06493			
+unmapped_reaction:MAR06498	transport	unmapped_reaction	MAR06498			
+unmapped_reaction:MAR06499	transport	unmapped_reaction	MAR06499			
+unmapped_reaction:MAR06502	transport	unmapped_reaction	MAR06502			
+unmapped_reaction:MAR06503	transport	unmapped_reaction	MAR06503			
+unmapped_reaction:MAR06528	transport	unmapped_reaction	MAR06528			
+unmapped_reaction:MAR06538	transport	unmapped_reaction	MAR06538			
+unmapped_reaction:MAR06586	transport	unmapped_reaction	MAR06586			
+unmapped_reaction:MAR06593	transport	unmapped_reaction	MAR06593			
+unmapped_reaction:MAR06599	transport	unmapped_reaction	MAR06599			
+unmapped_reaction:MAR06688	transport	unmapped_reaction	MAR06688			
+unmapped_reaction:MAR06689	transport	unmapped_reaction	MAR06689			
+unmapped_reaction:MAR06724	transport	unmapped_reaction	MAR06724			
+unmapped_reaction:MAR06769	transport	unmapped_reaction	MAR06769			
+unmapped_reaction:MAR06773	transport	unmapped_reaction	MAR06773			
+unmapped_reaction:MAR06805	transport	unmapped_reaction	MAR06805			
+unmapped_reaction:MAR06821	transport	unmapped_reaction	MAR06821			
+unmapped_reaction:MAR06825	transport	unmapped_reaction	MAR06825			
+unmapped_reaction:MAR08418	transport	unmapped_reaction	MAR08418			
+unmapped_reaction:MAR11898	transport	unmapped_reaction	MAR11898			
+unmapped_reaction:MAR11899	transport	unmapped_reaction	MAR11899			
+unmapped_reaction:MAR12040	transport	unmapped_reaction	MAR12040			
+unmapped_reaction:MAR12309	transport	unmapped_reaction	MAR12309			
+unmapped_reaction:MAR12310	transport	unmapped_reaction	MAR12310			
+unmapped_reaction:MAR12313	transport	unmapped_reaction	MAR12313			
+unmapped_reaction:MAR12314	transport	unmapped_reaction	MAR12314			
+unmapped_reaction:MAR12316	transport	unmapped_reaction	MAR12316			
+unmapped_reaction:MAR12317	transport	unmapped_reaction	MAR12317			
+unmapped_reaction:MAR12320	transport	unmapped_reaction	MAR12320			
+unmapped_reaction:MAR12323	transport	unmapped_reaction	MAR12323			
+unmapped_reaction:MAR12324	transport	unmapped_reaction	MAR12324			
+unmapped_reaction:MAR12326	transport	unmapped_reaction	MAR12326			
+unmapped_reaction:MAR12327	transport	unmapped_reaction	MAR12327			
+unmapped_reaction:MAR12330	transport	unmapped_reaction	MAR12330			
+unmapped_reaction:MAR12331	transport	unmapped_reaction	MAR12331			
+unmapped_reaction:MAR12332	transport	unmapped_reaction	MAR12332			
+unmapped_reaction:MAR12334	transport	unmapped_reaction	MAR12334			
+unmapped_reaction:MAR12336	transport	unmapped_reaction	MAR12336			
+unmapped_reaction:MAR12338	transport	unmapped_reaction	MAR12338			
+unmapped_reaction:MAR12341	transport	unmapped_reaction	MAR12341			
+unmapped_reaction:MAR12344	transport	unmapped_reaction	MAR12344			
+unmapped_reaction:MAR12345	transport	unmapped_reaction	MAR12345			
+unmapped_reaction:MAR12346	transport	unmapped_reaction	MAR12346			
+unmapped_reaction:MAR12348	transport	unmapped_reaction	MAR12348			
+unmapped_reaction:MAR12350	transport	unmapped_reaction	MAR12350			
+unmapped_reaction:MAR12351	transport	unmapped_reaction	MAR12351			
+unmapped_reaction:MAR12352	transport	unmapped_reaction	MAR12352			
+unmapped_reaction:MAR12353	transport	unmapped_reaction	MAR12353			
+unmapped_reaction:MAR12354	transport	unmapped_reaction	MAR12354			
+unmapped_reaction:MAR12356	transport	unmapped_reaction	MAR12356			
+unmapped_reaction:MAR12358	transport	unmapped_reaction	MAR12358			
+unmapped_reaction:MAR12359	transport	unmapped_reaction	MAR12359			
+unmapped_reaction:MAR12361	transport	unmapped_reaction	MAR12361			
+unmapped_reaction:MAR12362	transport	unmapped_reaction	MAR12362			
+unmapped_reaction:MAR12364	transport	unmapped_reaction	MAR12364			
+unmapped_reaction:MAR12365	transport	unmapped_reaction	MAR12365			
+unmapped_reaction:MAR12366	transport	unmapped_reaction	MAR12366			
+unmapped_reaction:MAR12368	transport	unmapped_reaction	MAR12368			
+unmapped_reaction:MAR12370	transport	unmapped_reaction	MAR12370			
+unmapped_reaction:MAR12373	transport	unmapped_reaction	MAR12373			
+unmapped_reaction:MAR12374	transport	unmapped_reaction	MAR12374			
+unmapped_reaction:MAR12376	transport	unmapped_reaction	MAR12376			
+unmapped_reaction:MAR12377	transport	unmapped_reaction	MAR12377			
+unmapped_reaction:MAR12378	transport	unmapped_reaction	MAR12378			
+unmapped_reaction:MAR12380	transport	unmapped_reaction	MAR12380			
+unmapped_reaction:MAR12383	transport	unmapped_reaction	MAR12383			
+unmapped_reaction:MAR12384	transport	unmapped_reaction	MAR12384			
+unmapped_reaction:MAR12385	transport	unmapped_reaction	MAR12385			
+unmapped_reaction:MAR12388	transport	unmapped_reaction	MAR12388			
+unmapped_reaction:MAR12389	transport	unmapped_reaction	MAR12389			
+unmapped_reaction:MAR12391	transport	unmapped_reaction	MAR12391			
+unmapped_reaction:MAR12394	transport	unmapped_reaction	MAR12394			
+unmapped_reaction:MAR12395	transport	unmapped_reaction	MAR12395			
+unmapped_reaction:MAR12396	transport	unmapped_reaction	MAR12396			
+unmapped_reaction:MAR12399	transport	unmapped_reaction	MAR12399			
+unmapped_reaction:MAR12400	transport	unmapped_reaction	MAR12400			
+unmapped_reaction:MAR12401	transport	unmapped_reaction	MAR12401			
+unmapped_reaction:MAR12402	transport	unmapped_reaction	MAR12402			
+unmapped_reaction:MAR12405	transport	unmapped_reaction	MAR12405			
+unmapped_reaction:MAR12407	transport	unmapped_reaction	MAR12407			
+unmapped_reaction:MAR12408	transport	unmapped_reaction	MAR12408			
+unmapped_reaction:MAR12410	transport	unmapped_reaction	MAR12410			
+unmapped_reaction:MAR12411	transport	unmapped_reaction	MAR12411			
+unmapped_reaction:MAR12413	transport	unmapped_reaction	MAR12413			
+unmapped_reaction:MAR12415	transport	unmapped_reaction	MAR12415			
+unmapped_reaction:MAR12416	transport	unmapped_reaction	MAR12416			
+unmapped_reaction:MAR12418	transport	unmapped_reaction	MAR12418			
+unmapped_reaction:MAR12419	transport	unmapped_reaction	MAR12419			
+unmapped_reaction:MAR12420	transport	unmapped_reaction	MAR12420			
+unmapped_reaction:MAR12422	transport	unmapped_reaction	MAR12422			
+unmapped_reaction:MAR12424	transport	unmapped_reaction	MAR12424			
+unmapped_reaction:MAR12426	transport	unmapped_reaction	MAR12426			
+unmapped_reaction:MAR12428	transport	unmapped_reaction	MAR12428			
+unmapped_reaction:MAR12429	transport	unmapped_reaction	MAR12429			
+unmapped_reaction:MAR12431	transport	unmapped_reaction	MAR12431			
+unmapped_reaction:MAR12433	transport	unmapped_reaction	MAR12433			
+unmapped_reaction:MAR12435	transport	unmapped_reaction	MAR12435			
+unmapped_reaction:MAR12438	transport	unmapped_reaction	MAR12438			
+unmapped_reaction:MAR12441	transport	unmapped_reaction	MAR12441			
+unmapped_reaction:MAR12442	transport	unmapped_reaction	MAR12442			
+unmapped_reaction:MAR12445	transport	unmapped_reaction	MAR12445			
+unmapped_reaction:MAR12447	transport	unmapped_reaction	MAR12447			
+unmapped_reaction:MAR12448	transport	unmapped_reaction	MAR12448			
+unmapped_reaction:MAR12450	transport	unmapped_reaction	MAR12450			
+unmapped_reaction:MAR12451	transport	unmapped_reaction	MAR12451			
+unmapped_reaction:MAR12452	transport	unmapped_reaction	MAR12452			
+unmapped_reaction:MAR12454	transport	unmapped_reaction	MAR12454			
+unmapped_reaction:MAR12456	transport	unmapped_reaction	MAR12456			
+unmapped_reaction:MAR12458	transport	unmapped_reaction	MAR12458			
+unmapped_reaction:MAR12459	transport	unmapped_reaction	MAR12459			
+unmapped_reaction:MAR12460	transport	unmapped_reaction	MAR12460			
+unmapped_reaction:MAR12463	transport	unmapped_reaction	MAR12463			
+unmapped_reaction:MAR12464	transport	unmapped_reaction	MAR12464			
+unmapped_reaction:MAR12465	transport	unmapped_reaction	MAR12465			
+unmapped_reaction:MAR12466	transport	unmapped_reaction	MAR12466			
+unmapped_reaction:MAR12467	transport	unmapped_reaction	MAR12467			
+unmapped_reaction:MAR12469	transport	unmapped_reaction	MAR12469			
+unmapped_reaction:MAR12470	transport	unmapped_reaction	MAR12470			
+unmapped_reaction:MAR12471	transport	unmapped_reaction	MAR12471			
+unmapped_reaction:MAR12473	transport	unmapped_reaction	MAR12473			
+unmapped_reaction:MAR12476	transport	unmapped_reaction	MAR12476			
+unmapped_reaction:MAR12478	transport	unmapped_reaction	MAR12478			
+unmapped_reaction:MAR12480	transport	unmapped_reaction	MAR12480			
+unmapped_reaction:MAR12482	transport	unmapped_reaction	MAR12482			
+unmapped_reaction:MAR12483	transport	unmapped_reaction	MAR12483			
+unmapped_reaction:MAR12485	transport	unmapped_reaction	MAR12485			
+unmapped_reaction:MAR12486	transport	unmapped_reaction	MAR12486			
+unmapped_reaction:MAR12488	transport	unmapped_reaction	MAR12488			
+unmapped_reaction:MAR12490	transport	unmapped_reaction	MAR12490			
+unmapped_reaction:MAR12491	transport	unmapped_reaction	MAR12491			
+unmapped_reaction:MAR12493	transport	unmapped_reaction	MAR12493			
+unmapped_reaction:MAR12494	transport	unmapped_reaction	MAR12494			
+unmapped_reaction:MAR12496	transport	unmapped_reaction	MAR12496			
+unmapped_reaction:MAR12498	transport	unmapped_reaction	MAR12498			
+unmapped_reaction:MAR12501	transport	unmapped_reaction	MAR12501			
+unmapped_reaction:MAR12502	transport	unmapped_reaction	MAR12502			
+unmapped_reaction:MAR12504	transport	unmapped_reaction	MAR12504			
+unmapped_reaction:MAR12505	transport	unmapped_reaction	MAR12505			
+unmapped_reaction:MAR12507	transport	unmapped_reaction	MAR12507			
+unmapped_reaction:MAR12508	transport	unmapped_reaction	MAR12508			
+unmapped_reaction:MAR12509	transport	unmapped_reaction	MAR12509			
+unmapped_reaction:MAR12510	transport	unmapped_reaction	MAR12510			
+unmapped_reaction:MAR12513	transport	unmapped_reaction	MAR12513			
+unmapped_reaction:MAR12518	transport	unmapped_reaction	MAR12518			
+unmapped_reaction:MAR12522	transport	unmapped_reaction	MAR12522			
+unmapped_reaction:MAR12524	transport	unmapped_reaction	MAR12524			
+unmapped_reaction:MAR12525	transport	unmapped_reaction	MAR12525			
+unmapped_reaction:MAR12526	transport	unmapped_reaction	MAR12526			
+unmapped_reaction:MAR12527	transport	unmapped_reaction	MAR12527			
+unmapped_reaction:MAR12529	transport	unmapped_reaction	MAR12529			
+unmapped_reaction:MAR12530	transport	unmapped_reaction	MAR12530			
+unmapped_reaction:MAR12532	transport	unmapped_reaction	MAR12532			
+unmapped_reaction:MAR12534	transport	unmapped_reaction	MAR12534			
+unmapped_reaction:MAR12536	transport	unmapped_reaction	MAR12536			
+unmapped_reaction:MAR12546	transport	unmapped_reaction	MAR12546			
+unmapped_reaction:MAR12548	transport	unmapped_reaction	MAR12548			
+unmapped_reaction:MAR12550	transport	unmapped_reaction	MAR12550			
+unmapped_reaction:MAR12551	transport	unmapped_reaction	MAR12551			
+unmapped_reaction:MAR12553	transport	unmapped_reaction	MAR12553			
+unmapped_reaction:MAR12554	transport	unmapped_reaction	MAR12554			
+unmapped_reaction:MAR12555	transport	unmapped_reaction	MAR12555			
+unmapped_reaction:MAR12560	transport	unmapped_reaction	MAR12560			
+unmapped_reaction:MAR12563	transport	unmapped_reaction	MAR12563			
+unmapped_reaction:MAR12565	transport	unmapped_reaction	MAR12565			
+unmapped_reaction:MAR12566	transport	unmapped_reaction	MAR12566			
+unmapped_reaction:MAR12568	transport	unmapped_reaction	MAR12568			
+unmapped_reaction:MAR12570	transport	unmapped_reaction	MAR12570			
+unmapped_reaction:MAR12571	transport	unmapped_reaction	MAR12571			
+unmapped_reaction:MAR12573	transport	unmapped_reaction	MAR12573			
+unmapped_reaction:MAR12574	transport	unmapped_reaction	MAR12574			
+unmapped_reaction:MAR12722	transport	unmapped_reaction	MAR12722			
+unmapped_reaction:MAR12723	transport	unmapped_reaction	MAR12723			
+unmapped_reaction:MAR12725	transport	unmapped_reaction	MAR12725			
+unmapped_reaction:MAR12726	transport	unmapped_reaction	MAR12726			
+unmapped_reaction:MAR12727	transport	unmapped_reaction	MAR12727			
+unmapped_reaction:MAR12729	transport	unmapped_reaction	MAR12729			
+unmapped_reaction:MAR12730	transport	unmapped_reaction	MAR12730			
+unmapped_reaction:MAR12731	transport	unmapped_reaction	MAR12731			
+unmapped_reaction:MAR12733	transport	unmapped_reaction	MAR12733			
+unmapped_reaction:MAR12734	transport	unmapped_reaction	MAR12734			
+unmapped_reaction:MAR12735	transport	unmapped_reaction	MAR12735			
+unmapped_reaction:MAR12742	transport	unmapped_reaction	MAR12742			
+unmapped_reaction:MAR12743	transport	unmapped_reaction	MAR12743			
+unmapped_reaction:MAR12750	transport	unmapped_reaction	MAR12750			
+unmapped_reaction:MAR12751	transport	unmapped_reaction	MAR12751			
+unmapped_reaction:MAR12752	transport	unmapped_reaction	MAR12752			
+unmapped_reaction:MAR12754	transport	unmapped_reaction	MAR12754			
+unmapped_reaction:MAR12755	transport	unmapped_reaction	MAR12755			
+unmapped_reaction:MAR12757	transport	unmapped_reaction	MAR12757			
+unmapped_reaction:MAR12759	transport	unmapped_reaction	MAR12759			
+unmapped_reaction:MAR12762	transport	unmapped_reaction	MAR12762			
+unmapped_reaction:MAR12764	transport	unmapped_reaction	MAR12764			
+unmapped_reaction:MAR12766	transport	unmapped_reaction	MAR12766			
+unmapped_reaction:MAR12768	transport	unmapped_reaction	MAR12768			
+unmapped_reaction:MAR12769	transport	unmapped_reaction	MAR12769			
+unmapped_reaction:MAR12771	transport	unmapped_reaction	MAR12771			
+unmapped_reaction:MAR12772	transport	unmapped_reaction	MAR12772			
+unmapped_reaction:MAR12773	transport	unmapped_reaction	MAR12773			
+unmapped_reaction:MAR12783	transport	unmapped_reaction	MAR12783			
+unmapped_reaction:MAR12784	transport	unmapped_reaction	MAR12784			
+unmapped_reaction:MAR12785	transport	unmapped_reaction	MAR12785			
+unmapped_reaction:MAR12787	transport	unmapped_reaction	MAR12787			
+unmapped_reaction:MAR12788	transport	unmapped_reaction	MAR12788			
+unmapped_reaction:MAR12789	transport	unmapped_reaction	MAR12789			
+unmapped_reaction:MAR12791	transport	unmapped_reaction	MAR12791			
+unmapped_reaction:MAR12795	transport	unmapped_reaction	MAR12795			
+unmapped_reaction:MAR12798	transport	unmapped_reaction	MAR12798			
+unmapped_reaction:MAR12799	transport	unmapped_reaction	MAR12799			
+unmapped_reaction:MAR12800	transport	unmapped_reaction	MAR12800			
+unmapped_reaction:MAR12804	transport	unmapped_reaction	MAR12804			
+unmapped_reaction:MAR12805	transport	unmapped_reaction	MAR12805			
+unmapped_reaction:MAR12806	transport	unmapped_reaction	MAR12806			
+unmapped_reaction:MAR12807	transport	unmapped_reaction	MAR12807			
+unmapped_reaction:MAR12810	transport	unmapped_reaction	MAR12810			
+unmapped_reaction:MAR12814	transport	unmapped_reaction	MAR12814			
+unmapped_reaction:MAR12819	transport	unmapped_reaction	MAR12819			
+unmapped_reaction:MAR12820	transport	unmapped_reaction	MAR12820			
+unmapped_reaction:MAR12823	transport	unmapped_reaction	MAR12823			
+unmapped_reaction:MAR12824	transport	unmapped_reaction	MAR12824			
+unmapped_reaction:MAR12825	transport	unmapped_reaction	MAR12825			
+unmapped_reaction:MAR12826	transport	unmapped_reaction	MAR12826			
+unmapped_reaction:MAR12827	transport	unmapped_reaction	MAR12827			
+unmapped_reaction:MAR12834	transport	unmapped_reaction	MAR12834			
+unmapped_reaction:MAR12835	transport	unmapped_reaction	MAR12835			
+unmapped_reaction:MAR12837	transport	unmapped_reaction	MAR12837			
+unmapped_reaction:MAR12838	transport	unmapped_reaction	MAR12838			
+unmapped_reaction:MAR12840	transport	unmapped_reaction	MAR12840			
+unmapped_reaction:MAR12846	transport	unmapped_reaction	MAR12846			
+unmapped_reaction:MAR12847	transport	unmapped_reaction	MAR12847			
+unmapped_reaction:MAR12849	transport	unmapped_reaction	MAR12849			
+unmapped_reaction:MAR12850	transport	unmapped_reaction	MAR12850			
+unmapped_reaction:MAR12851	transport	unmapped_reaction	MAR12851			
+unmapped_reaction:MAR12852	transport	unmapped_reaction	MAR12852			
+unmapped_reaction:MAR12853	transport	unmapped_reaction	MAR12853			
+unmapped_reaction:MAR12855	transport	unmapped_reaction	MAR12855			
+unmapped_reaction:MAR12858	transport	unmapped_reaction	MAR12858			
+unmapped_reaction:MAR12859	transport	unmapped_reaction	MAR12859			
+unmapped_reaction:MAR12861	transport	unmapped_reaction	MAR12861			
+unmapped_reaction:MAR12863	transport	unmapped_reaction	MAR12863			
+unmapped_reaction:MAR12865	transport	unmapped_reaction	MAR12865			
+unmapped_reaction:MAR12866	transport	unmapped_reaction	MAR12866			
+unmapped_reaction:MAR12867	transport	unmapped_reaction	MAR12867			
+unmapped_reaction:MAR12868	transport	unmapped_reaction	MAR12868			
+unmapped_reaction:MAR12870	transport	unmapped_reaction	MAR12870			
+unmapped_reaction:MAR12871	transport	unmapped_reaction	MAR12871			
+unmapped_reaction:MAR12872	transport	unmapped_reaction	MAR12872			
+unmapped_reaction:MAR12875	transport	unmapped_reaction	MAR12875			
+unmapped_reaction:MAR12876	transport	unmapped_reaction	MAR12876			
+unmapped_reaction:MAR12877	transport	unmapped_reaction	MAR12877			
+unmapped_reaction:MAR12878	transport	unmapped_reaction	MAR12878			
+unmapped_reaction:MAR12879	transport	unmapped_reaction	MAR12879			
+unmapped_reaction:MAR12880	transport	unmapped_reaction	MAR12880			
+unmapped_reaction:MAR12881	transport	unmapped_reaction	MAR12881			
+unmapped_reaction:MAR12882	transport	unmapped_reaction	MAR12882			
+unmapped_reaction:MAR12883	transport	unmapped_reaction	MAR12883			
+unmapped_reaction:MAR12884	transport	unmapped_reaction	MAR12884			
+unmapped_reaction:MAR12885	transport	unmapped_reaction	MAR12885			
+unmapped_reaction:MAR12886	transport	unmapped_reaction	MAR12886			
+unmapped_reaction:MAR12887	transport	unmapped_reaction	MAR12887			
+unmapped_reaction:MAR12888	transport	unmapped_reaction	MAR12888			
+unmapped_reaction:MAR12889	transport	unmapped_reaction	MAR12889			
+unmapped_reaction:MAR12890	transport	unmapped_reaction	MAR12890			
+unmapped_reaction:MAR12891	transport	unmapped_reaction	MAR12891			
+unmapped_reaction:MAR12892	transport	unmapped_reaction	MAR12892			
+unmapped_reaction:MAR12893	transport	unmapped_reaction	MAR12893			
+unmapped_reaction:MAR12894	transport	unmapped_reaction	MAR12894			
+unmapped_reaction:MAR12895	transport	unmapped_reaction	MAR12895			
+unmapped_reaction:MAR12896	transport	unmapped_reaction	MAR12896			
+unmapped_reaction:MAR12897	transport	unmapped_reaction	MAR12897			
+unmapped_reaction:MAR12898	transport	unmapped_reaction	MAR12898			
+unmapped_reaction:MAR12899	transport	unmapped_reaction	MAR12899			
+unmapped_reaction:MAR12900	transport	unmapped_reaction	MAR12900			
+unmapped_reaction:MAR12901	transport	unmapped_reaction	MAR12901			
+unmapped_reaction:MAR12902	transport	unmapped_reaction	MAR12902			
+unmapped_reaction:MAR12903	transport	unmapped_reaction	MAR12903			
+unmapped_reaction:MAR12904	transport	unmapped_reaction	MAR12904			
+unmapped_reaction:MAR12905	transport	unmapped_reaction	MAR12905			
+unmapped_reaction:MAR12906	transport	unmapped_reaction	MAR12906			
+unmapped_reaction:MAR12907	transport	unmapped_reaction	MAR12907			
+unmapped_reaction:MAR12908	transport	unmapped_reaction	MAR12908			
+unmapped_reaction:MAR12909	transport	unmapped_reaction	MAR12909			
+unmapped_reaction:MAR12910	transport	unmapped_reaction	MAR12910			
+unmapped_reaction:MAR12911	transport	unmapped_reaction	MAR12911			
+unmapped_reaction:MAR12912	transport	unmapped_reaction	MAR12912			
+unmapped_reaction:MAR12913	transport	unmapped_reaction	MAR12913			
+unmapped_reaction:MAR12914	transport	unmapped_reaction	MAR12914			
+unmapped_reaction:MAR12915	transport	unmapped_reaction	MAR12915			
+unmapped_reaction:MAR12916	transport	unmapped_reaction	MAR12916			
+unmapped_reaction:MAR12917	transport	unmapped_reaction	MAR12917			
+unmapped_reaction:MAR12918	transport	unmapped_reaction	MAR12918			
+unmapped_reaction:MAR12919	transport	unmapped_reaction	MAR12919			
+unmapped_reaction:MAR12920	transport	unmapped_reaction	MAR12920			
+unmapped_reaction:MAR12921	transport	unmapped_reaction	MAR12921			
+unmapped_reaction:MAR12922	transport	unmapped_reaction	MAR12922			
+unmapped_reaction:MAR12923	transport	unmapped_reaction	MAR12923			
+unmapped_reaction:MAR12924	transport	unmapped_reaction	MAR12924			
+unmapped_reaction:MAR12925	transport	unmapped_reaction	MAR12925			
+unmapped_reaction:MAR12926	transport	unmapped_reaction	MAR12926			
+unmapped_reaction:MAR12927	transport	unmapped_reaction	MAR12927			
+unmapped_reaction:MAR12928	transport	unmapped_reaction	MAR12928			
+unmapped_reaction:MAR12929	transport	unmapped_reaction	MAR12929			
+unmapped_reaction:MAR12930	transport	unmapped_reaction	MAR12930			
+unmapped_reaction:MAR12931	transport	unmapped_reaction	MAR12931			
+unmapped_reaction:MAR12932	transport	unmapped_reaction	MAR12932			
+unmapped_reaction:MAR12933	transport	unmapped_reaction	MAR12933			
+unmapped_reaction:MAR12934	transport	unmapped_reaction	MAR12934			
+unmapped_reaction:MAR12935	transport	unmapped_reaction	MAR12935			
+unmapped_reaction:MAR12936	transport	unmapped_reaction	MAR12936			
+unmapped_reaction:MAR12937	transport	unmapped_reaction	MAR12937			
+unmapped_reaction:MAR12938	transport	unmapped_reaction	MAR12938			
+unmapped_reaction:MAR12939	transport	unmapped_reaction	MAR12939			
+unmapped_reaction:MAR12940	transport	unmapped_reaction	MAR12940			
+unmapped_reaction:MAR12941	transport	unmapped_reaction	MAR12941			
+unmapped_reaction:MAR12942	transport	unmapped_reaction	MAR12942			
+unmapped_reaction:MAR12943	transport	unmapped_reaction	MAR12943			
+unmapped_reaction:MAR12944	transport	unmapped_reaction	MAR12944			
+unmapped_reaction:MAR12945	transport	unmapped_reaction	MAR12945			
+unmapped_reaction:MAR12946	transport	unmapped_reaction	MAR12946			
+unmapped_reaction:MAR12947	transport	unmapped_reaction	MAR12947			
+unmapped_reaction:MAR12948	transport	unmapped_reaction	MAR12948			
+unmapped_reaction:MAR12949	transport	unmapped_reaction	MAR12949			
+unmapped_reaction:MAR12950	transport	unmapped_reaction	MAR12950			
+unmapped_reaction:MAR12951	transport	unmapped_reaction	MAR12951			
+unmapped_reaction:MAR12952	transport	unmapped_reaction	MAR12952			
+unmapped_reaction:MAR12953	transport	unmapped_reaction	MAR12953			
+unmapped_reaction:MAR12954	transport	unmapped_reaction	MAR12954			
+unmapped_reaction:MAR12955	transport	unmapped_reaction	MAR12955			
+unmapped_reaction:MAR12956	transport	unmapped_reaction	MAR12956			
+unmapped_reaction:MAR12957	transport	unmapped_reaction	MAR12957			
+unmapped_reaction:MAR12958	transport	unmapped_reaction	MAR12958			
+unmapped_reaction:MAR12959	transport	unmapped_reaction	MAR12959			
+unmapped_reaction:MAR12960	transport	unmapped_reaction	MAR12960			
+unmapped_reaction:MAR12961	transport	unmapped_reaction	MAR12961			
+unmapped_reaction:MAR12962	transport	unmapped_reaction	MAR12962			
+unmapped_reaction:MAR12963	transport	unmapped_reaction	MAR12963			
+unmapped_reaction:MAR12964	transport	unmapped_reaction	MAR12964			
+unmapped_reaction:MAR12965	transport	unmapped_reaction	MAR12965			
+unmapped_reaction:MAR12967	transport	unmapped_reaction	MAR12967			
+unmapped_reaction:MAR12968	transport	unmapped_reaction	MAR12968			
+unmapped_reaction:MAR12969	transport	unmapped_reaction	MAR12969			
+unmapped_reaction:MAR12970	transport	unmapped_reaction	MAR12970			
+unmapped_reaction:MAR12971	transport	unmapped_reaction	MAR12971			
+unmapped_reaction:MAR12972	transport	unmapped_reaction	MAR12972			
+unmapped_reaction:MAR12973	transport	unmapped_reaction	MAR12973			
+unmapped_reaction:MAR12974	transport	unmapped_reaction	MAR12974			
+unmapped_reaction:MAR12975	transport	unmapped_reaction	MAR12975			
+unmapped_reaction:MAR12976	transport	unmapped_reaction	MAR12976			
+unmapped_reaction:MAR12978	transport	unmapped_reaction	MAR12978			
+unmapped_reaction:MAR12979	transport	unmapped_reaction	MAR12979			
+unmapped_reaction:MAR12980	transport	unmapped_reaction	MAR12980			
+unmapped_reaction:MAR12981	transport	unmapped_reaction	MAR12981			
+unmapped_reaction:MAR12982	transport	unmapped_reaction	MAR12982			
+unmapped_reaction:MAR12983	transport	unmapped_reaction	MAR12983			
+unmapped_reaction:MAR12984	transport	unmapped_reaction	MAR12984			
+unmapped_reaction:MAR12985	transport	unmapped_reaction	MAR12985			
+unmapped_reaction:MAR12986	transport	unmapped_reaction	MAR12986			
+unmapped_reaction:MAR12987	transport	unmapped_reaction	MAR12987			
+unmapped_reaction:MAR12988	transport	unmapped_reaction	MAR12988			
+unmapped_reaction:MAR12989	transport	unmapped_reaction	MAR12989			
+unmapped_reaction:MAR12990	transport	unmapped_reaction	MAR12990			
+unmapped_reaction:MAR12997	transport	unmapped_reaction	MAR12997			
+unmapped_reaction:MAR12998	transport	unmapped_reaction	MAR12998			
+unmapped_reaction:MAR12999	transport	unmapped_reaction	MAR12999			
+unmapped_reaction:MAR13000	transport	unmapped_reaction	MAR13000			
+unmapped_reaction:MAR13002	transport	unmapped_reaction	MAR13002			
+unmapped_reaction:MAR13004	transport	unmapped_reaction	MAR13004			
+unmapped_reaction:MAR13005	transport	unmapped_reaction	MAR13005			
+unmapped_reaction:MAR13006	transport	unmapped_reaction	MAR13006			
+unmapped_reaction:MAR13007	transport	unmapped_reaction	MAR13007			
+unmapped_reaction:MAR13008	transport	unmapped_reaction	MAR13008			
+unmapped_reaction:MAR13009	transport	unmapped_reaction	MAR13009			
+unmapped_reaction:MAR13010	transport	unmapped_reaction	MAR13010			
+unmapped_reaction:MAR13011	transport	unmapped_reaction	MAR13011			
+unmapped_reaction:MAR13012	transport	unmapped_reaction	MAR13012			
+unmapped_reaction:MAR13013	transport	unmapped_reaction	MAR13013			
+unmapped_reaction:MAR13014	transport	unmapped_reaction	MAR13014			
+unmapped_reaction:MAR13015	transport	unmapped_reaction	MAR13015			
+unmapped_reaction:MAR13016	transport	unmapped_reaction	MAR13016			
+unmapped_reaction:MAR13017	transport	unmapped_reaction	MAR13017			
+unmapped_reaction:MAR13018	transport	unmapped_reaction	MAR13018			
+unmapped_reaction:MAR13019	transport	unmapped_reaction	MAR13019			
+unmapped_reaction:MAR13020	transport	unmapped_reaction	MAR13020			
+unmapped_reaction:MAR13021	transport	unmapped_reaction	MAR13021			
+unmapped_reaction:MAR13022	transport	unmapped_reaction	MAR13022			
+unmapped_reaction:MAR13023	transport	unmapped_reaction	MAR13023			
+unmapped_reaction:MAR13024	transport	unmapped_reaction	MAR13024			
+unmapped_reaction:MAR13025	transport	unmapped_reaction	MAR13025			
+unmapped_reaction:MAR13026	transport	unmapped_reaction	MAR13026			
+unsupported_reaction:MAR00064	transport	unsupported_reaction	MAR00064			
+unsupported_reaction:MAR00076	transport	unsupported_reaction	MAR00076			
+unsupported_reaction:MAR00105	transport	unsupported_reaction	MAR00105			
+unsupported_reaction:MAR00106	transport	unsupported_reaction	MAR00106			
+unsupported_reaction:MAR00128	transport	unsupported_reaction	MAR00128			
+unsupported_reaction:MAR00143	transport	unsupported_reaction	MAR00143			
+unsupported_reaction:MAR00252	transport	unsupported_reaction	MAR00252			
+unsupported_reaction:MAR00286	transport	unsupported_reaction	MAR00286			
+unsupported_reaction:MAR00333	transport	unsupported_reaction	MAR00333			
+unsupported_reaction:MAR00451	transport	unsupported_reaction	MAR00451			
+unsupported_reaction:MAR00465	transport	unsupported_reaction	MAR00465			
+unsupported_reaction:MAR01441	transport	unsupported_reaction	MAR01441			
+unsupported_reaction:MAR01482	transport	unsupported_reaction	MAR01482			
+unsupported_reaction:MAR01486	transport	unsupported_reaction	MAR01486			
+unsupported_reaction:MAR01487	transport	unsupported_reaction	MAR01487			
+unsupported_reaction:MAR01491	transport	unsupported_reaction	MAR01491			
+unsupported_reaction:MAR01492	transport	unsupported_reaction	MAR01492			
+unsupported_reaction:MAR01559	transport	unsupported_reaction	MAR01559			
+unsupported_reaction:MAR01721	transport	unsupported_reaction	MAR01721			
+unsupported_reaction:MAR01755	transport	unsupported_reaction	MAR01755			
+unsupported_reaction:MAR01763	transport	unsupported_reaction	MAR01763			
+unsupported_reaction:MAR01775	transport	unsupported_reaction	MAR01775			
+unsupported_reaction:MAR01799	transport	unsupported_reaction	MAR01799			
+unsupported_reaction:MAR01814	transport	unsupported_reaction	MAR01814			
+unsupported_reaction:MAR02603	transport	unsupported_reaction	MAR02603			
+unsupported_reaction:MAR02606	transport	unsupported_reaction	MAR02606			
+unsupported_reaction:MAR02609	transport	unsupported_reaction	MAR02609			
+unsupported_reaction:MAR02612	transport	unsupported_reaction	MAR02612			
+unsupported_reaction:MAR02616	transport	unsupported_reaction	MAR02616			
+unsupported_reaction:MAR02621	transport	unsupported_reaction	MAR02621			
+unsupported_reaction:MAR02624	transport	unsupported_reaction	MAR02624			
+unsupported_reaction:MAR02634	transport	unsupported_reaction	MAR02634			
+unsupported_reaction:MAR02644	transport	unsupported_reaction	MAR02644			
+unsupported_reaction:MAR02649	transport	unsupported_reaction	MAR02649			
+unsupported_reaction:MAR02652	transport	unsupported_reaction	MAR02652			
+unsupported_reaction:MAR02658	transport	unsupported_reaction	MAR02658			
+unsupported_reaction:MAR02661	transport	unsupported_reaction	MAR02661			
+unsupported_reaction:MAR02667	transport	unsupported_reaction	MAR02667			
+unsupported_reaction:MAR02670	transport	unsupported_reaction	MAR02670			
+unsupported_reaction:MAR02673	transport	unsupported_reaction	MAR02673			
+unsupported_reaction:MAR02676	transport	unsupported_reaction	MAR02676			
+unsupported_reaction:MAR02679	transport	unsupported_reaction	MAR02679			
+unsupported_reaction:MAR02682	transport	unsupported_reaction	MAR02682			
+unsupported_reaction:MAR02685	transport	unsupported_reaction	MAR02685			
+unsupported_reaction:MAR02688	transport	unsupported_reaction	MAR02688			
+unsupported_reaction:MAR02691	transport	unsupported_reaction	MAR02691			
+unsupported_reaction:MAR02695	transport	unsupported_reaction	MAR02695			
+unsupported_reaction:MAR02700	transport	unsupported_reaction	MAR02700			
+unsupported_reaction:MAR02703	transport	unsupported_reaction	MAR02703			
+unsupported_reaction:MAR02706	transport	unsupported_reaction	MAR02706			
+unsupported_reaction:MAR02709	transport	unsupported_reaction	MAR02709			
+unsupported_reaction:MAR02712	transport	unsupported_reaction	MAR02712			
+unsupported_reaction:MAR02715	transport	unsupported_reaction	MAR02715			
+unsupported_reaction:MAR02718	transport	unsupported_reaction	MAR02718			
+unsupported_reaction:MAR02722	transport	unsupported_reaction	MAR02722			
+unsupported_reaction:MAR02727	transport	unsupported_reaction	MAR02727			
+unsupported_reaction:MAR02731	transport	unsupported_reaction	MAR02731			
+unsupported_reaction:MAR02737	transport	unsupported_reaction	MAR02737			
+unsupported_reaction:MAR02740	transport	unsupported_reaction	MAR02740			
+unsupported_reaction:MAR02744	transport	unsupported_reaction	MAR02744			
+unsupported_reaction:MAR02748	transport	unsupported_reaction	MAR02748			
+unsupported_reaction:MAR02753	transport	unsupported_reaction	MAR02753			
+unsupported_reaction:MAR02757	transport	unsupported_reaction	MAR02757			
+unsupported_reaction:MAR02760	transport	unsupported_reaction	MAR02760			
+unsupported_reaction:MAR02764	transport	unsupported_reaction	MAR02764			
+unsupported_reaction:MAR02769	transport	unsupported_reaction	MAR02769			
+unsupported_reaction:MAR02772	transport	unsupported_reaction	MAR02772			
+unsupported_reaction:MAR02775	transport	unsupported_reaction	MAR02775			
+unsupported_reaction:MAR02787	transport	unsupported_reaction	MAR02787			
+unsupported_reaction:MAR02789	transport	unsupported_reaction	MAR02789			
+unsupported_reaction:MAR02791	transport	unsupported_reaction	MAR02791			
+unsupported_reaction:MAR02793	transport	unsupported_reaction	MAR02793			
+unsupported_reaction:MAR02795	transport	unsupported_reaction	MAR02795			
+unsupported_reaction:MAR02797	transport	unsupported_reaction	MAR02797			
+unsupported_reaction:MAR02799	transport	unsupported_reaction	MAR02799			
+unsupported_reaction:MAR02805	transport	unsupported_reaction	MAR02805			
+unsupported_reaction:MAR02811	transport	unsupported_reaction	MAR02811			
+unsupported_reaction:MAR02813	transport	unsupported_reaction	MAR02813			
+unsupported_reaction:MAR02815	transport	unsupported_reaction	MAR02815			
+unsupported_reaction:MAR02817	transport	unsupported_reaction	MAR02817			
+unsupported_reaction:MAR02821	transport	unsupported_reaction	MAR02821			
+unsupported_reaction:MAR02823	transport	unsupported_reaction	MAR02823			
+unsupported_reaction:MAR02829	transport	unsupported_reaction	MAR02829			
+unsupported_reaction:MAR02831	transport	unsupported_reaction	MAR02831			
+unsupported_reaction:MAR02833	transport	unsupported_reaction	MAR02833			
+unsupported_reaction:MAR02835	transport	unsupported_reaction	MAR02835			
+unsupported_reaction:MAR02837	transport	unsupported_reaction	MAR02837			
+unsupported_reaction:MAR02839	transport	unsupported_reaction	MAR02839			
+unsupported_reaction:MAR02841	transport	unsupported_reaction	MAR02841			
+unsupported_reaction:MAR02843	transport	unsupported_reaction	MAR02843			
+unsupported_reaction:MAR02845	transport	unsupported_reaction	MAR02845			
+unsupported_reaction:MAR02847	transport	unsupported_reaction	MAR02847			
+unsupported_reaction:MAR02849	transport	unsupported_reaction	MAR02849			
+unsupported_reaction:MAR02851	transport	unsupported_reaction	MAR02851			
+unsupported_reaction:MAR02853	transport	unsupported_reaction	MAR02853			
+unsupported_reaction:MAR02855	transport	unsupported_reaction	MAR02855			
+unsupported_reaction:MAR02857	transport	unsupported_reaction	MAR02857			
+unsupported_reaction:MAR02861	transport	unsupported_reaction	MAR02861			
+unsupported_reaction:MAR02863	transport	unsupported_reaction	MAR02863			
+unsupported_reaction:MAR02865	transport	unsupported_reaction	MAR02865			
+unsupported_reaction:MAR02867	transport	unsupported_reaction	MAR02867			
+unsupported_reaction:MAR02869	transport	unsupported_reaction	MAR02869			
+unsupported_reaction:MAR02871	transport	unsupported_reaction	MAR02871			
+unsupported_reaction:MAR02873	transport	unsupported_reaction	MAR02873			
+unsupported_reaction:MAR02875	transport	unsupported_reaction	MAR02875			
+unsupported_reaction:MAR02878	transport	unsupported_reaction	MAR02878			
+unsupported_reaction:MAR02880	transport	unsupported_reaction	MAR02880			
+unsupported_reaction:MAR02884	transport	unsupported_reaction	MAR02884			
+unsupported_reaction:MAR02888	transport	unsupported_reaction	MAR02888			
+unsupported_reaction:MAR02892	transport	unsupported_reaction	MAR02892			
+unsupported_reaction:MAR02896	transport	unsupported_reaction	MAR02896			
+unsupported_reaction:MAR02898	transport	unsupported_reaction	MAR02898			
+unsupported_reaction:MAR02900	transport	unsupported_reaction	MAR02900			
+unsupported_reaction:MAR02902	transport	unsupported_reaction	MAR02902			
+unsupported_reaction:MAR02904	transport	unsupported_reaction	MAR02904			
+unsupported_reaction:MAR02907	transport	unsupported_reaction	MAR02907			
+unsupported_reaction:MAR02910	transport	unsupported_reaction	MAR02910			
+unsupported_reaction:MAR02913	transport	unsupported_reaction	MAR02913			
+unsupported_reaction:MAR02916	transport	unsupported_reaction	MAR02916			
+unsupported_reaction:MAR02919	transport	unsupported_reaction	MAR02919			
+unsupported_reaction:MAR02922	transport	unsupported_reaction	MAR02922			
+unsupported_reaction:MAR02925	transport	unsupported_reaction	MAR02925			
+unsupported_reaction:MAR02928	transport	unsupported_reaction	MAR02928			
+unsupported_reaction:MAR02931	transport	unsupported_reaction	MAR02931			
+unsupported_reaction:MAR03035	transport	unsupported_reaction	MAR03035			
+unsupported_reaction:MAR03520	transport	unsupported_reaction	MAR03520			
+unsupported_reaction:MAR08418	transport	unsupported_reaction	MAR08418			
+unsupported_reaction:MAR12040	transport	unsupported_reaction	MAR12040			
+unsupported_reaction:MAR12346	transport	unsupported_reaction	MAR12346			
+unsupported_reaction:MAR12352	transport	unsupported_reaction	MAR12352			
+unsupported_reaction:MAR12396	transport	unsupported_reaction	MAR12396			
+unsupported_reaction:MAR12401	transport	unsupported_reaction	MAR12401			
+unsupported_reaction:MAR12441	transport	unsupported_reaction	MAR12441			
+unsupported_reaction:MAR12464	transport	unsupported_reaction	MAR12464			
+unsupported_reaction:MAR12465	transport	unsupported_reaction	MAR12465			
+unsupported_reaction:MAR12466	transport	unsupported_reaction	MAR12466			
+unsupported_reaction:MAR12467	transport	unsupported_reaction	MAR12467			
+unsupported_reaction:MAR12470	transport	unsupported_reaction	MAR12470			
+unsupported_reaction:MAR12510	transport	unsupported_reaction	MAR12510			
+unsupported_reaction:MAR12518	transport	unsupported_reaction	MAR12518			
+unsupported_reaction:MAR12541	transport	unsupported_reaction	MAR12541			
+unsupported_reaction:MAR12545	transport	unsupported_reaction	MAR12545			
+unsupported_reaction:MAR12547	transport	unsupported_reaction	MAR12547			
+unsupported_reaction:MAR12551	transport	unsupported_reaction	MAR12551			
+unsupported_reaction:MAR12727	transport	unsupported_reaction	MAR12727			
+unsupported_reaction:MAR12734	transport	unsupported_reaction	MAR12734			
+unsupported_reaction:MAR12754	transport	unsupported_reaction	MAR12754			
+unsupported_reaction:MAR12787	transport	unsupported_reaction	MAR12787			
+unsupported_reaction:MAR12788	transport	unsupported_reaction	MAR12788			
+unsupported_reaction:MAR12793	transport	unsupported_reaction	MAR12793			
+unsupported_reaction:MAR12811	transport	unsupported_reaction	MAR12811			
+unsupported_reaction:MAR12816	transport	unsupported_reaction	MAR12816			
+unsupported_reaction:MAR12820	transport	unsupported_reaction	MAR12820			
+unsupported_reaction:MAR12828	transport	unsupported_reaction	MAR12828			
+unsupported_reaction:MAR12831	transport	unsupported_reaction	MAR12831			
+unsupported_reaction:MAR12835	transport	unsupported_reaction	MAR12835			
+unsupported_reaction:MAR12852	transport	unsupported_reaction	MAR12852			
+unsupported_reaction:MAR12865	transport	unsupported_reaction	MAR12865			
+unsupported_reaction:MAR12868	transport	unsupported_reaction	MAR12868			
+unsupported_reaction:MAR12876	transport	unsupported_reaction	MAR12876			
+unsupported_reaction:MAR12877	transport	unsupported_reaction	MAR12877			
+unsupported_reaction:MAR12878	transport	unsupported_reaction	MAR12878			
+unsupported_reaction:MAR12879	transport	unsupported_reaction	MAR12879			
+unsupported_reaction:MAR12880	transport	unsupported_reaction	MAR12880			
+unsupported_reaction:MAR12881	transport	unsupported_reaction	MAR12881			
+unsupported_reaction:MAR12882	transport	unsupported_reaction	MAR12882			
+unsupported_reaction:MAR12883	transport	unsupported_reaction	MAR12883			
+unsupported_reaction:MAR12884	transport	unsupported_reaction	MAR12884			
+unsupported_reaction:MAR12885	transport	unsupported_reaction	MAR12885			
+unsupported_reaction:MAR12886	transport	unsupported_reaction	MAR12886			
+unsupported_reaction:MAR12887	transport	unsupported_reaction	MAR12887			
+unsupported_reaction:MAR12888	transport	unsupported_reaction	MAR12888			
+unsupported_reaction:MAR12889	transport	unsupported_reaction	MAR12889			
+unsupported_reaction:MAR12890	transport	unsupported_reaction	MAR12890			
+unsupported_reaction:MAR12891	transport	unsupported_reaction	MAR12891			
+unsupported_reaction:MAR12892	transport	unsupported_reaction	MAR12892			
+unsupported_reaction:MAR12893	transport	unsupported_reaction	MAR12893			
+unsupported_reaction:MAR12894	transport	unsupported_reaction	MAR12894			
+unsupported_reaction:MAR12895	transport	unsupported_reaction	MAR12895			
+unsupported_reaction:MAR12896	transport	unsupported_reaction	MAR12896			
+unsupported_reaction:MAR12897	transport	unsupported_reaction	MAR12897			
+unsupported_reaction:MAR12898	transport	unsupported_reaction	MAR12898			
+unsupported_reaction:MAR12899	transport	unsupported_reaction	MAR12899			
+unsupported_reaction:MAR12900	transport	unsupported_reaction	MAR12900			
+unsupported_reaction:MAR12901	transport	unsupported_reaction	MAR12901			
+unsupported_reaction:MAR12902	transport	unsupported_reaction	MAR12902			
+unsupported_reaction:MAR12903	transport	unsupported_reaction	MAR12903			
+unsupported_reaction:MAR12904	transport	unsupported_reaction	MAR12904			
+unsupported_reaction:MAR12905	transport	unsupported_reaction	MAR12905			
+unsupported_reaction:MAR12906	transport	unsupported_reaction	MAR12906			
+unsupported_reaction:MAR12907	transport	unsupported_reaction	MAR12907			
+unsupported_reaction:MAR12908	transport	unsupported_reaction	MAR12908			
+unsupported_reaction:MAR12909	transport	unsupported_reaction	MAR12909			
+unsupported_reaction:MAR12910	transport	unsupported_reaction	MAR12910			
+unsupported_reaction:MAR12911	transport	unsupported_reaction	MAR12911			
+unsupported_reaction:MAR12912	transport	unsupported_reaction	MAR12912			
+unsupported_reaction:MAR12913	transport	unsupported_reaction	MAR12913			
+unsupported_reaction:MAR12914	transport	unsupported_reaction	MAR12914			
+unsupported_reaction:MAR12915	transport	unsupported_reaction	MAR12915			
+unsupported_reaction:MAR12916	transport	unsupported_reaction	MAR12916			
+unsupported_reaction:MAR12917	transport	unsupported_reaction	MAR12917			
+unsupported_reaction:MAR12918	transport	unsupported_reaction	MAR12918			
+unsupported_reaction:MAR12919	transport	unsupported_reaction	MAR12919			
+unsupported_reaction:MAR12920	transport	unsupported_reaction	MAR12920			
+unsupported_reaction:MAR12921	transport	unsupported_reaction	MAR12921			
+unsupported_reaction:MAR12922	transport	unsupported_reaction	MAR12922			
+unsupported_reaction:MAR12923	transport	unsupported_reaction	MAR12923			
+unsupported_reaction:MAR12924	transport	unsupported_reaction	MAR12924			
+unsupported_reaction:MAR12925	transport	unsupported_reaction	MAR12925			
+unsupported_reaction:MAR12926	transport	unsupported_reaction	MAR12926			
+unsupported_reaction:MAR12927	transport	unsupported_reaction	MAR12927			
+unsupported_reaction:MAR12928	transport	unsupported_reaction	MAR12928			
+unsupported_reaction:MAR12929	transport	unsupported_reaction	MAR12929			
+unsupported_reaction:MAR12930	transport	unsupported_reaction	MAR12930			
+unsupported_reaction:MAR12931	transport	unsupported_reaction	MAR12931			
+unsupported_reaction:MAR12932	transport	unsupported_reaction	MAR12932			
+unsupported_reaction:MAR12933	transport	unsupported_reaction	MAR12933			
+unsupported_reaction:MAR12934	transport	unsupported_reaction	MAR12934			
+unsupported_reaction:MAR12935	transport	unsupported_reaction	MAR12935			
+unsupported_reaction:MAR12936	transport	unsupported_reaction	MAR12936			
+unsupported_reaction:MAR12937	transport	unsupported_reaction	MAR12937			
+unsupported_reaction:MAR12938	transport	unsupported_reaction	MAR12938			
+unsupported_reaction:MAR12939	transport	unsupported_reaction	MAR12939			
+unsupported_reaction:MAR12940	transport	unsupported_reaction	MAR12940			
+unsupported_reaction:MAR12941	transport	unsupported_reaction	MAR12941			
+unsupported_reaction:MAR12942	transport	unsupported_reaction	MAR12942			
+unsupported_reaction:MAR12943	transport	unsupported_reaction	MAR12943			
+unsupported_reaction:MAR12944	transport	unsupported_reaction	MAR12944			
+unsupported_reaction:MAR12945	transport	unsupported_reaction	MAR12945			
+unsupported_reaction:MAR12946	transport	unsupported_reaction	MAR12946			
+unsupported_reaction:MAR12947	transport	unsupported_reaction	MAR12947			
+unsupported_reaction:MAR12948	transport	unsupported_reaction	MAR12948			
+unsupported_reaction:MAR12949	transport	unsupported_reaction	MAR12949			
+unsupported_reaction:MAR12950	transport	unsupported_reaction	MAR12950			
+unsupported_reaction:MAR12951	transport	unsupported_reaction	MAR12951			
+unsupported_reaction:MAR12952	transport	unsupported_reaction	MAR12952			
+unsupported_reaction:MAR12953	transport	unsupported_reaction	MAR12953			
+unsupported_reaction:MAR12954	transport	unsupported_reaction	MAR12954			
+unsupported_reaction:MAR12955	transport	unsupported_reaction	MAR12955			
+unsupported_reaction:MAR12956	transport	unsupported_reaction	MAR12956			
+unsupported_reaction:MAR12957	transport	unsupported_reaction	MAR12957			
+unsupported_reaction:MAR12958	transport	unsupported_reaction	MAR12958			
+unsupported_reaction:MAR12959	transport	unsupported_reaction	MAR12959			
+unsupported_reaction:MAR12960	transport	unsupported_reaction	MAR12960			
+unsupported_reaction:MAR12961	transport	unsupported_reaction	MAR12961			
+unsupported_reaction:MAR12962	transport	unsupported_reaction	MAR12962			
+unsupported_reaction:MAR12963	transport	unsupported_reaction	MAR12963			
+unsupported_reaction:MAR12964	transport	unsupported_reaction	MAR12964			
+unsupported_reaction:MAR12965	transport	unsupported_reaction	MAR12965			
+unsupported_reaction:MAR12967	transport	unsupported_reaction	MAR12967			
+unsupported_reaction:MAR12968	transport	unsupported_reaction	MAR12968			
+unsupported_reaction:MAR12969	transport	unsupported_reaction	MAR12969			
+unsupported_reaction:MAR12970	transport	unsupported_reaction	MAR12970			
+unsupported_reaction:MAR12971	transport	unsupported_reaction	MAR12971			
+unsupported_reaction:MAR12972	transport	unsupported_reaction	MAR12972			
+unsupported_reaction:MAR12973	transport	unsupported_reaction	MAR12973			
+unsupported_reaction:MAR12974	transport	unsupported_reaction	MAR12974			
+unsupported_reaction:MAR12975	transport	unsupported_reaction	MAR12975			
+unsupported_reaction:MAR12976	transport	unsupported_reaction	MAR12976			
+unsupported_reaction:MAR12978	transport	unsupported_reaction	MAR12978			
+unsupported_reaction:MAR12979	transport	unsupported_reaction	MAR12979			
+unsupported_reaction:MAR12980	transport	unsupported_reaction	MAR12980			
+unsupported_reaction:MAR12981	transport	unsupported_reaction	MAR12981			
+unsupported_reaction:MAR12982	transport	unsupported_reaction	MAR12982			
+unsupported_reaction:MAR12983	transport	unsupported_reaction	MAR12983			
+unsupported_reaction:MAR12984	transport	unsupported_reaction	MAR12984			
+unsupported_reaction:MAR12985	transport	unsupported_reaction	MAR12985			
+unsupported_reaction:MAR12986	transport	unsupported_reaction	MAR12986			
+unsupported_reaction:MAR12987	transport	unsupported_reaction	MAR12987			
+unsupported_reaction:MAR12988	transport	unsupported_reaction	MAR12988			
+unsupported_reaction:MAR12989	transport	unsupported_reaction	MAR12989			
+unsupported_reaction:MAR12990	transport	unsupported_reaction	MAR12990			
+unsupported_reaction:MAR12997	transport	unsupported_reaction	MAR12997			
+unsupported_reaction:MAR12998	transport	unsupported_reaction	MAR12998			
+unsupported_reaction:MAR12999	transport	unsupported_reaction	MAR12999			
+unsupported_reaction:MAR13000	transport	unsupported_reaction	MAR13000			
+unsupported_reaction:MAR13004	transport	unsupported_reaction	MAR13004			
+unsupported_reaction:MAR13005	transport	unsupported_reaction	MAR13005			
+unsupported_reaction:MAR13006	transport	unsupported_reaction	MAR13006			
+unsupported_reaction:MAR13007	transport	unsupported_reaction	MAR13007			
+unsupported_reaction:MAR13008	transport	unsupported_reaction	MAR13008			
+unsupported_reaction:MAR13009	transport	unsupported_reaction	MAR13009			
+unsupported_reaction:MAR13010	transport	unsupported_reaction	MAR13010			
+unsupported_reaction:MAR13011	transport	unsupported_reaction	MAR13011			
+unsupported_reaction:MAR13012	transport	unsupported_reaction	MAR13012			
+unsupported_reaction:MAR13013	transport	unsupported_reaction	MAR13013			
+unsupported_reaction:MAR13014	transport	unsupported_reaction	MAR13014			
+unsupported_reaction:MAR13015	transport	unsupported_reaction	MAR13015			
+unsupported_reaction:MAR13016	transport	unsupported_reaction	MAR13016			
+unsupported_reaction:MAR13017	transport	unsupported_reaction	MAR13017			
+unsupported_reaction:MAR13018	transport	unsupported_reaction	MAR13018			
+unsupported_reaction:MAR13019	transport	unsupported_reaction	MAR13019			
+unsupported_reaction:MAR13020	transport	unsupported_reaction	MAR13020			
+unsupported_reaction:MAR13021	transport	unsupported_reaction	MAR13021			
+unsupported_reaction:MAR13022	transport	unsupported_reaction	MAR13022			
+unsupported_reaction:MAR13023	transport	unsupported_reaction	MAR13023			
+unsupported_reaction:MAR13024	transport	unsupported_reaction	MAR13024			
+unsupported_reaction:MAR13025	transport	unsupported_reaction	MAR13025			
+unsupported_reaction:MAR13026	transport	unsupported_reaction	MAR13026			
