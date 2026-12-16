@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { isMissingSchema, query, queryOne, type Row } from "./db";
-import { networkClusters } from "./grouping";
+import { metaboliteClusters } from "./grouping";
 import { getEvidenceTypes, withTrust, type Trust } from "./trust";
 import { CURRENCY, GAP_TYPES, categoryOf, isCurrency, type GapType, type Participant } from "./domain";
 
@@ -411,7 +411,9 @@ export async function getOverview(): Promise<{ nodes: OverviewNode[]; edges: Ove
     for (const e of list.slice(0, 4)) keep.add(`${e.source}|${e.target}`);
   }
   const kept = all.filter((e) => keep.has(`${e.source}|${e.target}`));
-  const clusters = networkClusters(pathways, kept);
+  const sizes = new Map<string, number>();
+  for (const { pathways: ps } of byMolecule.values()) for (const id of ps) sizes.set(id, (sizes.get(id) ?? 0) + 1);
+  const clusters = metaboliteClusters(pathways, all, sizes);
   return {
     nodes: pathways.map((p) => ({
       id: p.id,

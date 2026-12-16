@@ -37,7 +37,7 @@ describe("overview layout", () => {
 
   test("real data: every bundle routed at right angles, few crossings, none through a box", async () => {
     const { nodes, edges } = await getOverview();
-    for (const g of ["class", "process", "compartment"] as GroupingId[]) {
+    for (const g of ["class", "process", "compartment", "network"] as GroupingId[]) {
       const l = overviewLayout(nodes, edges, (n) => groupOf(n, g).id);
       const routes = routeBundles(l.boxes, l.bundles);
       assert.equal(routes.length, l.bundles.length, `${g}: all bundles routed`);
@@ -51,5 +51,16 @@ describe("overview layout", () => {
         }
       }
     }
+  });
+
+  test("shared-metabolite groups: a handful of named groups, none tiny", async () => {
+    const { nodes } = await getOverview();
+    const sizes = new Map<string, number>();
+    for (const n of nodes) {
+      const g = groupOf(n, "network").name;
+      sizes.set(g, (sizes.get(g) ?? 0) + 1);
+    }
+    assert.ok(sizes.size >= 4 && sizes.size <= 14, `${sizes.size} groups`);
+    for (const [name, size] of sizes) if (name !== "Loosely connected") assert.ok(size >= 5, `${name} has ${size}`);
   });
 });

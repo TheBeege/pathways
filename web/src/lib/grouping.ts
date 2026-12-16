@@ -229,3 +229,135 @@ export function networkClusters(
   }
   return out;
 }
+
+/**
+ * Groups of pathways that share metabolites, for "Shared metabolites" on the overview map.
+ *
+ * Louvain community detection (best modularity) on links weighted by overlap rather than raw
+ * counts (shared / √(sizeA × sizeB)), so big pathways don't swallow everything. Groups smaller
+ * than `minSize` join the group they share most with. Each group is named after its most central pathway.
+ */
+export function metaboliteClusters(
+  nodes: { id: string; name: string; reactions: number }[],
+  pairs: { source: string; target: string; shared: number; examples: string[] }[],
+  sizes: Map<string, number>,
+  opts: { minSize?: number; resolution?: number } = {},
+): Map<string, { id: string; name: string }> {
+  const minSize = opts.minSize ?? 5;
+  const resolution = opts.resolution ?? 1;
+  const ids = [...nodes].map((n) => n.id).sort();
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const n = ids.length;
+  // Weighted adjacency between current communities' members (as node indices).
+  let adj: Map<number, number>[] = Array.from({ length: n }, () => new Map());
+  for (const p of pairs) {
+    const a = index.get(p.source);
+    const b = index.get(p.target);
+    if (a === undefined || b === undefined || a === b) continue;
+    const w = p.shared / Math.sqrt(Math.max(1, sizes.get(p.source) ?? 1) * Math.max(1, sizes.get(p.target) ?? 1));
+    adj[a].set(b, (adj[a].get(b) ?? 0) + w);
+    adj[b].set(a, (adj[b].get(a) ?? 0) + w);
+  }
+  // membership[i] = community of original node i
+  let membership = ids.map((_, i) => i);
+  for (let level = 0; level < 10; level++) {
+    const m = adj.length;
+    const k = adj.map((row) => [...row.values()].reduce((s, w) => s + w, 0));
+    const total = k.reduce((s, w) => s + w, 0) / 2;
+    if (total === 0) break;
+    const comm = adj.map((_, i) => i);
+    const tot = [...k];
+    let moved = false;
+    for (let pass = 0; pass < 50; pass++) {
+      let changed = false;
+      for (let i = 0; i < m; i++) {
+        const ci = comm[i];
+        const links = new Map<number, number>();
+        for (const [j, w] of adj[i]) if (j !== i) links.set(comm[j], (links.get(comm[j]) ?? 0) + w);
+        tot[ci] -= k[i];
+        let best = ci;
+        let bestGain = (links.get(ci) ?? 0) - (resolution * tot[ci] * k[i]) / (2 * total);
+        for (const [c, w] of [...links.entries()].sort((x, y) => x[0] - y[0])) {
+          const gain = w - (resolution * tot[c] * k[i]) / (2 * total);
+          if (gain > bestGain + 1e-12) {
+            best = c;
+            bestGain = gain;
+          }
+        }
+        tot[best] += k[i];
+        if (best !== ci) {
+          comm[i] = best;
+          changed = true;
+          moved = true;
+        }
+      }
+      if (!changed) break;
+    }
+    if (!moved) break;
+    // Aggregate communities into nodes.
+    const renum = new Map<number, number>();
+    for (const c of comm) if (!renum.has(c)) renum.set(c, renum.size);
+    const next: Map<number, number>[] = Array.from({ length: renum.size }, () => new Map());
+    for (let i = 0; i < m; i++)
+      for (const [j, w] of adj[i]) {
+        const a = renum.get(comm[i])!;
+        const b = renum.get(comm[j])!;
+        next[a].set(b, (next[a].get(b) ?? 0) + w);
+      }
+    membership = membership.map((c) => renum.get(comm[c])!);
+    adj = next;
+  }
+
+  // Fold small groups into the group they share most with.
+  const groupOfNode = new Map(ids.map((id, i) => [id, membership[i]]));
+  const strength = (g: number) => {
+    const out = new Map<number, number>();
+    for (const p of pairs) {
+      const a = groupOfNode.get(p.source);
+      const b = groupOfNode.get(p.target);
+      if (a === undefined || b === undefined || a === b) continue;
+      if (a === g) out.set(b, (out.get(b) ?? 0) + p.shared);
+      if (b === g) out.set(a, (out.get(a) ?? 0) + p.shared);
+    }
+    return out;
+  };
+  for (;;) {
+    const counts = new Map<number, number>();
+    for (const g of groupOfNode.values()) counts.set(g, (counts.get(g) ?? 0) + 1);
+    const small = [...counts.entries()].filter(([, c]) => c < minSize).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    let merged = false;
+    for (const [g] of small) {
+      const s = [...strength(g).entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+      if (!s.length) continue;
+      for (const [id, c] of groupOfNode) if (c === g) groupOfNode.set(id, s[0][0]);
+      merged = true;
+      break;
+    }
+    if (!merged) break;
+  }
+
+  // Name each group after its most central pathway: the one sharing the most with the others.
+  const members = new Map<number, string[]>();
+  for (const [id, g] of groupOfNode) members.set(g, [...(members.get(g) ?? []), id]);
+  const out = new Map<string, { id: string; name: string }>();
+  const byId = new Map(nodes.map((x) => [x.id, x]));
+  for (const list of members.values()) {
+    if (list.length < minSize) continue; // isolated pathways stay "Loosely connected"
+    const inside = new Set(list);
+    const degree = new Map<string, number>();
+    for (const p of pairs)
+      if (inside.has(p.source) && inside.has(p.target)) {
+        degree.set(p.source, (degree.get(p.source) ?? 0) + p.shared);
+        degree.set(p.target, (degree.get(p.target) ?? 0) + p.shared);
+      }
+    // Of the three most central pathways, the one with the shortest name, so titles stay readable.
+    const short = (id: string) => (byId.get(id)?.name ?? id).replace(/\s*\(.*\)$/, "");
+    const hub = [...list]
+      .sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0) || a.localeCompare(b))
+      .slice(0, 3)
+      .sort((a, b) => short(a).length - short(b).length || a.localeCompare(b))[0];
+    const name = `Around ${short(hub)}`;
+    for (const id of list) out.set(id, { id: `net:${hub}`, name });
+  }
+  return out;
+}

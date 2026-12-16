@@ -58,9 +58,10 @@ export function OverviewMap({
 
   const groups = useMemo(() => groupItems(nodes, group), [nodes, group]);
   const layout = useMemo(() => {
-    const l = overviewLayout(nodes, edges, (n) => groupOf(n, group).id);
-    // Box titles are drawn about 30px high at the fitted zoom: keep lines out from under them.
-    const title = new Map(groups.map((g) => [g.id, g.name.length * 9 + 30]));
+    // Box titles are drawn about 30px high at the fitted zoom: boxes are at least as wide as their
+    // title, and lines keep out from under them.
+    const title = new Map(groups.map((g) => [g.id, g.name.length * 11 + 30]));
+    const l = overviewLayout(nodes, edges, (n) => groupOf(n, group).id, (id) => 2 * (title.get(id) ?? 0));
     return { ...l, routes: routeBundles(l.boxes, l.bundles, (id) => title.get(id) ?? 130) };
   }, [nodes, edges, group, groups]);
 
@@ -115,7 +116,8 @@ export function OverviewMap({
             kind: "bundle",
             bundle: key,
             order: ri,
-            w: Math.min(9, 1.5 + Math.log2(1 + r.bundle.shared)),
+            // Thickness follows the number on the line: pathway pairs that share metabolites.
+            w: Math.min(10, 1.5 + 1.6 * Math.log2(r.bundle.pairs)),
             label: k === longest ? String(r.bundle.pairs) : "",
             title: bundleTitle(r.bundle, name),
             a: `c:${r.bundle.a}`,
@@ -410,7 +412,7 @@ export function OverviewMap({
         </MapGestures>
         <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-white/90 px-3 py-2 text-xs text-muted shadow-sm ring-1 ring-line">
           <span className="h-2.5 w-16 rounded-sm" style={{ background: `linear-gradient(90deg, ${completenessColor(0)}, ${completenessColor(1)})` }} />
-          many gaps → complete · numbers on lines: how many pathway pairs share metabolites · point at a pathway for its own links
+          many gaps → complete · a line’s number and thickness: how many pathway pairs share metabolites · point at a pathway for its own links
         </div>
         {bundleHover && !hover && (
           <div className="pointer-events-none absolute right-3 top-3 w-64 rounded-lg bg-white/95 p-3 text-sm shadow ring-1 ring-line">
