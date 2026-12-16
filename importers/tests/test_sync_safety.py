@@ -71,7 +71,8 @@ def test_load_without_removals_or_community_data_goes_ahead(conn):  # noqa: F811
     assert conn.execute("SELECT count(*) FROM reaction WHERE id = %s", (HEXOKINASE,)).fetchone() == (0,)
 
 
-def test_checks_keep_old_rows_when_a_source_parses_to_nothing(conn):  # noqa: F811
+def test_checks_keep_old_rows_when_a_source_parses_to_nothing(conn, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(checks, "SHRINK_FLOOR", 2)
     qc = [checks.Check(HEXOKINASE, "dead_end", "x"), checks.Check(HEXOKINASE, "mass_imbalance", "y")]
     assert checks.load_checks(conn, qc, "v") == 2
     with pytest.raises(ShrinkError):
@@ -132,3 +133,14 @@ def test_tests_refuse_a_database_not_named_test(url):
 def test_tests_accept_a_test_database():
     assert db.guard_test_database_url("postgresql://localhost/pathways_test")
     assert db.guard_test_database_url(None) is None
+
+
+def test_a_tiny_table_may_empty(conn):  # noqa: F811
+    # human_absence holds a handful of rows; a release that fixes them all must not fail Sync.
+    conn.execute(
+        "INSERT INTO human_absence (reaction_id, kind, symbol, detail) VALUES (%s, 'pseudogene', 'X', 'd')",
+        (HEXOKINASE,),
+    )
+    conn.commit()
+    assert checks.load_enzymes(conn, checks.EnzymeResult()) == (0, 0)
+    assert conn.execute("SELECT count(*) FROM human_absence").fetchone() == (0,)

@@ -93,11 +93,16 @@ class ShrinkError(RuntimeError):
     """A source parsed to far fewer rows than we already have: likely a format change or outage."""
 
 
-def guard_shrink(cur: psycopg.Cursor, label: str, existing_sql: str, new: int, min_ratio: float = 0.5) -> None:
-    """Refuse to replace a table's rows with a much smaller set (keeps the old data instead)."""
+def guard_shrink(
+    cur: psycopg.Cursor, label: str, existing_sql: str, new: int, min_ratio: float = 0.5, min_existing: int = 1
+) -> None:
+    """Refuse to replace a table's rows with a much smaller set (keeps the old data instead).
+
+    Tables with fewer than min_existing stored rows aren't guarded: a handful of rows can
+    legitimately all go (e.g. a model release fills the reactions they were about)."""
     cur.execute(existing_sql)
     existing = cur.fetchone()[0]
-    if existing and new < existing * min_ratio:
+    if existing >= max(min_existing, 1) and new < existing * min_ratio:
         raise ShrinkError(
             f"{label}: parsed {new} rows but {existing} are stored; keeping the stored rows. "
             "Check whether the upstream file changed format."

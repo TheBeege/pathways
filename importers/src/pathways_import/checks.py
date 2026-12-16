@@ -34,6 +34,9 @@ from pathways_import.enrich import ShrinkError, download, guard_shrink, rhea_mas
 log = logging.getLogger(__name__)
 
 QC_BASE = "https://raw.githubusercontent.com/SysBioChalmers/Human-GEM/{ref}/data/testResults/"
+# Below this many stored rows a table isn't shrink-guarded: human_absence holds about 5 rows and
+# can rightly empty when a Human-GEM release gives those reactions genes (seen with v2.2.0).
+SHRINK_FLOOR = 50
 QC_FILES = ("macaw_results.tsv", "balance_results.csv")
 COMMIT_API = "https://api.github.com/repos/SysBioChalmers/Human-GEM/commits/{ref}"
 HGNC_URL = "https://storage.googleapis.com/public-download-files/hgnc/tsv/tsv/hgnc_complete_set.txt"
@@ -156,7 +159,7 @@ def load_checks(conn: psycopg.Connection, checks: list[Check], version: str) -> 
         known = {r[0] for r in cur.fetchall()}
         rows = {(c.reaction_id, c.check_name): c for c in checks if c.reaction_id in known}
         # A QC file that fails to download or changes format parses to nothing: keep the old flags.
-        guard_shrink(cur, "Human-GEM QC", "SELECT count(*) FROM model_check", len(rows))
+        guard_shrink(cur, "Human-GEM QC", "SELECT count(*) FROM model_check", len(rows), min_existing=SHRINK_FLOOR)
         cur.execute("DELETE FROM model_check")
         with cur.copy(
             "COPY model_check (reaction_id, check_name, detail, cluster_id, source_version) FROM STDIN"
@@ -508,8 +511,12 @@ def load_enzymes(conn: psycopg.Connection, result: EnzymeResult) -> tuple[int, i
             if acc:
                 by_acc.setdefault(acc, gid)
         # HGNC or UniProt parsing to (almost) nothing would wipe every hint: keep the old ones.
-        guard_shrink(cur, "Enzyme hints", "SELECT count(*) FROM enzyme_hint", len(result.hints))
-        guard_shrink(cur, "Human absence", "SELECT count(*) FROM human_absence", len(result.absences))
+        guard_shrink(
+            cur, "Enzyme hints", "SELECT count(*) FROM enzyme_hint", len(result.hints), min_existing=SHRINK_FLOOR
+        )
+        guard_shrink(
+            cur, "Human absence", "SELECT count(*) FROM human_absence", len(result.absences), min_existing=SHRINK_FLOOR
+        )
         cur.execute("DELETE FROM enzyme_hint")
         cur.execute("DELETE FROM human_absence")
         with cur.copy(
