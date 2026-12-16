@@ -16,12 +16,10 @@ from __future__ import annotations
 
 import csv
 import gzip
-import json
 import logging
 import re
 import urllib.error
 import urllib.parse
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,7 +27,9 @@ from pathlib import Path
 import psycopg
 
 from pathways_import import human_gem
-from pathways_import.enrich import ShrinkError, download, guard_shrink, rhea_master
+from pathways_import.db import is_alive
+from pathways_import.enrich import ShrinkError, guard_shrink, rhea_master
+from pathways_import.http import download, get_json
 
 log = logging.getLogger(__name__)
 
@@ -175,7 +175,7 @@ def fetch_qc(cache: Path, ref: str, refresh: bool = False) -> list[Check]:
     paths = {}
     for name in QC_FILES:
         try:
-            paths[name] = download(QC_BASE.format(ref=ref) + name, dest / name, refresh)
+            paths[name] = download(QC_BASE.format(ref=ref) + name, dest / name, refresh=refresh)
         except urllib.error.HTTPError as err:
             log.warning("Human-GEM QC file %s not available at %s (%s)", name, ref, err)
     checks = []
@@ -233,9 +233,7 @@ def diff_upstream(ours: list[dict], upstream: human_gem.Model) -> list[UpstreamC
 def resolve_ref(ref: str) -> str:
     """'develop' -> 'develop@dfd59b2' when GitHub answers, else the ref as given."""
     try:
-        req = urllib.request.Request(COMMIT_API.format(ref=ref), headers={"User-Agent": "pathways-importer"})
-        with urllib.request.urlopen(req, timeout=30) as res:
-            return f"{ref}@{json.load(res)['sha'][:7]}"
+        return f"{ref}@{get_json(COMMIT_API.format(ref=ref), attempts=1, timeout=30)['sha'][:7]}"
     except Exception as err:  # noqa: BLE001  (label only; never fail the import for it)
         log.warning("Could not resolve %s to a commit: %s", ref, err)
         return ref
@@ -553,11 +551,12 @@ def orphans(conn: psycopg.Connection) -> list[Orphan]:
 def fetch_enzyme_sources(
     cache: Path, refresh: bool = False, uniprot: bool = True
 ) -> tuple[list[HgncGene], list[MammalProtein]]:
-    hgnc = parse_hgnc(download(HGNC_URL, cache / "hgnc_complete_set.txt", refresh))
+    hgnc = parse_hgnc(download(HGNC_URL, cache / "hgnc_complete_set.txt", refresh=refresh))
     proteins: list[MammalProtein] = []
     if uniprot:
         try:
-            proteins = parse_uniprot_mammals(download(UNIPROT_MAMMALS_URL, cache / "uniprot-mammals.tsv.gz", refresh))
+            path = download(UNIPROT_MAMMALS_URL, cache / "uniprot-mammals.tsv.gz", refresh=refresh)
+            proteins = parse_uniprot_mammals(path)
         except (urllib.error.URLError, OSError) as err:
             log.warning("UniProt unavailable (%s); using HGNC only", err)
     return hgnc, proteins
@@ -585,7 +584,7 @@ def run_all(
     sources = fetch_enzyme_sources(cache, refresh) if "enzymes" in want else None
 
     opened = None
-    if conn.closed or conn.broken or not _alive(conn):
+    if not is_alive(conn):
         if reconnect is None:
             raise RuntimeError("The database connection was dropped during downloads")
         log.info("Database connection was dropped; reconnecting")
@@ -613,11 +612,3 @@ def run_all(
         if opened is not None:
             opened.close()
 
-
-def _alive(conn: psycopg.Connection) -> bool:
-    try:
-        conn.execute("SELECT 1")
-        conn.commit()
-        return True
-    except psycopg.OperationalError:
-        return False

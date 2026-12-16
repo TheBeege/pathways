@@ -6,17 +6,15 @@ transaction, so readers never see a half-loaded database.
 """
 
 import csv
-import http.client
 import logging
 import re
-import shutil
-import time
-import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import psycopg
 import yaml
+
+from pathways_import import http
 
 log = logging.getLogger(__name__)
 
@@ -66,26 +64,9 @@ def download(dest: Path, ref: str = RELEASE) -> Path:
             continue
         url = RAW_BASE.format(ref=ref) + name
         log.info("Downloading %s", url)
-        _fetch(url, target)
+        http.download(url, target, refresh=True, timeout=120, backoff=5)
     return dest
 
-
-def _fetch(url: str, target: Path, attempts: int = 4, timeout: int = 120) -> None:
-    """Download to a .part file with a timeout and retries, then rename, so a cut-off
-    download never leaves a truncated file that later runs would reuse."""
-    part = target.with_name(target.name + ".part")
-    for attempt in range(1, attempts + 1):
-        try:
-            with urllib.request.urlopen(url, timeout=timeout) as resp, part.open("wb") as fh:
-                shutil.copyfileobj(resp, fh)
-            part.replace(target)
-            return
-        except (OSError, http.client.HTTPException) as err:
-            part.unlink(missing_ok=True)
-            if attempt == attempts:
-                raise
-            log.warning("Download of %s failed (%s); retrying (%d/%d)", url, err, attempt, attempts - 1)
-            time.sleep(5 * attempt)
 
 
 def refresh_gap(cur: psycopg.Cursor) -> None:
