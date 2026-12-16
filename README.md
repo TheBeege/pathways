@@ -30,7 +30,7 @@ The design and roadmap are in [docs/spec.md](docs/spec.md). Who it is for and wh
 
 ## Run it locally
 
-You need Node 22+, pnpm, [uv](https://docs.astral.sh/uv/) and Postgres 15+.
+You need Node 26+, pnpm 12, [uv](https://docs.astral.sh/uv/) and Postgres 15+.
 
 ```shell
 createdb pathways
