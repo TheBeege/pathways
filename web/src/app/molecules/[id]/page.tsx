@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Follow } from "@/components/follow";
+import { PredictionsBlock } from "@/components/predictions";
+import { predictionsForMolecule } from "@/lib/predictions";
 import { getUser } from "@/lib/auth";
 import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getMolecule, getXrefPathways } from "@/lib/data";
@@ -27,9 +29,10 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
   const { id } = await params;
   const [m, user] = await Promise.all([getMolecule(id), getUser()]);
   if (!m) notFound();
-  const [submissions, reactome] = await Promise.all([
+  const [submissions, reactome, predictions] = await Promise.all([
     listSubmissions({ moleculeId: id, viewerId: user?.id }),
     getXrefPathways("molecule", id),
+    predictionsForMolecule(id),
   ]);
   const compartments = [...new Set(m.reactions.map((r) => r.compartment_id as string))];
   const produced = m.reactions.filter((r) => r.stoichiometry > 0 || r.reversible);
@@ -137,6 +140,7 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-10">
+          <PredictionsBlock predictions={predictions} />
           {m.deadEnds.length > 0 && (
             <Section title="Help fill this gap" id="contribute">
               <div className="mb-4 flex flex-wrap items-center gap-2">

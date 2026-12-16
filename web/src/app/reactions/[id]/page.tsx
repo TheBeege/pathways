@@ -14,7 +14,7 @@ import { DiseaseList } from "@/components/disease-list";
 import { GAP_TYPES, citationUrl, isCurrency, reactionLocation, reactionTitle } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
 import { GapQuality } from "@/components/gap-quality";
-import { ReactionPredictions } from "@/components/predictions";
+import { PredictionsBlock } from "@/components/predictions";
 import { EnzymeKineticsSection } from "@/components/enzyme-kinetics";
 import { SubmissionList } from "@/components/submission-list";
 import { TrustBadge, TrustLine } from "@/components/trust";
@@ -104,7 +104,7 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
               geneClaims: r.geneClaims,
             }}
           />
-          <ReactionPredictions predictions={predictions} />
+          <PredictionsBlock predictions={predictions} />
           {r.gaps.length > 0 && (
             <Section title="Help fill this gap" id="contribute">
               <div className="mb-4 space-y-2">

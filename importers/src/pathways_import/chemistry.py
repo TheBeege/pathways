@@ -108,6 +108,7 @@ class SimilarityIndex:
         min_similarity: float = MIN_SIMILARITY,
         shortlist: int = 200,
         max_similarity: float | None = None,
+        exclude: frozenset[str] = frozenset(),
     ) -> list[Neighbour]:
         """The k most chemically similar reactions. max_similarity leaves out reactions that do
         the same chemistry (the same reaction in another compartment), for the harder question of
@@ -120,6 +121,8 @@ class SimilarityIndex:
                 shared[rid] += 1
         out = []
         for rid, _ in shared.most_common(shortlist):
+            if rid in exclude:
+                continue
             score = similarity(fp, self.fingerprints[rid])
             if max_similarity is not None and score >= max_similarity:
                 continue

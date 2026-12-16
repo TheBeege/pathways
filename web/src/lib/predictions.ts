@@ -63,6 +63,22 @@ export const METHODS: Record<string, Method> = {
     gapTypes: ["orphan_reaction"],
     suggests: "enzyme",
   },
+  missing_step: {
+    id: "missing_step",
+    title: "A missing step between two dead ends",
+    oneLiner: "One reaction that would free two stranded metabolites at once",
+    how: "A dead-end metabolite can only be made here, or only be used up. When one of each sits in the same compartment, and a step from the one to the other is chemistry the model already does somewhere else, that step is a candidate for the reaction nobody has recorded. Pairs are filtered by formula first, since one enzymatic step rarely rebuilds a molecule, then scored by how much the step resembles a known reaction. This is classic gap-filling, with the model itself as the pool of reactions to borrow from.",
+    sources: [
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+      { name: "RDKit", href: "https://www.rdkit.org", licence: "BSD-3-Clause" },
+    ],
+    limits:
+      "It speaks for few gaps: both ends have to be stranded in the same compartment, with structures, and close enough in formula. A looser version that paired a dead end with any metabolite in the compartment was tried and dropped — it answered nearly every gap and picked the right partner 7% of the time, which is a shortlist nobody should read. The direction can be the wrong way round, since it follows what each end needs rather than the thermodynamics, and a chemically tidy step is not evidence that the step happens in a human cell. Nothing here checks that an enzyme for it exists.",
+    tested:
+      "By taking reactions out of the model. A reaction is hidden, the dead ends are recomputed as if it had never existed, the reaction is hidden from the chemistry too, and the method is scored on whether it proposes a step between that reaction's own metabolites.",
+    gapTypes: ["dead_end_metabolite"],
+    suggests: "reaction",
+  },
 };
 
 export const SUGGESTS_LABELS: Record<Suggests, { label: string; help: string }> = {

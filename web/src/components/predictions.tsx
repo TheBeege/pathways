@@ -28,6 +28,9 @@ function action(p: Prediction): { href: string; label: string } | null {
   if (p.suggests === "enzyme" && p.reaction_id) {
     return { href: `/reactions/${p.reaction_id}#contribute`, label: "Propose this enzyme" };
   }
+  if (p.suggests === "reaction" && p.molecule_id) {
+    return { href: `/molecules/${p.molecule_id}#contribute`, label: "Explain this dead end" };
+  }
   return null;
 }
 
@@ -86,8 +89,8 @@ export function PredictionRow({ p, showGap = false }: { p: Prediction; showGap?:
   );
 }
 
-/** The predictions block on a reaction page. */
-export function ReactionPredictions({ predictions }: { predictions: Prediction[] }) {
+/** The predictions block on a reaction or metabolite page. */
+export function PredictionsBlock({ predictions }: { predictions: Prediction[] }) {
   if (!predictions.length) return null;
   return (
     <section id="predictions" className="scroll-mt-24">

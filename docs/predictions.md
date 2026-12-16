@@ -47,9 +47,35 @@ recorded. Say so wherever the number is shown.
 | Method | Fills | Idea | Data |
 | --- | --- | --- | --- |
 | `citation_hint` | Needs a citation | The model already names the enzyme; UniProt cites papers for that enzyme's catalytic activities. Where an activity is the same Rhea reaction or the same EC number, those papers are the obvious candidates. | UniProt (CC BY 4.0), Rhea (CC BY 4.0) |
+| `reaction_similarity` | Enzyme unknown | Describe a reaction by what it changes (Morgan substructures that appear on one side and not the other) and carry the enzyme over from the reactions whose changes look the same. BridgIT's idea, from Human-GEM's own structures. | Human-GEM (CC BY 4.0), RDKit |
+| `missing_step` | Dead-end metabolite | One metabolite can only be made here, another can only be used up: a step between them is a candidate, if the model already does that chemistry somewhere. | Human-GEM (CC BY 4.0), RDKit |
 
 Held out for `citation_hint`: reactions that do have a recorded paper. The method never sees
 `evidence`, and is scored on whether the recorded paper comes back.
+
+Held out for `reaction_similarity`: every Nth reaction that does have an enzyme, with the index
+rebuilt without it. Measured on 2026-12-16 over 312 cases: 99% coverage, 65% hit rate in the top
+three, 54% as the first suggestion, 53% once near-identical reactions (the same chemistry in
+another compartment) are thrown out, and 88% matched to a reaction doing the same kind of
+chemistry. The family it points at is much more reliable than the gene, and the method card says
+so.
+
+Held out for `missing_step`: reactions are taken out of the model one at a time. The dead ends are
+recomputed as if the reaction had never existed, the reaction is hidden from the chemistry index
+too, and the method is scored on whether it proposes a step between that reaction's own
+metabolites. Measured on 2026-12-16: of 400 removals, 28 stranded two metabolites this method
+could join back up, and all 28 were re-derived correctly. Low coverage, high precision.
+
+### What was tried and dropped
+
+A looser `missing_step` that paired a stranded metabolite with *any* metabolite in the compartment
+answered nearly every dead-end gap (98% coverage) but found the right partner only 7% of the time,
+and 10% even with 25 suggestions per gap. Ranking carried almost no signal, so the open-partner
+variant was dropped rather than shipped with a bad number. Keep it dropped unless something
+narrows the partner set — pathway membership, expression, or a thermodynamic filter.
+
+Signed, count-weighted fingerprints were tried against plain set-difference fingerprints for
+`reaction_similarity` and scored identically (65% hit rate either way), so the simpler one stayed.
 
 ## Adding a method
 
