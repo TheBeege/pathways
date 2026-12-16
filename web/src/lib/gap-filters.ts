@@ -6,6 +6,7 @@
  * narrow it (all of them), the same rule as the pathways list.
  */
 import { categoryOf, COMPARTMENT_NAMES, FOCUSED_HINTS, GAP_ORDER, GAP_TYPES, type GapType } from "./domain";
+import type { GapFamily } from "./gap-families";
 import { groupOf } from "./grouping";
 
 export type GapStatus = "open" | "review" | "not_human" | "fixed" | "dismissed";
@@ -44,6 +45,8 @@ export interface GapFact {
   gene_ids: string[];
   /** The same reaction in other compartments with the same gap, listed under this one. */
   copies?: string[];
+  /** Near-identical gaps (same type, pathway and reaction name apart from substrate) shown as this one row. */
+  family?: GapFamily;
 }
 
 export type GapFacetId = "status" | "type" | "ease" | "cands" | "class" | "process" | "where" | "disease" | "papers";
@@ -142,6 +145,10 @@ export interface GapQuery {
   q?: string;
   /** Only gaps in reactions this tissue runs (HPA RNA, nTPM ≥ 1). */
   tissue?: string;
+  /** "each" lists near-identical gaps one by one instead of as one row per family. */
+  similar?: "each";
+  /** Only the members of this family, one by one. */
+  family?: string;
 }
 
 export function statusOf(g: GapFact): GapStatus {
@@ -228,7 +235,9 @@ export function parseGapQuery(get: (param: string) => string | string[] | undefi
   const pathway = one(get("pathway")) || undefined;
   const q = one(get("q"))?.trim() || undefined;
   const tissue = one(get("tissue"))?.trim() || undefined;
-  return { selected, pathway, q, tissue };
+  const similar = one(get("similar")) === "each" ? ("each" as const) : undefined;
+  const family = one(get("family"))?.trim() || undefined;
+  return { selected, pathway, q, tissue, similar, family };
 }
 
 export function isDefaultStatus(v: string[] | undefined): boolean {
@@ -250,6 +259,8 @@ export function gapQueryString(q: GapQuery, page = 1): string {
   if (q.pathway) p.set("pathway", q.pathway);
   if (q.q) p.set("q", q.q);
   if (q.tissue) p.set("tissue", q.tissue);
+  if (q.similar) p.set("similar", q.similar);
+  if (q.family) p.set("family", q.family);
   if (page > 1) p.set("page", String(page));
   const s = p.toString().replace(/%2C/g, ",");
   return s ? `?${s}` : "";

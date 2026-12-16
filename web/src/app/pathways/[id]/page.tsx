@@ -55,8 +55,8 @@ export default async function PathwayPage({ params }: PageProps<"/pathways/[id]"
     diseaseLinkedGenes([...genes]),
     flow ? pathwayMapExits(id, flow).catch(() => []) : [],
     pathwayClosedGaps(id),
-    listGaps({ selected: { status: DEFAULT_STATUS }, pathway: id }, { pageSize: 1 }).then((g) => g.total),
-    listGaps({ selected: { status: DEFAULT_STATUS, ease: ["good"] }, pathway: id }, { pageSize: 1 }).then((g) => g.total),
+    listGaps({ selected: { status: DEFAULT_STATUS }, pathway: id }, { pageSize: 1, groupSimilar: false }).then((g) => g.total),
+    listGaps({ selected: { status: DEFAULT_STATUS, ease: ["good"] }, pathway: id }, { pageSize: 1, groupSimilar: false }).then((g) => g.total),
   ]);
   const diseaseReactions = reactions.filter((r) => r.genes.some((g) => diseaseGenes.has(g.id)));
   const molecules = new Set(reactions.flatMap((r) => r.participants.map((p) => p.molecule_id)));

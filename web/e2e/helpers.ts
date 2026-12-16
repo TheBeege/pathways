@@ -14,7 +14,7 @@ export async function demoUser(browser: Browser, name: string, opts: { curator?:
 
 /** A random orphan reaction (enzyme unknown) that is part of a metabolic pathway. */
 export async function randomOrphanReaction(page: Page): Promise<string> {
-  const res = await page.request.get(`/api/gaps?type=orphan_reaction&pageSize=200&page=${1 + Math.floor(Math.random() * 5)}`);
+  const res = await page.request.get(`/api/gaps?type=orphan_reaction&similar=each&pageSize=200&page=${1 + Math.floor(Math.random() * 5)}`);
   const { rows } = (await res.json()) as { rows: { reaction_id: string }[] };
   return rows[Math.floor(Math.random() * rows.length)].reaction_id;
 }

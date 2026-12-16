@@ -4,6 +4,7 @@ import { networkClusters } from "./grouping";
 import { getEvidenceTypes, withTrust, type Trust } from "./trust";
 import { categoryOf, isCurrency, type GapType, type Participant } from "./domain";
 import { applyGapQuery, type GapFact, type GapQuery } from "./gap-filters";
+import { gapsIn, groupFamilies, type GapFamily } from "./gap-families";
 import { genesExpressedIn, reactionsActiveIn } from "./tissue";
 
 export interface Stats {
@@ -666,11 +667,26 @@ export function groupCompartmentCopies(facts: GapFact[], signatureOf: Map<string
 }
 
 /** Filtered, sorted and paged gaps, with counts for every filter value. */
-export async function listGaps(query: GapQuery, opts: { page?: number; pageSize?: number } = {}) {
+export async function listGaps(
+  query: GapQuery,
+  /** groupSimilar: show each family of near-identical gaps as one row (the gaps page); off for plain counts. */
+  opts: { page?: number; pageSize?: number; groupSimilar?: boolean } = {},
+) {
   const pageSize = opts.pageSize ?? 25;
   const page = Math.max(1, opts.page ?? 1);
   const loadedFacts = await loadGapFacts();
-  const facts = groupCompartmentCopies(loadedFacts.facts, loadedFacts.signatureOf);
+  const copies = groupCompartmentCopies(loadedFacts.facts, loadedFacts.signatureOf);
+  let facts = copies;
+  let family: GapFamily | undefined;
+  if (query.family) {
+    // One family, gap by gap.
+    family = groupFamilies(copies).find((g) => g.family?.key === query.family)?.family;
+    const ids = new Set(family?.members.map((m) => m.reaction_id) ?? []);
+    facts = copies.filter((g) => !!g.reaction_id && ids.has(g.reaction_id));
+  } else if ((opts.groupSimilar ?? true) && !query.similar && !query.q) {
+    // A search looks inside families, so it lists matches one by one.
+    facts = groupFamilies(copies);
+  }
   const loaded = loadedFacts.loaded;
   let activeIn: ((g: GapFact) => boolean) | undefined;
   if (query.tissue) {
@@ -688,6 +704,11 @@ export async function listGaps(query: GapQuery, opts: { page?: number; pageSize?
   return {
     rows: rows.slice((page - 1) * pageSize, page * pageSize),
     total: rows.length,
+    /** Gaps the rows stand for, counting family members and compartment copies. */
+    gaps: gapsIn(rows),
+    /** Families among all matching rows, not just this page. */
+    families: rows.filter((g) => g.family).length,
+    family,
     page,
     pageSize,
     options,
