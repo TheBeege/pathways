@@ -49,7 +49,12 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
         <Link className="link" href="/gaps/checks">
           Dead ends grouped by pathway
         </Link>
-        . Have a paper that settles one?{" "}
+        .{" "}
+        <Link className="link" href="/predictions">
+          What the system guesses might fill a gap
+        </Link>{" "}
+        is kept separate: those are suggestions nobody has checked, and they close nothing. Have a paper that settles
+        one?{" "}
         <Link className="link" href="/contribute/paper">
           Add evidence from a paper
         </Link>

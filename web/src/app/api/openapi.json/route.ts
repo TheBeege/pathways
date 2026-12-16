@@ -106,6 +106,21 @@ export function GET(req: NextRequest) {
           responses: { 200: json("{rows, total, page, pageSize, filters}") },
         },
       },
+      "/api/predictions": {
+        get: {
+          summary: "Machine predictions of what might fill a gap (not claims, not evidence)",
+          description:
+            "Suggestions from Pathways' own methods: nobody has checked them, they close no gap and they must not be cited. Each row carries the method, a score from 0 to 1 and a plain-language reason. The response repeats every method's description, data sources and measured accuracy against known answers.",
+          parameters: [
+            { name: "method", in: "query", schema: { type: "string" }, description: "Method id, e.g. citation_hint" },
+            { name: "type", in: "query", schema: { type: "string" }, description: `Gap types: ${GAP_ORDER.join(", ")}` },
+            { name: "suggests", in: "query", schema: { type: "string" }, description: "citation, enzyme, reaction" },
+            { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+            { name: "pageSize", in: "query", schema: { type: "integer", maximum: 200, default: 50 } },
+          ],
+          responses: { 200: json("{disclaimer, rows, total, page, pageSize, methods}") },
+        },
+      },
       "/api/overlay": {
         post: {
           summary: "Map a gene/metabolite list to the network and rank pathways by enrichment",
