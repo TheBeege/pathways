@@ -50,6 +50,7 @@ recorded. Say so wherever the number is shown.
 | `reaction_similarity` | Enzyme unknown | Describe a reaction by what it changes (Morgan substructures that appear on one side and not the other) and carry the enzyme over from the reactions whose changes look the same. BridgIT's idea, from Human-GEM's own structures. | Human-GEM (CC BY 4.0), RDKit |
 | `unassigned_enzyme` | Enzyme unknown | A reviewed human protein that catalyzes nothing in the model shares InterPro domains with the enzyme of the most chemically similar reaction. The weakest method here, and scored as such. | UniProt (CC BY 4.0), InterPro (CC0), Human-GEM (CC BY 4.0) |
 | `flux_consistency` | Dead-end metabolite | A stranded metabolite blocks every reaction that touches it. Find the single reaction — a transporter, a copy of a reaction from another compartment, an exchange — that would let them carry flux again, and solve the model to check that it would. | Human-GEM (CC BY 4.0), HiGHS |
+| `rule_step` | Dead-end metabolite | Fire RetroRules' reaction templates — the atoms that change in a known biochemical reaction — on a stranded metabolite, and keep the hits that land on a molecule the compartment already has. The only method that proposes chemistry the model doesn't contain. | RetroRules (CC BY 4.0), Human-GEM (CC BY 4.0), RDKit |
 | `missing_step` | Dead-end metabolite | One metabolite can only be made here, another can only be used up: a step between them is a candidate, if the model already does that chemistry somewhere. | Human-GEM (CC BY 4.0), RDKit |
 
 Held out for `citation_hint`: reactions that do have a recorded paper. The method never sees
@@ -79,6 +80,12 @@ compartments to choose from, and 57% precision — of 200 suggestions, 115 name 
 of the reaction that was removed. The precision number is the one to read: where several
 compartments would balance the metabolite, the method offers several and cannot tell which.
 
+Held out for `rule_step`: simple one-substrate, one-product reactions of the model, one at a time.
+The templates are fired on the substrate and scored on whether the real product comes back, in the
+top three and as the first suggestion. The test is kinder than production — any molecule in the
+model may be the partner, not only those in the same compartment — so the precision figure next to
+it is the one to read.
+
 Held out for `unassigned_enzyme`: only reactions whose enzyme catalyzes nothing else. For any other
 reaction the enzyme stays assigned while the reaction is hidden, so the method would never offer
 it. Those cases are hidden, their enzymes count as unassigned, and the method is scored on whether
@@ -107,6 +114,24 @@ Two things this method is not. It is not evidence that a transporter exists: a m
 cell. And it is not MILP gap filling against a universal reaction database, which is the textbook
 version; everything offered here comes from the model's own chemistry, one reaction at a time, so
 that the reason fits in a sentence a curator can judge.
+
+### Reaction templates, in more detail
+
+RetroRules (CC BY 4.0) is served as a tar.gz of flat CSVs from `retrorules.org/dl/preparsed/rr02/rp2/hs`;
+the file is read by header rather than by column position, and an unfamiliar header fails loudly
+rather than quietly mis-parsing. Only diameters 12 to 16 are used (radius 6 to 8 around the
+reaction centre): the small diameters match almost anything. Templates are applied with RDKit, the
+products matched to the model's molecules by InChIKey — exact first, then on the skeleton (first
+block), which ignores stereochemistry and protonation and is said out loud in the suggestion.
+
+Applying tens of thousands of templates to hundreds of metabolites takes hours, so it does not run
+during a sync: the `Rule candidates refresh` workflow enumerates, measures itself against held-out
+reactions, and commits `data/rule_candidates/candidates.tsv`, `benchmark.tsv` and `meta.json` to a
+branch. `predict` reads the candidates, drops any whose gap has closed, and writes the predictions,
+so the sync cost is a file read. The enumeration has a time budget and several caps (hits per
+template, candidates per gap, at most two molecules on the other side); `meta.json` records what
+was reached and what was cut off, because a gap with no candidate may only mean the run ran out of
+time.
 
 ### Thermodynamic screening
 

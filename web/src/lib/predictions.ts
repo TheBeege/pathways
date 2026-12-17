@@ -96,6 +96,23 @@ export const METHODS: Record<string, Method> = {
     gapTypes: ["dead_end_metabolite"],
     suggests: "reaction",
   },
+  rule_step: {
+    id: "rule_step",
+    title: "Reactions from known templates",
+    oneLiner: "A reaction template of a known enzyme family, fired on a stranded metabolite",
+    how: "Every other method here can only offer chemistry the model already contains: an enzyme carried over from a similar reaction, or a whole reaction borrowed from elsewhere. This one generalises instead. RetroRules turns known biochemical reactions into reaction templates — a pattern covering the atoms that change, at a chosen radius around the reaction centre, with the EC number and the reaction it came from. Applying a template to a stranded metabolite enumerates what enzymes of that family could do to it. A candidate is kept only when every molecule on the other side is one this compartment already has, because an invented metabolite is a bigger gap rather than a filled one; only specific templates are used (radius 6 to 8, which means most of the molecule has to match), and a template that fires on hundreds of metabolites is dropped as too generic to mean anything. Candidates with one molecule each side are then screened against thermodynamics like any other proposed step.",
+    sources: [
+      { name: "RetroRules", href: "https://retrorules.org", licence: "CC BY 4.0" },
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+      { name: "RDKit", href: "https://www.rdkit.org", licence: "BSD-3-Clause" },
+    ],
+    limits:
+      "A template is a family of reactions some enzyme somewhere is known to catalyze. It says the chemistry is of a known kind, and nothing at all about whether a human enzyme does it, in this compartment, to this molecule — no gene is named, and many templates come from reactions in other organisms. Structures are matched on the molecular skeleton where the exact structure does not match, so stereochemistry or protonation can differ, and the suggestion says when that happened. Metabolites with no structure in the model get nothing. The enumeration is capped in several places for time, so a quiet gap is not evidence that no template fits it.",
+    tested:
+      "By hiding reactions. Simple one-substrate, one-product reactions of the model are held out one at a time, the templates are fired on the substrate, and the method is scored on whether the real product comes back — in the top three, and as the first suggestion. The test is kinder than production, because there any molecule in the model may be the partner rather than only those in the same compartment, so read the precision figure next to it.",
+    gapTypes: ["dead_end_metabolite"],
+    suggests: "reaction",
+  },
   unassigned_enzyme: {
     id: "unassigned_enzyme",
     title: "Human proteins with no reaction",
@@ -146,7 +163,7 @@ export const SCREENS: Record<string, Screen> = {
       "An estimate from chemical groups is not a measurement, and the uncertainty is often tens of kilojoules — where it is larger than 40 kJ/mol the screen says nothing rather than guessing. For reactions the model has, the energy is computed properly; for a proposed step there is no reaction to hand eQuilibrator, so it is added up from per-compound formation energies, which is coarser and assumes the errors are independent when they are not. Transport is left out entirely: moving a molecule across a membrane is about gradients and charge, which none of this covers. Metabolites with no MetaNetX or ChEBI identifier get no energy at all, and KEGG identifiers are deliberately not used, because KEGG needs a licence.",
     tested:
       "Against Human-GEM's own curated directions, which eQuilibrator never sees: a reaction the model marks irreversible is a claim that it runs one way, and the estimate should agree. How often it does, and how often it flatly contradicts the model, are both published below. For the gap-filling methods the screen is also measured the only way that matters — the held-out test is run again with uphill steps thrown out, so its hit rate can be compared with the unscreened one.",
-    applies: ["missing_step"],
+    applies: ["missing_step", "rule_step"],
   },
 };
 

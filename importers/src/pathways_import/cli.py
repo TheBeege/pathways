@@ -13,6 +13,7 @@ from pathways_import import (
     human_gem,
     literature,
     predict,
+    rules,
     seen,
     thermo,
 )
@@ -90,6 +91,29 @@ def main() -> None:
     th_compute.add_argument("--out", type=Path, default=thermo.DATA_DIR, help="Directory to write the files to")
     th_load = th_sub.add_parser("load", help="Load the computed files into the database")
     th_load.add_argument("--dir", type=Path, default=thermo.DATA_DIR, help="Directory holding the files")
+
+    ru = sub.add_parser(
+        "rules",
+        help="Candidate reactions from RetroRules templates: enumerate them, or load the enumeration",
+    )
+    ru_sub = ru.add_subparsers(dest="rules_command", required=True)
+    ru_refresh = ru_sub.add_parser(
+        "refresh", help="Download RetroRules and enumerate candidates (hours; for CI, not a sync)"
+    )
+    ru_refresh.add_argument("--out", type=Path, default=rules.DATA_DIR, help="Directory to write the files to")
+    ru_refresh.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
+    ru_refresh.add_argument(
+        "--diameters",
+        default=",".join(str(d) for d in rules.DEFAULT_DIAMETERS),
+        help="Template diameters to use, comma-separated (bigger is more specific)",
+    )
+    ru_refresh.add_argument("--rule-limit", type=int, help="Stop after this many templates (for a trial run)")
+    ru_refresh.add_argument(
+        "--minutes", type=float, default=150.0, help="Time budget for the enumeration and for the measurement"
+    )
+    ru_refresh.add_argument("--benchmark-cases", type=int, default=60)
+    ru_load = ru_sub.add_parser("load", help="Not needed on its own: `predict` reads the files")
+    ru_load.add_argument("--dir", type=Path, default=rules.DATA_DIR)
 
     lit = sub.add_parser(
         "literature", help="Search Europe PMC for evidence that closes gaps (needs an Anthropic API key)"
@@ -203,6 +227,22 @@ def main() -> None:
                             for score in thermo.direction_scores(reactions, thermo.reversibility(conn))
                         ],
                     )
+        elif args.command == "rules":
+            if args.rules_command == "refresh":
+                rules.refresh(
+                    conn,
+                    args.out,
+                    args.cache / "rules",
+                    diameters=tuple(int(d) for d in args.diameters.split(",") if d.strip()),
+                    rule_limit=args.rule_limit,
+                    time_budget=args.minutes * 60,
+                    benchmark_cases=args.benchmark_cases,
+                )
+            else:
+                predict.load_predictions(
+                    conn, predict.RULE_STEP, predict.rule_predictions(conn, directory=args.dir), None
+                )
+                predict.load_metrics(conn, predict.rule_metrics(args.dir))
         elif args.command == "literature":
             types = tuple(t.strip() for t in args.types.split(",") if t.strip() in literature.SEARCHABLE)
             literature.run(
