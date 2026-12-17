@@ -320,3 +320,13 @@ export async function betaFeedbackAction(_: ActionState, form: FormData): Promis
   }
   return { ok: true, at: Date.now() };
 }
+
+/** The forecast game: stake game points on whether curators will accept a prediction. */
+export async function forecastAction(_: ActionState, form: FormData): Promise<ActionState> {
+  const user = await getUser();
+  if (!user) return { error: "Please sign in to forecast." };
+  const { isSide, placeForecast } = await import("@/lib/forecasts");
+  const side = form.get("side");
+  if (!isSide(side)) return { error: "Pick whether you think it's right or wrong." };
+  return runAction(() => placeForecast(user, formId(form, "predictionId"), side, Number(form.get("stake"))));
+}

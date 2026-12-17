@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { GAP_TYPES, type GapType } from "@/lib/domain";
+import type { ForecastInfo } from "@/lib/forecasts";
 import { METHODS, SUGGESTS_LABELS, confidenceWord, type Prediction } from "@/lib/predictions";
+import { ForecastForm } from "./forecast-form";
 import { Card } from "./ui";
+
+/** The forecast game's state for each prediction on a page, and whether the viewer can play. */
+export interface ForecastProps {
+  info: Record<number, ForecastInfo>;
+  signedIn: boolean;
+}
 
 /** The badge that marks everything a method guessed, as opposed to anything a person decided. */
 export function CandidateBadge({ size = "sm" }: { size?: "sm" | "md" }) {
@@ -34,9 +42,10 @@ function action(p: Prediction): { href: string; label: string } | null {
   return null;
 }
 
-export function PredictionRow({ p, showGap = false }: { p: Prediction; showGap?: boolean }) {
+export function PredictionRow({ p, showGap = false, forecast }: { p: Prediction; showGap?: boolean; forecast?: ForecastProps }) {
   const method = METHODS[p.method];
   const act = action(p);
+  const game = forecast?.info[p.id];
   return (
     <li className="rounded-lg border border-dashed border-line bg-surface/60 p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -85,12 +94,13 @@ export function PredictionRow({ p, showGap = false }: { p: Prediction; showGap?:
           </>
         )}
       </p>
+      {game && <ForecastForm predictionId={p.id} signedIn={!!forecast?.signedIn} {...game} />}
     </li>
   );
 }
 
 /** The predictions block on a reaction or metabolite page. */
-export function PredictionsBlock({ predictions }: { predictions: Prediction[] }) {
+export function PredictionsBlock({ predictions, forecast }: { predictions: Prediction[]; forecast?: ForecastProps }) {
   if (!predictions.length) return null;
   return (
     <section id="predictions" className="scroll-mt-24">
@@ -107,7 +117,7 @@ export function PredictionsBlock({ predictions }: { predictions: Prediction[] })
       <Card className="mt-4 p-5">
         <ul className="space-y-3">
           {predictions.map((p) => (
-            <PredictionRow key={p.id} p={p} />
+            <PredictionRow key={p.id} p={p} forecast={forecast} />
           ))}
         </ul>
       </Card>

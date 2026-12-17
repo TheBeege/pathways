@@ -3,6 +3,8 @@ import Link from "next/link";
 import { PredictionRow } from "@/components/predictions";
 import { Breadcrumbs, Card, Container, Pagination, Stat } from "@/components/ui";
 import { GAP_TYPES, type GapType } from "@/lib/domain";
+import { getUser } from "@/lib/auth";
+import { forecastInfo } from "@/lib/forecasts";
 import { METHODS, asPercent, countByMethod, listBenchmarks, listPredictions } from "@/lib/predictions";
 
 export const metadata: Metadata = {
@@ -25,6 +27,8 @@ export default async function PredictionsPage({ searchParams }: PageProps<"/pred
     countByMethod(),
     listBenchmarks(),
   ]);
+  const user = await getUser();
+  const forecast = { info: await forecastInfo(rows, user), signedIn: !!user };
   const live = Object.keys(METHODS).filter((id) => counts[id]?.total);
   const hitRate = benchmarks.find((b) => b.method === (method ?? live[0]) && b.metric === "hit_rate");
   const href = (next: Record<string, string | undefined>) => {
@@ -48,6 +52,14 @@ export default async function PredictionsPage({ searchParams }: PageProps<"/pred
           those numbers are published
         </Link>
         .
+      </p>
+      <p className="mt-2 max-w-3xl text-sm text-muted">
+        Think a method got one right, or wrong? The{" "}
+        <Link className="link" href="/forecasts">
+          forecast game
+        </Link>{" "}
+        lets you stake game points on whether curators will accept it. It is a game: its points are separate from
+        contributor credit and decide nothing.
       </p>
 
       {total === 0 ? (
@@ -87,7 +99,7 @@ export default async function PredictionsPage({ searchParams }: PageProps<"/pred
 
           <ul className="mt-6 space-y-3">
             {rows.map((p) => (
-              <PredictionRow key={p.id} p={p} showGap />
+              <PredictionRow key={p.id} p={p} showGap forecast={forecast} />
             ))}
           </ul>
           <Pagination page={page} pageSize={PAGE_SIZE} total={total} href={(p) => href({ page: String(p) })} />

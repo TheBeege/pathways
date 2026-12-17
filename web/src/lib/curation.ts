@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { query, queryOne, refreshGapAfterCommit, transaction, type Query } from "./db";
+import { query, queryOne, refreshGapAfterCommit, tableExists, transaction, type Query } from "./db";
 import {
   ACCEPT_SCORE,
   GAP_TYPES,
@@ -31,6 +31,24 @@ export class CurationError extends Error {}
 /** Throws for a banned account: they can't submit, vote, report or propose. */
 export function assertActive(user: Viewer) {
   if (user.role === "banned") throw new CurationError("Your account can't contribute right now. Contact a curator.");
+}
+
+/**
+ * Throws if the user has a forecast (the game on predictions, migration 024) on the gap this
+ * submission is about: they have a stake in the outcome, so they can't help decide it.
+ */
+async function assertNoStake(q: Query, user: Viewer, sub: Record<string, unknown>): Promise<void> {
+  if (!(await tableExists("forecast"))) return;
+  const [row] = await q(
+    `SELECT 1 FROM forecast f WHERE f.user_id = $1 AND f.gap_type = $2
+        AND f.reaction_id IS NOT DISTINCT FROM $3 AND f.molecule_id IS NOT DISTINCT FROM $4 LIMIT 1`,
+    [user.id, sub.gap_type, sub.reaction_id ?? null, sub.molecule_id ?? null],
+  );
+  if (row) {
+    throw new CurationError(
+      "You have a forecast on this gap, so you can't review contributions to it. Someone without a stake in it has to decide.",
+    );
+  }
 }
 
 async function acceptedCount(q: Query, userId: string): Promise<number> {
@@ -214,6 +232,7 @@ export async function castVote(user: Viewer, submissionId: number, value: 1 | -1
     if (!sub) throw new CurationError("Submission not found.");
     if (sub.status !== "open") return sub.status as string;
     if (sub.user_id === user.id) throw new CurationError("You can't review your own submission.");
+    await assertNoStake(q, user, sub);
     const [existing] = await q(`SELECT value FROM vote WHERE submission_id = $1 AND user_id = $2`, [submissionId, user.id]);
     if (!existing) await checkRate(q, user, "votes");
 
@@ -261,6 +280,7 @@ export async function curatorDecide(user: Viewer, submissionId: number, decision
     const [sub] = await q(`SELECT * FROM submission WHERE id = $1 FOR UPDATE`, [submissionId]);
     if (!sub) throw new CurationError("Submission not found.");
     if (sub.status !== "open") throw new CurationError(`This contribution is already ${sub.status}.`);
+    await assertNoStake(q, user, sub);
     await resolve(q, sub, decision, user, note?.trim() || null);
     await log(q, { actorId: user.id, action: decision === "accepted" ? "accept" : "reject", submissionId, note });
   });
@@ -303,6 +323,7 @@ export async function revertSubmission(user: Viewer, submissionId: number, note?
     const [sub] = await q(`SELECT * FROM submission WHERE id = $1 FOR UPDATE`, [submissionId]);
     if (!sub) throw new CurationError("Submission not found.");
     if (sub.status !== "accepted") throw new CurationError("Only accepted contributions can be reverted.");
+    await assertNoStake(q, user, sub);
     await revertIn(q, user, sub, note?.trim() || null);
   });
 }
@@ -333,6 +354,7 @@ export async function resolveFlag(user: Viewer, flagId: number, outcome: "upheld
     if (flag.status !== "open") throw new CurationError("That flag was already handled.");
     const [sub] = await q(`SELECT * FROM submission WHERE id = $1 FOR UPDATE`, [flag.submission_id]);
     const reason = note?.trim() || (flag.reason as string);
+    if (sub) await assertNoStake(q, user, sub);
     if (outcome === "upheld" && sub) {
       if (sub.status === "accepted") await revertIn(q, user, sub, reason);
       else if (sub.status === "open") await resolve(q, sub, "rejected", user, reason);
