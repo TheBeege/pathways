@@ -130,6 +130,39 @@ export const METHODS: Record<string, Method> = {
     gapTypes: ["orphan_reaction"],
     suggests: "enzyme",
   },
+  molecule_chemistry: {
+    id: "molecule_chemistry",
+    title: "Nearest molecule the model knows",
+    oneLiner: "The enzymes that handle whatever this unexplained molecule most looks like",
+    how: "This one is about a molecule rather than a reaction: something ChEBI records in human samples that no reaction in the model makes or uses. Pathways breaks every model molecule into its substructures, does the same to the unexplained molecule, and finds the ones that share the most. It then names the enzymes known to act on that nearest molecule. A compound that looks like a bile acid is probably handled by the enzymes that handle bile acids, so the answer is a family to look in, not an enzyme that was shown to do anything.",
+    sources: [
+      { name: "ChEBI", href: "https://www.ebi.ac.uk/chebi", licence: "CC BY 4.0" },
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+    ],
+    limits:
+      "Looking alike is not being alike: one extra bond can put a molecule beyond an enzyme's reach, and enzymes that act on very different molecules share no structure to find. The molecule may also not be made by the body at all, in which case no human enzyme is the answer. Scores are capped well below a confident claim for that reason.",
+    tested:
+      "A molecule the model does know is hidden from the search, and the method has to name the enzymes that act on it from the other molecules alone. A second number repeats the test with near-identical neighbours thrown out, since those usually share their enzymes and flatter the method.",
+    gapTypes: [],
+    suggests: "enzyme",
+  },
+  foreign_enzyme: {
+    id: "foreign_enzyme",
+    title: "Enzyme known in another species",
+    oneLiner: "Human proteins carrying the EC number of a reaction only other organisms are known to run",
+    how: "Some molecules seen in humans do have a reaction in Rhea, but every enzyme known to run it belongs to another organism. Pathways takes that reaction's EC number, which says what kind of chemistry it is, and lists reviewed human proteins annotated with the same EC. Where the EC number is shared by more than a dozen human proteins it says nothing at all, since naming twenty candidates is not a prediction.",
+    sources: [
+      { name: "Rhea", href: "https://www.rhea-db.org", licence: "CC BY 4.0" },
+      { name: "UniProt", href: "https://www.uniprot.org", licence: "CC BY 4.0" },
+      { name: "ChEBI", href: "https://www.ebi.ac.uk/chebi", licence: "CC BY 4.0" },
+    ],
+    limits:
+      "The honest answer for many of these molecules is that no human enzyme makes them: they come from food, medicines or gut bacteria. An EC number in common also doesn't mean an enzyme accepts the same substrate. Treat a suggestion as a question to ask, not a lead to follow blindly.",
+    tested:
+      "Measured on reactions where a human enzyme is already known: the enzyme is hidden and the method has to name a human protein carrying the same EC number. That is an easier question than the real one, where no human enzyme is annotated at all, so read the number as a ceiling rather than what to expect.",
+    gapTypes: [],
+    suggests: "enzyme",
+  },
 };
 
 /**
@@ -186,6 +219,10 @@ export const METRIC_LABELS: Record<string, { label: string; help: string }> = {
     label: "First guess, with tissue data",
     help: "The same first-guess test after candidates expressed where the pathway is are moved up. Compare it with the plain first-guess number to see whether tissue data helps.",
   },
+  hit_rate_without_twins_molecules: {
+    label: "Hit rate, hard cases",
+    help: "The same test with near-identical molecules thrown out, so the method has to generalise.",
+  },
   hit_rate_with_a_choice: {
     label: "Hit rate, with a real choice",
     help: "The same test over the held-out cases where the metabolite also exists in three or more other compartments, so the method has to pick the right one rather than the only one.",
@@ -226,6 +263,9 @@ export interface Prediction {
   molecule_id: string | null;
   molecule_name: string | null;
   compartment_id: string | null;
+  /** A molecule seen in humans that the model has no row for; see lib/seen.ts. */
+  chebi_id: string | null;
+  chebi_name: string | null;
   gene_id: string | null;
   gene_symbol: string | null;
   detail: Record<string, unknown>;
@@ -246,13 +286,25 @@ export function hasPredictions(): Promise<boolean> {
   return tableExists("prediction");
 }
 
-const SELECT = `SELECT p.id, p.method, p.gap_type, p.suggests, p.value, p.label, p.why, p.score,
-                       p.reaction_id, r.name AS reaction_name, p.molecule_id, m.name AS molecule_name,
-                       p.compartment_id, p.gene_id, g.symbol AS gene_symbol, p.detail, p.source_version
-                FROM prediction p
-                LEFT JOIN reaction r ON r.id = p.reaction_id
-                LEFT JOIN molecule m ON m.id = p.molecule_id
-                LEFT JOIN gene g ON g.id = p.gene_id`;
+const BASE = `SELECT p.id, p.method, p.gap_type, p.suggests, p.value, p.label, p.why, p.score,
+                     p.reaction_id, r.name AS reaction_name, p.molecule_id, m.name AS molecule_name,
+                     p.compartment_id, p.gene_id, g.symbol AS gene_symbol, p.detail, p.source_version,
+                     to_jsonb(p) ->> 'chebi_id' AS chebi_id`;
+const FROM = `FROM prediction p
+              LEFT JOIN reaction r ON r.id = p.reaction_id
+              LEFT JOIN molecule m ON m.id = p.molecule_id
+              LEFT JOIN gene g ON g.id = p.gene_id`;
+
+/**
+ * The read, with the name of the seen-in-humans molecule when that table is there. Both the
+ * chebi_id column and human_molecule arrive with migrations production only runs on a sync, so
+ * each is read defensively rather than assumed.
+ */
+async function select(): Promise<string> {
+  if (!(await tableExists("human_molecule"))) return `${BASE}, NULL AS chebi_name ${FROM}`;
+  return `${BASE}, h.name AS chebi_name ${FROM}
+          LEFT JOIN human_molecule h ON h.chebi_id = to_jsonb(p) ->> 'chebi_id'`;
+}
 
 export async function listPredictions(opts: {
   method?: string;
@@ -275,7 +327,7 @@ export async function listPredictions(opts: {
   const limit = Math.min(opts.limit ?? 50, 200);
   const [rows, counted] = await Promise.all([
     query<Prediction>(
-      `${SELECT}${filter} ORDER BY p.score DESC, p.method, p.id LIMIT ${limit} OFFSET ${Math.max(opts.offset ?? 0, 0)}`,
+      `${await select()}${filter} ORDER BY p.score DESC, p.method, p.id LIMIT ${limit} OFFSET ${Math.max(opts.offset ?? 0, 0)}`,
       params,
     ),
     query<{ total: number }>(`SELECT count(*)::int AS total FROM prediction p${filter}`, params),
@@ -285,12 +337,12 @@ export async function listPredictions(opts: {
 
 export async function predictionsForReaction(reactionId: string): Promise<Prediction[]> {
   if (!(await hasPredictions())) return [];
-  return query<Prediction>(`${SELECT} WHERE p.reaction_id = $1 ORDER BY p.score DESC, p.id`, [reactionId]);
+  return query<Prediction>(`${await select()} WHERE p.reaction_id = $1 ORDER BY p.score DESC, p.id`, [reactionId]);
 }
 
 export async function predictionsForMolecule(moleculeId: string): Promise<Prediction[]> {
   if (!(await hasPredictions())) return [];
-  return query<Prediction>(`${SELECT} WHERE p.molecule_id = $1 ORDER BY p.score DESC, p.id`, [moleculeId]);
+  return query<Prediction>(`${await select()} WHERE p.molecule_id = $1 ORDER BY p.score DESC, p.id`, [moleculeId]);
 }
 
 /** How many predictions each method has, so a page can show the live methods only. */
@@ -326,4 +378,25 @@ export function confidenceWord(score: number): string {
   if (score >= 0.9) return "Strong";
   if (score >= 0.7) return "Moderate";
   return "Weak";
+}
+
+/** Predictions about a molecule seen in humans that the model has no row for. */
+export async function predictionsForChebi(chebiId: string): Promise<Prediction[]> {
+  if (!(await hasPredictions())) return [];
+  return query<Prediction>(
+    `${await select()} WHERE to_jsonb(p) ->> 'chebi_id' = $1 ORDER BY p.score DESC, p.id`,
+    [chebiId],
+  );
+}
+
+/** Predictions for a page of seen-in-humans molecules, grouped by ChEBI id. */
+export async function predictionsByChebi(ids: string[]): Promise<Record<string, Prediction[]>> {
+  if (!ids.length || !(await hasPredictions())) return {};
+  const rows = await query<Prediction>(
+    `${await select()} WHERE to_jsonb(p) ->> 'chebi_id' = ANY($1) ORDER BY p.score DESC, p.id`,
+    [ids],
+  );
+  const out: Record<string, Prediction[]> = {};
+  for (const r of rows) if (r.chebi_id) (out[r.chebi_id] ??= []).push(r);
+  return out;
 }

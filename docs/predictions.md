@@ -52,6 +52,8 @@ recorded. Say so wherever the number is shown.
 | `flux_consistency` | Dead-end metabolite | A stranded metabolite blocks every reaction that touches it. Find the single reaction — a transporter, a copy of a reaction from another compartment, an exchange — that would let them carry flux again, and solve the model to check that it would. | Human-GEM (CC BY 4.0), HiGHS |
 | `rule_step` | Dead-end metabolite | Fire RetroRules' reaction templates — the atoms that change in a known biochemical reaction — on a stranded metabolite, and keep the hits that land on a molecule the compartment already has. The only method that proposes chemistry the model doesn't contain. | RetroRules (CC BY 4.0), Human-GEM (CC BY 4.0), RDKit |
 | `missing_step` | Dead-end metabolite | One metabolite can only be made here, another can only be used up: a step between them is a candidate, if the model already does that chemistry somewhere. | Human-GEM (CC BY 4.0), RDKit |
+| `molecule_chemistry` | Seen in humans, no reaction | A molecule reported in humans that the model has no row for. Find the molecule the model does know whose structure is closest, and suggest the reactions that act on it. | ChEBI (CC BY 4.0), Human-GEM (CC BY 4.0), RDKit |
+| `foreign_enzyme` | Seen in humans, no reaction | Rhea records a reaction on this molecule that an enzyme somewhere runs, but no human one. Suggest the EC number, and the human genes that already carry it. | ChEBI (CC BY 4.0), Rhea (CC BY 4.0), Human-GEM (CC BY 4.0) |
 
 Held out for `citation_hint`: reactions that do have a recorded paper. The method never sees
 `evidence`, and is scored on whether the recorded paper comes back.
@@ -79,6 +81,21 @@ coverage, 99% hit rate, 91% as the first suggestion, 91% on the 33 cases with th
 compartments to choose from, and 57% precision — of 200 suggestions, 115 name the compartment pair
 of the reaction that was removed. The precision number is the one to read: where several
 compartments would balance the metabolite, the method offers several and cannot tell which.
+
+Held out for `molecule_chemistry`: molecules the model does have, and that reactions do act on, are
+treated as if they were unexplained. The molecule is taken out of the index, its own reactions are
+hidden, and the method is scored on whether it proposes one of them. Morgan fingerprints compared
+as sets call heptanoate and behenic acid identical — the same substructures, different counts — so
+the shortlist is set-based but every candidate is rescored with a count-aware MinMax similarity
+before anything is suggested. Measured locally on 2026-12-17 over 120 cases against 3,009 known
+molecules: 92% coverage, 66% hit rate in the top three, 47% as the first suggestion, and 64% once
+near-identical molecules are thrown out.
+
+Held out for `foreign_enzyme`: molecules whose Rhea reactions do have a human enzyme. The human
+enzyme is hidden and the method is scored on whether the EC number it proposes is that enzyme's.
+This is a ceiling rather than an expectation: in the held-out cases a human enzyme for the EC
+exists by construction, which is exactly what is in doubt for a real unexplained molecule. The
+method card says so.
 
 Held out for `rule_step`: simple one-substrate, one-product reactions of the model, one at a time.
 The templates are fired on the substrate and scored on whether the real product comes back, in the
