@@ -157,6 +157,13 @@ time. Templates are tried most specific first, so a run that reaches its limit h
 on the templates worth trusting rather than on whichever the file happens to list early, and
 `templates_tried` says how far it got.
 
+The run of 17 December 2026 reached 68,588 of the 131,889 templates in four hours: 24,657 firings,
+1,354 candidates, 157 kept across 113 of the 930 dead ends. It is the weakest method here by its
+own held-out test — 25 of 60 hidden reactions answered, the real product in the top three for 11 of
+those 25, first for 7, and 11 of 45 suggestions right. That is the point of the method rather than a
+failure of it: it is the only one that proposes chemistry the model does not already contain, so its
+suggestions are for reading, not for trusting, and the page says so.
+
 ### Thermodynamic screening
 
 eQuilibrator (MIT) estimates the Gibbs energy of a reaction from its component groups. Two uses:
