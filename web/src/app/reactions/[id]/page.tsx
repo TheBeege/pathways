@@ -11,6 +11,7 @@ import { getUser } from "@/lib/auth";
 import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getGeneDiseases, getReaction } from "@/lib/data";
 import { predictionsForReaction } from "@/lib/predictions";
+import { forecastInfo } from "@/lib/forecasts";
 import { CONDITIONS, asEnergy, energyForReaction, readsAs } from "@/lib/thermodynamics";
 import { DiseaseList } from "@/components/disease-list";
 import { GAP_TYPES, citationUrl, isCurrency, reactionLocation, reactionTitle } from "@/lib/domain";
@@ -45,6 +46,7 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
     predictionsForReaction(id),
     energyForReaction(id),
   ]);
+  const forecast = { info: await forecastInfo(predictions, user), signedIn: !!user };
   const title = reactionTitle(r.name, r.id, r.participants);
   const pathway = r.pathways.find((p) => p.kind === "metabolic") ?? r.pathways[0];
   const rheaNum = r.rhea_id?.replace(/^RHEA:/, "");
@@ -124,7 +126,7 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
               geneClaims: r.geneClaims,
             }}
           />
-          <PredictionsBlock predictions={predictions} />
+          <PredictionsBlock predictions={predictions} forecast={forecast} />
           {r.gaps.length > 0 && (
             <Section title="Help fill this gap" id="contribute">
               <div className="mb-4 space-y-2">

@@ -232,3 +232,7 @@ Signed, count-weighted fingerprints were tried against plain set-difference fing
 
 Sources must be open and free of a licence that would bind users: Rhea, ChEBI, UniProt, MetaNetX
 and the GEMs are CC BY, Reactome and InterPro are CC0. KEGG and MetaCyc/BioCyc are out.
+
+## The forecast game
+
+Players can stake game points on whether curators will accept a prediction. It is a game only, separate from credit, trust and evidence: see `docs/forecasts.md`.
