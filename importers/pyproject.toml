@@ -14,6 +14,9 @@ dev = ["pytest", "ruff"]
 llm = ["anthropic>=2.20"]
 # Reaction-similarity predictions (pathways_import.chemistry). Nothing else needs RDKit.
 chem = ["rdkit>=2025.3"]
+# Flux-balance predictions (pathways_import.flux). HiGHS solves the LPs directly: see the module
+# docstring for why not COBRApy, whose bundled GLPK was far too slow on a model this size.
+fba = ["highspy>=1.11"]
 
 [project.scripts]
 pathways-import = "pathways_import.cli:main"
