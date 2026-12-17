@@ -138,7 +138,11 @@ RetroRules (CC BY 4.0) is served as a tar.gz of flat CSVs from the Zenodo record
 download page points at (`zenodo.org/record/5828017`, the rr02 RP2 explicit-hydrogen set);
 the file is read by header rather than by column position, and an unfamiliar header fails loudly
 rather than quietly mis-parsing. Only diameters 12 to 16 are used (radius 6 to 8 around the
-reaction centre): the small diameters match almost anything. Templates are applied with RDKit, the
+reaction centre): the small diameters match almost anything. The rr02 RP2 set names hydrogen atoms
+in its patterns, so a template that does is fired on the hydrogenated molecule, as RetroPath2 does
+with the same rules — without that step not one of the 131,889 templates matches anything, which is
+exactly what the first run found. Hydrogen-only fragments among the products are dropped, because
+the model balances protons separately. Templates are applied with RDKit, the
 products matched to the model's molecules by InChIKey — exact first, then on the skeleton (first
 block), which ignores stereochemistry and protonation and is said out loud in the suggestion.
 
@@ -149,7 +153,16 @@ branch. `predict` reads the candidates, drops any whose gap has closed, and writ
 so the sync cost is a file read. The enumeration has a time budget and several caps (hits per
 template, candidates per gap, at most two molecules on the other side); `meta.json` records what
 was reached and what was cut off, because a gap with no candidate may only mean the run ran out of
-time.
+time. Templates are tried most specific first, so a run that reaches its limit has spent the time
+on the templates worth trusting rather than on whichever the file happens to list early, and
+`templates_tried` says how far it got.
+
+The run of 17 December 2026 reached 68,588 of the 131,889 templates in four hours: 24,657 firings,
+1,354 candidates, 157 kept across 113 of the 930 dead ends. It is the weakest method here by its
+own held-out test — 25 of 60 hidden reactions answered, the real product in the top three for 11 of
+those 25, first for 7, and 11 of 45 suggestions right. That is the point of the method rather than a
+failure of it: it is the only one that proposes chemistry the model does not already contain, so its
+suggestions are for reading, not for trusting, and the page says so.
 
 ### Thermodynamic screening
 

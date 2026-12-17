@@ -18,7 +18,7 @@ on:
         description: "Template diameters, comma-separated (default 12,14,16; smaller matches more and means less)"
         required: false
       minutes:
-        description: "Time budget for the enumeration, in minutes (default 150)"
+        description: "Time budget for the enumeration, in minutes (default 240; the measurement gets a quarter more)"
         required: false
 
 permissions:

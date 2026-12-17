@@ -1,0 +1,5 @@
+metric	value	sample	detail
+coverage	0.4167	60	25 of 60 held-out one-to-one reactions had a template that fired on the substrate and landed on a molecule the model has.
+hit_rate	0.4400	25	11 of those 25 proposed the reaction's real product among the top three.
+top_hit_rate	0.2800	25	7 had it as the first suggestion.
+precision	0.2444	45	11 of 45 suggestions are the product the hidden reaction actually makes. The rest are chemistry the template set thinks possible, which is what this method is for and also why its suggestions need reading rather than trusting.
