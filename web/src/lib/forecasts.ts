@@ -284,7 +284,9 @@ export async function placeForecast(user: Viewer, predictionId: number, side: Si
     throw new CurationError(`Stake between 1 and ${MAX_STAKE} points.`);
   }
   if (!(await hasForecasts())) throw new CurationError("Forecasts aren't switched on yet. They arrive with the next data sync.");
-  const benchmarks = await listBenchmarks();
+  // Everything that reads through the shared pool happens before the transaction: PGlite has one
+  // connection, so a query outside `q` inside the transaction would wait forever.
+  const [benchmarks, sql] = await Promise.all([listBenchmarks(), forecastsSql()]);
   return transaction(async (q) => {
     // One player at a time: their purse is checked and spent in the same transaction.
     await q(`SELECT 1 FROM app_user WHERE id = $1 FOR UPDATE`, [user.id]);
@@ -301,7 +303,7 @@ export async function placeForecast(user: Viewer, predictionId: number, side: Si
     );
     if (n >= DAILY_FORECASTS) throw new CurationError(`That's ${DAILY_FORECASTS} forecasts today. Come back tomorrow.`);
 
-    const mine = withNet(await q(`SELECT * FROM (${await forecastsSql()}) x WHERE x.user_id = $1`, [user.id]));
+    const mine = withNet(await q(`SELECT * FROM (${sql}) x WHERE x.user_id = $1`, [user.id]));
     const purse = purseOf(mine);
     if (stake > purse.available) {
       throw new CurationError(`You have ${purse.available} game points free to stake.`);

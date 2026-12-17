@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { query, queryOne, refreshGapAfterCommit, tableExists, transaction, type Query } from "./db";
+import { query, queryOne, refreshGapAfterCommit, transaction, type Query } from "./db";
 import {
   ACCEPT_SCORE,
   GAP_TYPES,
@@ -38,7 +38,9 @@ export function assertActive(user: Viewer) {
  * submission is about: they have a stake in the outcome, so they can't help decide it.
  */
 async function assertNoStake(q: Query, user: Viewer, sub: Record<string, unknown>): Promise<void> {
-  if (!(await tableExists("forecast"))) return;
+  // Checked through `q`: tableExists() would query outside the transaction and deadlock PGlite.
+  const [table] = await q(`SELECT to_regclass('public.forecast') IS NOT NULL AS ok`);
+  if (!table?.ok) return;
   const [row] = await q(
     `SELECT 1 FROM forecast f WHERE f.user_id = $1 AND f.gap_type = $2
         AND f.reaction_id IS NOT DISTINCT FROM $3 AND f.molecule_id IS NOT DISTINCT FROM $4 LIMIT 1`,
