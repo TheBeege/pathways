@@ -134,7 +134,8 @@ that the reason fits in a sentence a curator can judge.
 
 ### Reaction templates, in more detail
 
-RetroRules (CC BY 4.0) is served as a tar.gz of flat CSVs from `retrorules.org/dl/preparsed/rr02/rp2/hs`;
+RetroRules (CC BY 4.0) is served as a tar.gz of flat CSVs from the Zenodo record its own
+download page points at (`zenodo.org/record/5828017`, the rr02 RP2 explicit-hydrogen set);
 the file is read by header rather than by column position, and an unfamiliar header fails loudly
 rather than quietly mis-parsing. Only diameters 12 to 16 are used (radius 6 to 8 around the
 reaction centre): the small diameters match almost anything. Templates are applied with RDKit, the
