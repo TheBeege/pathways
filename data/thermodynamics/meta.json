@@ -1,0 +1,16 @@
+{
+  "computed_at": "2026-12-17T02:42:33+00:00",
+  "settings": {
+    "p_h": 7.4,
+    "ionic_strength_M": 0.15,
+    "p_mg": 3.0,
+    "temperature_K": 310.15
+  },
+  "human_gem_release": "v2.2.0",
+  "molecules": 4096,
+  "molecules_unresolved": 1256,
+  "compound_energies": 2840,
+  "reactions_considered": 6014,
+  "reaction_energies": 4110,
+  "source": "eQuilibrator component contribution (MIT), compound cache from Zenodo"
+}
