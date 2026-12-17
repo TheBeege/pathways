@@ -179,6 +179,21 @@ curator's eye whichever side is wrong. For `missing_step` the held-out test is r
 with uphill steps thrown out (`hit_rate_with_thermodynamics`), so the screen can be compared with
 no screen at all.
 
+Measured on 2026-12-17 against the first real run (2,840 metabolites and 4,110 reactions priced,
+1,256 metabolites unresolved for want of a MetaNetX or ChEBI id): **79% of the 1,738 reactions
+Human-GEM marks irreversible come out downhill in the direction the model writes them**, 5% (88
+reactions) are estimated at more than 30 kJ/mol uphill as written, and 77% of the 455 reactions the
+model marks reversible sit within 30 kJ/mol of equilibrium. That is the evidence that these
+estimates say something about this model.
+
+**The screen does not help the held-out test, and is not pretended to.** Throwing out uphill steps
+in that test removed two of the twenty-eight answers it got right and no wrong ones (26 of 26,
+against 28 of 28). So uphill steps are marked and scored down, never dropped. What the screen does
+buy is a number in front of the curator: of the 595 `missing_step` predictions in the current
+model, 73 are called downhill, 83 uphill, 4 near equilibrium, and the remaining 439 get nothing —
+269 because the estimate's own error is larger than 40 kJ/mol, 166 because a metabolite has no
+energy at all.
+
 Transport is left out of all of it: the energy of moving a molecule across a membrane is about
 gradients and charge, which none of this covers.
 
