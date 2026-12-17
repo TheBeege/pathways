@@ -1,0 +1,20 @@
+{
+  "computed_at": "2026-12-17T03:47:00+00:00",
+  "source": "https://zenodo.org/record/5828017/files/retrorules_rr02_rp2_hs.tar.gz?download=1",
+  "licence": "CC BY 4.0",
+  "diameters": [
+    12,
+    14,
+    16
+  ],
+  "templates": 131889,
+  "stranded_metabolites": 930,
+  "candidates_found": 0,
+  "candidates_kept": 0,
+  "gaps_answered": 0,
+  "tally": {
+    "no_structure": 38,
+    "candidates": 0
+  },
+  "python": "3.13.18"
+}
