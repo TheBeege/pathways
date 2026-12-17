@@ -115,7 +115,10 @@ def main() -> None:
     )
     ru_refresh.add_argument("--rule-limit", type=int, help="Stop after this many templates (for a trial run)")
     ru_refresh.add_argument(
-        "--minutes", type=float, default=150.0, help="Time budget for the enumeration and for the measurement"
+        "--minutes",
+        type=float,
+        default=240.0,
+        help="Time budget for the enumeration; the measurement gets a quarter of it again",
     )
     ru_refresh.add_argument("--benchmark-cases", type=int, default=60)
     ru_load = ru_sub.add_parser("load", help="Not needed on its own: `predict` reads the files")

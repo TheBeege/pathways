@@ -582,15 +582,25 @@ def refresh(
     if not rules:
         raise ValueError("No RetroRules templates were read; the file format may have changed.")
 
+    # Everything the database is asked for is read up front: the enumeration below runs for hours,
+    # and Neon drops a connection left idle that long (the same trap as the thermodynamics run).
     smiles = molecule_smiles(conn)
     gaps = stranded(conn)
     present = molecules_present(conn)
+    held_out = simple_reactions(conn)
+
+    # Most specific first, so a run that reaches its time limit has spent it on the templates worth
+    # trusting rather than on whichever ones the file happens to list early.
+    rules.sort(key=lambda r: (-r.diameter, -r.score, r.id))
     candidates, tally = apply_rules(rules, gaps, smiles, present, time_budget=time_budget)
     log.info("rule candidates: %s", ", ".join(f"{k}={v}" for k, v in sorted(tally.items())))
     kept = best_per_gap(candidates)
     write_candidates(kept, out)
 
-    scores = evaluate(rules, simple_reactions(conn), smiles, sample=benchmark_cases, time_budget=time_budget)
+    # The measurement gets a slice of the budget of its own, so the two together stay inside the
+    # workflow's timeout.
+    measure_budget = time_budget / 4 if time_budget else None
+    scores = evaluate(rules, held_out, smiles, sample=benchmark_cases, time_budget=measure_budget)
     write_benchmark(scores, out)
 
     meta = {
@@ -599,6 +609,7 @@ def refresh(
         "licence": "CC BY 4.0",
         "diameters": list(diameters),
         "templates": len(rules),
+        "templates_tried": len(rules) - tally.get("rules_skipped_out_of_time", 0),
         "stranded_metabolites": len(gaps),
         "candidates_found": len(candidates),
         "candidates_kept": len(kept),

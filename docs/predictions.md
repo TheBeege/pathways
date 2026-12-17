@@ -138,7 +138,11 @@ RetroRules (CC BY 4.0) is served as a tar.gz of flat CSVs from the Zenodo record
 download page points at (`zenodo.org/record/5828017`, the rr02 RP2 explicit-hydrogen set);
 the file is read by header rather than by column position, and an unfamiliar header fails loudly
 rather than quietly mis-parsing. Only diameters 12 to 16 are used (radius 6 to 8 around the
-reaction centre): the small diameters match almost anything. Templates are applied with RDKit, the
+reaction centre): the small diameters match almost anything. The rr02 RP2 set names hydrogen atoms
+in its patterns, so a template that does is fired on the hydrogenated molecule, as RetroPath2 does
+with the same rules — without that step not one of the 131,889 templates matches anything, which is
+exactly what the first run found. Hydrogen-only fragments among the products are dropped, because
+the model balances protons separately. Templates are applied with RDKit, the
 products matched to the model's molecules by InChIKey — exact first, then on the skeleton (first
 block), which ignores stereochemistry and protonation and is said out loud in the suggestion.
 
@@ -149,7 +153,9 @@ branch. `predict` reads the candidates, drops any whose gap has closed, and writ
 so the sync cost is a file read. The enumeration has a time budget and several caps (hits per
 template, candidates per gap, at most two molecules on the other side); `meta.json` records what
 was reached and what was cut off, because a gap with no candidate may only mean the run ran out of
-time.
+time. Templates are tried most specific first, so a run that reaches its limit has spent the time
+on the templates worth trusting rather than on whichever the file happens to list early, and
+`templates_tried` says how far it got.
 
 ### Thermodynamic screening
 
