@@ -4,7 +4,18 @@ import os
 import sys
 from pathlib import Path
 
-from pathways_import import baseline, checks, db, enrich, freshness, human_gem, literature, predict, seen
+from pathways_import import (
+    baseline,
+    checks,
+    db,
+    enrich,
+    freshness,
+    human_gem,
+    literature,
+    predict,
+    seen,
+    thermo,
+)
 
 DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".cache"
 
@@ -67,6 +78,18 @@ def main() -> None:
     )
     se.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
     se.add_argument("--refresh", action="store_true", help="Download again even if cached")
+    th = sub.add_parser(
+        "thermo",
+        help="Reaction energies from eQuilibrator: compute the data files, or load them into the database",
+    )
+    th_sub = th.add_subparsers(dest="thermo_command", required=True)
+    th_compute = th_sub.add_parser(
+        "compute",
+        help="Ask eQuilibrator for every energy it can give (downloads a 1.5 GB cache; for CI, not a sync)",
+    )
+    th_compute.add_argument("--out", type=Path, default=thermo.DATA_DIR, help="Directory to write the files to")
+    th_load = th_sub.add_parser("load", help="Load the computed files into the database")
+    th_load.add_argument("--dir", type=Path, default=thermo.DATA_DIR, help="Directory holding the files")
 
     lit = sub.add_parser(
         "literature", help="Search Europe PMC for evidence that closes gaps (needs an Anthropic API key)"
@@ -160,6 +183,26 @@ def main() -> None:
             )
         elif args.command == "seen":
             seen.run(conn, args.cache / "seen", args.cache / "enrich", args.refresh, reconnect=db.connect)
+        elif args.command == "thermo":
+            if args.thermo_command == "compute":
+                thermo.compute(conn, args.out, release=human_gem.RELEASE)
+            else:
+                compounds = thermo.read_compounds(args.dir)
+                reactions = thermo.read_reactions(args.dir)
+                if not compounds and not reactions:
+                    logging.getLogger(__name__).warning(
+                        "No thermodynamics files in %s; run `thermo compute` first.", args.dir
+                    )
+                else:
+                    meta = thermo.read_meta(args.dir)
+                    thermo.load(conn, compounds, reactions, meta.get("computed_at", "unknown"))
+                    predict.load_metrics(
+                        conn,
+                        [
+                            predict.Metric("thermodynamics", score.metric, score.value, score.sample, score.detail)
+                            for score in thermo.direction_scores(reactions, thermo.reversibility(conn))
+                        ],
+                    )
         elif args.command == "literature":
             types = tuple(t.strip() for t in args.types.split(",") if t.strip() in literature.SEARCHABLE)
             literature.run(

@@ -115,6 +115,41 @@ export const METHODS: Record<string, Method> = {
   },
 };
 
+/**
+ * A screen is not a method: it suggests nothing of its own, it only judges what the methods
+ * suggest, and it is measured on its own terms.
+ */
+export interface Screen {
+  id: string;
+  title: string;
+  oneLiner: string;
+  how: string;
+  sources: { name: string; href: string; licence: string }[];
+  limits: string;
+  tested: string;
+  /** Which methods it is applied to. */
+  applies: string[];
+}
+
+export const SCREENS: Record<string, Screen> = {
+  thermodynamics: {
+    id: "thermodynamics",
+    title: "Thermodynamic screening",
+    oneLiner: "Whether a proposed step could run at all, and what the model's own reactions cost",
+    how: "eQuilibrator estimates the Gibbs energy of a biochemical reaction from its component groups, trained on the equilibrium constants measured in NIST's thermodynamics of enzyme-catalysed reactions database. Pathways uses it twice. Reactions the model already has get an energy, shown on the reaction page, at human conditions rather than the textbook standard state: pH 7.4, ionic strength 0.15 M, pMg 3, 37 °C. Reactions nobody has recorded — the steps the gap-filling methods propose — are judged: a step that would have to climb more than 30 kJ/mol at 1 mM concentrations cannot run in a cell without something paying for it, so it is marked against, scored down, and the number goes into the sentence a curator reads.",
+    sources: [
+      { name: "eQuilibrator", href: "https://equilibrator.weizmann.ac.il", licence: "MIT" },
+      { name: "MetaNetX", href: "https://www.metanetx.org", licence: "CC BY 4.0" },
+      { name: "ChEBI", href: "https://www.ebi.ac.uk/chebi/", licence: "CC BY 4.0" },
+    ],
+    limits:
+      "An estimate from chemical groups is not a measurement, and the uncertainty is often tens of kilojoules — where it is larger than 40 kJ/mol the screen says nothing rather than guessing. For reactions the model has, the energy is computed properly; for a proposed step there is no reaction to hand eQuilibrator, so it is added up from per-compound formation energies, which is coarser and assumes the errors are independent when they are not. Transport is left out entirely: moving a molecule across a membrane is about gradients and charge, which none of this covers. Metabolites with no MetaNetX or ChEBI identifier get no energy at all, and KEGG identifiers are deliberately not used, because KEGG needs a licence.",
+    tested:
+      "Against Human-GEM's own curated directions, which eQuilibrator never sees: a reaction the model marks irreversible is a claim that it runs one way, and the estimate should agree. How often it does, and how often it flatly contradicts the model, are both published below. For the gap-filling methods the screen is also measured the only way that matters — the held-out test is run again with uphill steps thrown out, so its hit rate can be compared with the unscreened one.",
+    applies: ["missing_step"],
+  },
+};
+
 export const SUGGESTS_LABELS: Record<Suggests, { label: string; help: string }> = {
   citation: { label: "Citation", help: "A paper that may be the evidence this reaction is missing." },
   enzyme: { label: "Enzyme", help: "A human gene that may catalyze this reaction." },
@@ -137,6 +172,22 @@ export const METRIC_LABELS: Record<string, { label: string; help: string }> = {
   hit_rate_with_a_choice: {
     label: "Hit rate, with a real choice",
     help: "The same test over the held-out cases where the metabolite also exists in three or more other compartments, so the method has to pick the right one rather than the only one.",
+  },
+  hit_rate_with_thermodynamics: {
+    label: "Hit rate, with the energy screen",
+    help: "The same held-out test with steps eQuilibrator calls uphill thrown out. Compare it with the plain hit rate to see whether the screen helps.",
+  },
+  direction_agreement: {
+    label: "Agrees with the model's direction",
+    help: "Of the reactions Human-GEM marks irreversible, how often the estimated energy makes that direction the downhill one. eQuilibrator never sees the annotation.",
+  },
+  direction_conflict: {
+    label: "Contradicts the model",
+    help: "Of those same reactions, how often the estimate says the model's direction is more than 30 kJ/mol uphill. Either the direction, the coupling or the estimate is wrong — all three are worth a look.",
+  },
+  reversible_near_equilibrium: {
+    label: "Reversible and near equilibrium",
+    help: "Of the reactions the model marks reversible, how many sit within 30 kJ/mol of equilibrium, which is what reversible should mean.",
   },
   ec_class_match: {
     label: "Right kind of chemistry",

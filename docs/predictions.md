@@ -108,6 +108,38 @@ cell. And it is not MILP gap filling against a universal reaction database, whic
 version; everything offered here comes from the model's own chemistry, one reaction at a time, so
 that the reason fits in a sentence a curator can judge.
 
+### Thermodynamic screening
+
+eQuilibrator (MIT) estimates the Gibbs energy of a reaction from its component groups. Two uses:
+reactions the model has get an energy on their page, and reactions nobody has recorded — the steps
+`missing_step` proposes — get judged. A step that has to climb more than 30 kJ/mol at 1 mM cannot
+run in a cell without something paying for it, so it is marked against and scored down; above
+40 kJ/mol of uncertainty the screen says nothing rather than guessing. Settings are human
+physiology: pH 7.4, ionic strength 0.15 M, pMg 3, 37 °C.
+
+The compound cache behind this is 1.5 GB and lives on Zenodo, so nothing downloads it during a
+sync. The `Thermodynamics refresh` workflow computes two files — `data/thermodynamics/compounds.tsv`
+(per-metabolite formation energies) and `reactions.tsv` (per-reaction energies) — and commits them
+to a branch; `pathways-import thermo load` puts them in `molecule_energy` and `reaction_energy`
+(migration 024), and `predict` reads the compound file to screen steps. Run it again after a
+Human-GEM upgrade adds metabolites. Metabolites are looked up by MetaNetX id, then ChEBI; KEGG ids
+are deliberately not used, licence being the reason.
+
+Per-reaction energies are computed properly by eQuilibrator. A *proposed* step has no reaction to
+hand it, so its energy is added up from per-compound formation energies, which is coarser and
+pretends the errors are independent. Good enough to tell uphill from downhill, not good enough to
+quote.
+
+How it is tested: against Human-GEM's own curated directions, which eQuilibrator never sees — a
+reaction the model marks irreversible should come out downhill in the direction the model writes
+it (`direction_agreement`), and the ones it flatly contradicts (`direction_conflict`) are worth a
+curator's eye whichever side is wrong. For `missing_step` the held-out test is run a second time
+with uphill steps thrown out (`hit_rate_with_thermodynamics`), so the screen can be compared with
+no screen at all.
+
+Transport is left out of all of it: the energy of moving a molecule across a membrane is about
+gradients and charge, which none of this covers.
+
 ### Tissue support (re-ranking)
 
 Candidate enzymes from `reaction_similarity` and `unassigned_enzyme` are re-ordered by whether the
