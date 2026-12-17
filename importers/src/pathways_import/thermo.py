@@ -275,6 +275,14 @@ def compute(conn, out: Path, release: str | None = None, report_every: int = 500
     handle is counted and skipped, never fatal — because a partial table is useful and a crashed
     run is not.
     """
+    # Everything the database holds is read first. Building the cache downloads over a gigabyte
+    # and takes ten minutes or more, and Neon closes a connection left idle that long (the same
+    # trap the enrichment steps hit), so by the time eQuilibrator is ready the connection is gone.
+    # Nothing after this point needs the database: the results go to files.
+    molecules = _molecules(conn)
+    reactions = _single_compartment_reactions(conn)
+    log.info("thermodynamics: %d metabolites, %d single-compartment reactions to price", len(molecules), len(reactions))
+
     from equilibrator_api import Q_, ComponentContribution, Reaction
 
     cc = ComponentContribution()
@@ -291,7 +299,6 @@ def compute(conn, out: Path, release: str | None = None, report_every: int = 500
             log.debug("energy failed: %s", error)
             return None
 
-    molecules = _molecules(conn)
     compounds: dict[str, object] = {}
     compound_rows: list[CompoundEnergy] = []
     unresolved = 0
@@ -318,7 +325,6 @@ def compute(conn, out: Path, release: str | None = None, report_every: int = 500
             log.info("compounds: %d of %d, %d with an energy", i, len(molecules), len(compound_rows))
 
     reaction_rows: list[ReactionEnergy] = []
-    reactions = _single_compartment_reactions(conn)
     for i, (rid, stoichiometry) in enumerate(reactions.items(), start=1):
         known = {compounds[m]: c for m, c in stoichiometry.items() if m in compounds}
         if len(known) != len(stoichiometry):
