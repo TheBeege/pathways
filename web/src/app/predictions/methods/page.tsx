@@ -4,12 +4,14 @@ import { Breadcrumbs, Card, Container } from "@/components/ui";
 import { GAP_TYPES, type GapType } from "@/lib/domain";
 import {
   METHODS,
+  SCREENS,
   METRIC_LABELS,
   asPercent,
   countByMethod,
   listBenchmarks,
   type Benchmark,
   type Method,
+  type Screen,
 } from "@/lib/predictions";
 
 export const metadata: Metadata = {
@@ -53,6 +55,17 @@ export default async function MethodsPage() {
             count={counts[m.id]}
             benchmarks={benchmarks.filter((b) => b.method === m.id)}
           />
+        ))}
+      </div>
+
+      <h2 className="mt-14 text-2xl font-semibold tracking-tight">What the guesses are screened against</h2>
+      <p className="mt-2 text-muted">
+        A screen suggests nothing of its own. It judges what the methods suggest, throws out or marks what cannot be
+        right, and is measured on its own terms like everything else here.
+      </p>
+      <div className="mt-8 space-y-10">
+        {Object.values(SCREENS).map((s) => (
+          <ScreenCard key={s.id} s={s} benchmarks={benchmarks.filter((b) => b.method === s.id)} />
         ))}
       </div>
     </Container>
@@ -142,5 +155,61 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
       <h3 className="text-sm font-semibold uppercase tracking-wide text-faint">{title}</h3>
       <p className="mt-2 text-sm">{children}</p>
     </div>
+  );
+}
+
+function ScreenCard({ s, benchmarks }: { s: Screen; benchmarks: Benchmark[] }) {
+  return (
+    <section id={s.id} className="scroll-mt-24">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="text-xl font-semibold tracking-tight">{s.title}</h3>
+        <span className="text-sm text-muted">
+          Applied to {s.applies.map((id) => METHODS[id]?.title ?? id).join(", ")}
+        </span>
+      </div>
+      <p className="mt-1 text-muted">{s.oneLiner}</p>
+      <Card className="mt-4 space-y-4 p-5 text-sm">
+        <div>
+          <h4 className="font-semibold">How it works</h4>
+          <p className="mt-1 text-muted">{s.how}</p>
+        </div>
+        <div>
+          <h4 className="font-semibold">Where it is wrong</h4>
+          <p className="mt-1 text-muted">{s.limits}</p>
+        </div>
+        <div>
+          <h4 className="font-semibold">How it is tested</h4>
+          <p className="mt-1 text-muted">{s.tested}</p>
+          {benchmarks.length > 0 ? (
+            <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+              {benchmarks.map((b) => (
+                <div key={b.metric} className="rounded-lg bg-surface p-3">
+                  <dt className="font-medium" title={METRIC_LABELS[b.metric]?.help}>
+                    {METRIC_LABELS[b.metric]?.label ?? b.metric}
+                  </dt>
+                  <dd className="mt-0.5 text-lg font-semibold">{asPercent(b.value)}</dd>
+                  <dd className="mt-0.5 text-xs text-faint">{b.detail}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="mt-2 text-xs text-faint">Not measured yet: the numbers appear after the next data sync.</p>
+          )}
+        </div>
+        <div>
+          <h4 className="font-semibold">Data</h4>
+          <ul className="mt-1 space-y-1 text-muted">
+            {s.sources.map((src) => (
+              <li key={src.name}>
+                <a className="link" href={src.href} target="_blank" rel="noreferrer">
+                  {src.name}
+                </a>{" "}
+                <span className="text-faint">({src.licence})</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Card>
+    </section>
   );
 }

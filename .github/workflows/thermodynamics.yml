@@ -1,0 +1,87 @@
+name: Thermodynamics refresh
+
+# Asks eQuilibrator for the Gibbs energy of every reaction and metabolite it can, and commits the
+# two small files under data/thermodynamics/ on the branch you name (it must already exist; open a
+# PR from it). The site and the predictions read those files; nothing downloads eQuilibrator at
+# sync time, because its compound cache is about 1.5 GB.
+#
+# Run this again after a Human-GEM upgrade adds metabolites, or after eQuilibrator publishes a new
+# cache. Reading the live database is read-only; nothing here writes to it.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Existing branch to commit the files to (leave empty to only upload the artifact)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  thermodynamics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    if: ${{ github.repository == 'TheBeege/pathways' }}
+    defaults:
+      run:
+        working-directory: importers
+    steps:
+      - name: Check the inputs
+        # The branch name ends up in git commands: allow only plain names, never the default branch.
+        env:
+          BRANCH: ${{ inputs.branch }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          if [ -n "$BRANCH" ]; then
+            if ! [[ "$BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$ ]] || ! git check-ref-format --branch "$BRANCH" >/dev/null 2>&1; then
+              echo "::error::Not a valid branch name: $BRANCH"
+              exit 1
+            fi
+            if [ "$BRANCH" = "$DEFAULT_BRANCH" ]; then
+              echo "::error::Commit the files to a feature branch and open a PR, not to the default branch."
+              exit 1
+            fi
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --extra thermo
+      - name: Compute
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DATABASE_URL" ]; then echo "No DATABASE_URL secret set; skipping."; exit 0; fi
+          uv run pathways-import thermo compute --out ../data/thermodynamics
+          {
+            echo '### Thermodynamics'
+            echo '```json'
+            cat ../data/thermodynamics/meta.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: thermodynamics
+          path: data/thermodynamics/
+      - name: Commit to the branch
+        if: ${{ inputs.branch != '' }}
+        working-directory: .
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          cp -r data/thermodynamics /tmp/thermodynamics
+          git fetch --depth=1 origin "$BRANCH"
+          git checkout -B "$BRANCH" FETCH_HEAD
+          mkdir -p data
+          rm -rf data/thermodynamics
+          cp -r /tmp/thermodynamics data/thermodynamics
+          git add data/thermodynamics
+          if git diff --cached --quiet; then
+            echo "The numbers have not changed; nothing to commit."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Thermodynamics from eQuilibrator"
+          git push origin "HEAD:$BRANCH"

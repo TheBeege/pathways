@@ -44,7 +44,7 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from pathways_import import chemistry, enrich, flux
+from pathways_import import chemistry, enrich, flux, thermo
 from pathways_import.db import is_alive
 from pathways_import.enrich import Activity, rhea_master
 from pathways_import.http import download
@@ -539,6 +539,7 @@ def evaluate_missing_steps(
     enzymes: dict[str, list[str]],
     sample: int = 400,
     min_cases: int = MIN_BENCHMARK_CASES,
+    compounds: dict[str, thermo.CompoundEnergy] | None = None,
 ) -> list[Metric]:
     """Take away a reaction the model has, and see whether the method puts it back.
 
@@ -561,6 +562,7 @@ def evaluate_missing_steps(
 
     before = {(d.molecule_id, d.compartment_id) for d in dead_ends_from(flow)}
     answered = hits = eligible = 0
+    screened_answered = screened_hits = 0
     for rid in cases:
         gone = frozenset({rid})
         after = [d for d in dead_ends_from(flow, gone) if (d.molecule_id, d.compartment_id) not in before]
@@ -568,14 +570,37 @@ def evaluate_missing_steps(
             continue  # taking it away broke nothing, so there is nothing to re-derive
         eligible += 1
         predictions = missing_steps(after, molecules, index, names, enzymes, exclude=gone)
+        subs, prods = pairs[rid]
+        correct = [p for p in predictions if p.detail.get("from") in subs and p.detail.get("to") in prods]
         if predictions:
             answered += 1
-            subs, prods = pairs[rid]
-            if any(p.detail.get("from") in subs and p.detail.get("to") in prods for p in predictions):
+            if correct:
                 hits += 1
+        if compounds:
+            kept = add_thermodynamics(list(predictions), compounds, drop_uphill=True)
+            if kept:
+                screened_answered += 1
+                if any(p.detail.get("from") in subs and p.detail.get("to") in prods for p in kept):
+                    screened_hits += 1
         if eligible >= sample:
             break
+    screen_metrics = (
+        [
+            Metric(
+                MISSING_STEP,
+                "hit_rate_with_thermodynamics",
+                (screened_hits / screened_answered) if screened_answered else 0.0,
+                screened_answered,
+                f"The same test with steps eQuilibrator calls uphill thrown out: {screened_hits} right of "
+                f"{screened_answered} answered, against {hits} of {answered} with no energy screen. Compare the "
+                "two before believing the screen helps.",
+            )
+        ]
+        if compounds
+        else []
+    )
     return [
+        *screen_metrics,
         Metric(
             MISSING_STEP,
             "coverage",
@@ -720,6 +745,52 @@ def add_tissue_support(
             )
     predictions.sort(key=lambda p: (p.reaction_id or "", -p.score, p.value))
     return predictions
+
+
+# ------------------------------------------------------------------ thermodynamic screening
+
+
+def add_thermodynamics(
+    predictions: list[Prediction],
+    compounds: dict[str, thermo.CompoundEnergy],
+    drop_uphill: bool = False,
+) -> list[Prediction]:
+    """Say what the energy of a proposed step would be, and hold it against the step if it is bad.
+
+    Only steps between two named metabolites can be judged this way: a suggested enzyme or paper
+    has no energy, and a transporter's energy is about membranes rather than chemistry. A step
+    that would have to climb more than thermo.UPHILL kJ/mol at 1 mM is chemistry that fits a hole
+    on paper and cannot happen in a cell at sensible concentrations.
+
+    With drop_uphill the uphill ones are thrown out rather than marked, which is how the benchmark
+    asks whether the screen helps or only adds words.
+    """
+    out: list[Prediction] = []
+    for p in predictions:
+        source, target = p.detail.get("from"), p.detail.get("to")
+        energy = (
+            thermo.step_energy([str(source)], [str(target)], compounds)
+            if source and target and compounds
+            else None
+        )
+        if energy is None:
+            out.append(p)
+            continue
+        value, uncertainty = energy
+        call = thermo.verdict(value, uncertainty)
+        p.detail["dg_prime"] = round(value, 1)
+        p.detail["dg_uncertainty"] = round(uncertainty, 1)
+        p.detail["thermodynamics"] = call
+        p.why += " " + thermo.sentence(value, uncertainty)
+        if call == "uphill":
+            if drop_uphill:
+                continue
+            p.score = round(max(0.1, p.score - 0.1), 2)
+        elif call == "downhill":
+            p.score = round(min(0.9, p.score + 0.05), 2)
+        out.append(p)
+    out.sort(key=lambda p: (p.molecule_id or "", p.reaction_id or "", -p.score, p.value))
+    return out
 
 
 # ------------------------------------------------------------------ measuring a method
@@ -1264,6 +1335,9 @@ def run_all(
             load_predictions(conn, CITATION_HINT, citation_hints(reactions_needing_citations(conn), activities), None)
             if benchmark:
                 load_metrics(conn, evaluate_citations(reactions_with_citations(conn), activities))
+        compounds = thermo.read_compounds()
+        if compounds:
+            log.info("thermodynamics: %d metabolites have a formation energy to screen steps with", len(compounds))
         if MISSING_STEP in want:
             everything = reaction_chemistry(conn)
             index = chemistry.SimilarityIndex({r.id: fp for r in everything if (fp := r.fingerprint())})
@@ -1276,11 +1350,13 @@ def run_all(
             load_predictions(
                 conn,
                 MISSING_STEP,
-                missing_steps(stranded, mols, index, names, enzymes),
+                add_thermodynamics(missing_steps(stranded, mols, index, names, enzymes), compounds),
                 None,
             )
             if benchmark:
-                load_metrics(conn, evaluate_missing_steps(flow, mols, index, names, enzymes))
+                load_metrics(
+                    conn, evaluate_missing_steps(flow, mols, index, names, enzymes, compounds=compounds)
+                )
         tissues_by_gene = expression(conn) if {REACTION_SIMILARITY, UNASSIGNED_ENZYME} & want else {}
         per_reaction_tissues = pathway_tissues(conn, tissues_by_gene) if tissues_by_gene else {}
         if UNASSIGNED_ENZYME in want:
