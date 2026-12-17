@@ -49,6 +49,9 @@ jobs:
           status=0
           uv run pathways-import enrich || status=$?
           uv run pathways-import checks || status=$?
+          # Reaction energies from the files the Thermodynamics refresh workflow commits. Does
+          # nothing, and says so, while those files are absent.
+          uv run pathways-import thermo load || status=$?
           # Predictions are rebuilt from scratch each sync, after the checks they build on.
           uv run pathways-import predict || status=$?
           # Molecules seen in people and reactions human enzymes run that the model lacks (ChEBI, Rhea),
