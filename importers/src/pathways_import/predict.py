@@ -19,6 +19,10 @@ Methods so far:
   balance forces them to zero flux. One reaction added to the model — a transporter, a copy of a
   reaction from another compartment, an exchange — would let them run again, and the linear
   program is solved to check that it really would.
+- rule_step: a reaction template from RetroRules, built from a known biochemical reaction, fires on
+  a stranded metabolite and lands on another molecule the compartment already has. The only method
+  here that proposes chemistry the model does not already contain. Enumerated by the "Rule
+  candidates refresh" workflow, not during a sync.
 - citation_hint: a reaction with no citation is already assigned to a gene, and UniProt's
   catalytic-activity annotation for that gene cites papers for exactly this chemistry (same
   Rhea reaction, or same EC number). Those papers are the obvious candidates for the missing
@@ -44,7 +48,7 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from pathways_import import chemistry, enrich, flux, thermo
+from pathways_import import chemistry, enrich, flux, rules, thermo
 from pathways_import.db import is_alive
 from pathways_import.enrich import Activity, rhea_master
 from pathways_import.http import download
@@ -56,7 +60,8 @@ REACTION_SIMILARITY = "reaction_similarity"
 MISSING_STEP = "missing_step"
 UNASSIGNED_ENZYME = "unassigned_enzyme"
 FLUX_CONSISTENCY = "flux_consistency"
-METHODS = (CITATION_HINT, REACTION_SIMILARITY, MISSING_STEP, UNASSIGNED_ENZYME, FLUX_CONSISTENCY)
+RULE_STEP = "rule_step"
+METHODS = (CITATION_HINT, REACTION_SIMILARITY, MISSING_STEP, UNASSIGNED_ENZYME, FLUX_CONSISTENCY, RULE_STEP)
 
 # How sure each kind of citation match is. A Rhea id is the same reaction; an EC number is the
 # same kind of chemistry, which the paper may describe for a different substrate.
@@ -747,6 +752,89 @@ def add_tissue_support(
     return predictions
 
 
+# ------------------------------------------------------------------ candidates from reaction rules
+
+
+def rule_predictions(
+    conn: psycopg.Connection,
+    candidates: list[rules.Candidate] | None = None,
+    directory=None,
+) -> list[Prediction]:
+    """Turn the enumerated rule candidates into predictions, dropping any whose gap has closed.
+
+    The enumeration itself runs in its own workflow (it needs the RetroRules download and takes
+    hours); this only reads the file, checks the gap is still open and writes the reasoning.
+    """
+    found = candidates if candidates is not None else rules.read_candidates(
+        directory if directory is not None else rules.DATA_DIR
+    )
+    if not found:
+        return []
+    open_gaps = gap_dead_ends(conn)
+    names = {m.id: m.name for m in metabolites(conn).values()}
+    out: list[Prediction] = []
+    for c in found:
+        if (c.molecule_id, c.compartment_id) not in open_gaps:
+            continue
+        molecule = names.get(c.molecule_id, c.molecule_id)
+        partners = [names.get(p, p) for p in c.partners]
+        left, right = (
+            (molecule, " + ".join(partners)) if c.direction == "consumes" else (" + ".join(partners), molecule)
+        )
+        score = round(min(0.5, 0.3 + (0.1 if c.exact else 0.0) + (0.05 if c.rule_diameter >= 16 else 0.0)), 2)
+        detail = {
+            "rule_id": c.rule_id,
+            "rule_ec": c.rule_ec,
+            "rule_diameter": c.rule_diameter,
+            "rule_score": round(c.rule_score, 3),
+            "source_reaction": c.source_reaction,
+            "partners": c.partners,
+            "exact_structure_match": c.exact,
+            "direction": c.direction,
+        }
+        if len(c.partners) == 1:
+            # One molecule each side, so the thermodynamic screen can judge it.
+            detail["from"] = c.molecule_id if c.direction == "consumes" else c.partners[0]
+            detail["to"] = c.partners[0] if c.direction == "consumes" else c.molecule_id
+        out.append(
+            Prediction(
+                method=RULE_STEP,
+                gap_type="dead_end_metabolite",
+                suggests="reaction",
+                value=f"{c.rule_id}:{'+'.join(c.partners)}",
+                label=f"A reaction {left} → {right}",
+                why=(
+                    f"{molecule} is stranded here, and RetroRules template {c.rule_id} "
+                    + (f"(EC {c.rule_ec}, " if c.rule_ec else "(")
+                    + f"radius {c.rule_diameter // 2} around the reaction centre, from reaction {c.source_reaction}) "
+                    f"turns it into {' + '.join(partners)}, "
+                    + ("which this compartment already has. " if len(partners) == 1 else "which are already here. ")
+                    + (
+                        ""
+                        if c.exact
+                        else "The match is on the molecular skeleton rather than the exact structure, so the "
+                        "stereochemistry or protonation may differ. "
+                    )
+                    + "A template is a family of reactions some enzyme somewhere is known to catalyze, not a "
+                    "reaction anyone has seen in a human cell: it says the chemistry is of a known kind, and "
+                    "nothing about whether a human enzyme does it here."
+                ),
+                score=score,
+                molecule_id=c.molecule_id,
+                compartment_id=c.compartment_id,
+                detail=detail,
+            )
+        )
+    return out
+
+
+def rule_metrics(directory=None) -> list[Metric]:
+    return [
+        Metric(RULE_STEP, s.metric, s.value, s.sample, s.detail)
+        for s in rules.read_benchmark(directory if directory is not None else rules.DATA_DIR)
+    ]
+
+
 # ------------------------------------------------------------------ thermodynamic screening
 
 
@@ -1381,6 +1469,10 @@ def run_all(
             load_predictions(conn, FLUX_CONSISTENCY, flux_predictions(conn), None)
             if benchmark:
                 load_metrics(conn, flux_metrics(conn))
+        if RULE_STEP in want:
+            load_predictions(conn, RULE_STEP, add_thermodynamics(rule_predictions(conn), compounds), None)
+            if benchmark:
+                load_metrics(conn, rule_metrics())
         if REACTION_SIMILARITY in want:
             everything = reaction_chemistry(conn)
             orphan_ids = gap_reaction_ids(conn, "orphan_reaction")
