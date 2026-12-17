@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Follow } from "@/components/follow";
 import { PredictionsBlock } from "@/components/predictions";
 import { predictionsForMolecule } from "@/lib/predictions";
+import { seenForMolecule } from "@/lib/seen";
 import { getUser } from "@/lib/auth";
 import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getMolecule, getXrefPathways } from "@/lib/data";
@@ -29,11 +30,14 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
   const { id } = await params;
   const [m, user] = await Promise.all([getMolecule(id), getUser()]);
   if (!m) notFound();
-  const [submissions, reactome, predictions] = await Promise.all([
+  const [submissions, reactome, predictions, seenIn] = await Promise.all([
     listSubmissions({ moleculeId: id, viewerId: user?.id }),
     getXrefPathways("molecule", id),
     predictionsForMolecule(id),
+    seenForMolecule(id),
   ]);
+  const seenStudies = seenIn.reduce((a, h) => a + h.study_count, 0);
+  const seenWhere = [...new Set(seenIn.flatMap((h) => h.components))].slice(0, 4);
   const compartments = [...new Set(m.reactions.map((r) => r.compartment_id as string))];
   const produced = m.reactions.filter((r) => r.stoichiometry > 0 || r.reversible);
   const consumed = m.reactions.filter((r) => r.stoichiometry < 0 || r.reversible);
@@ -135,6 +139,18 @@ export default async function MoleculePage({ params }: PageProps<"/molecules/[id
               <CompartmentTag key={c} id={c} />
             ))}
           </div>
+          {seenIn.length > 0 && (
+            <p className="mt-3 text-sm text-muted">
+              Seen in humans:{" "}
+              {seenStudies > 0
+                ? `detected in ${seenStudies} MetaboLights ${seenStudies === 1 ? "study" : "studies"}`
+                : "reported in ChEBI"}
+              {seenWhere.length > 0 && ` (${seenWhere.join(", ")})`}.{" "}
+              <Link className="link" href="/gaps/seen">
+                Molecules seen in humans that the model lacks
+              </Link>
+            </p>
+          )}
         </div>
       </div>
 
