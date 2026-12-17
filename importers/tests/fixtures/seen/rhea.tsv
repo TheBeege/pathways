@@ -1,0 +1,7 @@
+Reaction identifier	Equation	ChEBI identifier	EC number	Enzymes
+RHEA:10000	bar acid + H2O = (S)-lactate + H(+)	CHEBI:91002;CHEBI:15377;CHEBI:16651;CHEBI:15378	EC:1.1.1.1	3
+RHEA:10004	baz = (S)-lactate	CHEBI:91003;CHEBI:16651	EC:2.2.2.2	1
+RHEA:10008	fatty acid class + H2O = foo	CHEBI:91010;CHEBI:15377		5
+RHEA:10012	L-seryl-[protein] + ATP = O-phospho-L-seryl-[protein]	CHEBI:29999;CHEBI:30616	EC:2.7.11.1	99
+RHEA:10016	(S)-lactate(out) = (S)-lactate(in)	CHEBI:16651		4
+RHEA:10020	L-lactic acid + H(+) = (S)-lactate	CHEBI:422;CHEBI:15378;CHEBI:16651		2

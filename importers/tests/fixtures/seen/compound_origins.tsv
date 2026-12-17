@@ -1,0 +1,12 @@
+id	compound_id	status_id	species_source_id	species_text	species_accession	component_source_id	component_text	component_accession	strain_text	source_id	source_accession	comments
+1	27732	1		Homo sapiens	NCBI:txid9606		blood serum			1	MTBLS90	
+2	27732	1		Homo sapiens	NCBI:txid9606		urine			1	MTBLS91	
+3	91002	1		Homo sapiens	9606		urine			2	12345678	
+4	91003	1		Homo sapiens	NCBI:txid9606					1	MTBLS1	
+5	91004	1		Homo sapiens	NCBI:txid9606					2	23456789	
+6	91012	1		Homo sapiens	NCBI:txid9606					1	MTBLS2	
+7	91013	1		Homo sapiens	NCBI:txid9606					1	MTBLS2	
+8	91014	1		Homo sapiens	NCBI:txid9606					1	MTBLS2	
+9	91015	1		Homo sapiens	NCBI:txid9606					1	MTBLS2	
+10	91016	1		Homo sapiens	NCBI:txid9606					1	MTBLS2	
+11	91020	1		Mus musculus	NCBI:txid10090					1	MTBLS3	

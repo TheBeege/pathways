@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-from pathways_import import baseline, checks, db, enrich, freshness, human_gem, literature, predict
+from pathways_import import baseline, checks, db, enrich, freshness, human_gem, literature, predict, seen
 
 DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".cache"
 
@@ -60,6 +60,13 @@ def main() -> None:
     pr.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
     pr.add_argument("--refresh", action="store_true", help="Download again even if cached")
     pr.add_argument("--no-benchmark", action="store_true", help="Skip measuring the methods against known answers")
+
+    se = sub.add_parser(
+        "seen",
+        help="Molecules seen in humans (ChEBI) and reactions human enzymes run (Rhea, UniProt) that the model lacks",
+    )
+    se.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
+    se.add_argument("--refresh", action="store_true", help="Download again even if cached")
 
     lit = sub.add_parser(
         "literature", help="Search Europe PMC for evidence that closes gaps (needs an Anthropic API key)"
@@ -151,6 +158,8 @@ def main() -> None:
                 benchmark=not args.no_benchmark,
                 reconnect=db.connect,
             )
+        elif args.command == "seen":
+            seen.run(conn, args.cache / "seen", args.cache / "enrich", args.refresh, reconnect=db.connect)
         elif args.command == "literature":
             types = tuple(t.strip() for t in args.types.split(",") if t.strip() in literature.SEARCHABLE)
             literature.run(

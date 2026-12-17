@@ -1,0 +1,5 @@
+id	code	allow_cycles	description
+1	is_a	f	
+2	has_role	f	
+3	is_conjugate_acid_of	t	
+4	is_conjugate_base_of	t	
