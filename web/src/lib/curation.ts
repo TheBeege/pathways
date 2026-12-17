@@ -34,7 +34,7 @@ export function assertActive(user: Viewer) {
 }
 
 /**
- * Throws if the user has a forecast (the game on predictions, migration 024) on the gap this
+ * Throws if the user has a forecast (the game on predictions, migration 025) on the gap this
  * submission is about: they have a stake in the outcome, so they can't help decide it.
  */
 async function assertNoStake(q: Query, user: Viewer, sub: Record<string, unknown>): Promise<void> {

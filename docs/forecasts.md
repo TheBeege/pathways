@@ -3,7 +3,7 @@
 A game played on the predictions (`docs/predictions.md`). A signed-in player stakes **game
 points** on whether curators will accept a prediction as the answer to its gap. Code:
 `web/src/lib/forecasts.ts`, page `/forecasts`, controls on each prediction (`/predictions` and
-reaction pages), migration `024_forecast.sql`, tests `web/test/forecasts.test.ts`.
+reaction pages), migration `025_forecast.sql`, tests `web/test/forecasts.test.ts`.
 
 ## What it is not
 
