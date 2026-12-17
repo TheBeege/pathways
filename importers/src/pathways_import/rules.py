@@ -35,9 +35,12 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-# The preparsed rr02 set, as RetroRules itself serves it (CC BY 4.0). A tar.gz of flat CSVs, one
-# per rule usage. The Zenodo copy of the same release is https://zenodo.org/record/5828017.
-RETRORULES_URL = "https://retrorules.org/dl/preparsed/rr02/rp2/hs"
+# The preparsed rr02 set (CC BY 4.0). A tar.gz of flat CSVs, one per rule usage. RetroRules'
+# own /dl/preparsed/... paths now answer 404; its download page points at Zenodo instead, so we
+# fetch the archive from there: https://retrorules.org/download lists this exact record.
+RETRORULES_URL = (
+    "https://zenodo.org/record/5828017/files/retrorules_rr02_rp2_hs.tar.gz?download=1"
+)
 ARCHIVE_MEMBER = "retrorules_rr02_rp2_hs/retrorules_rr02_rp2_flat_{usage}.csv"
 
 # Bigger diameter means more of the molecule has to match, so fewer and better-founded hits. The
