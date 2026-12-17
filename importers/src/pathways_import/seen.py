@@ -42,7 +42,16 @@ from pathways_import.http import download, saved_headers
 log = logging.getLogger(__name__)
 
 CHEBI_BASE = "https://ftp.ebi.ac.uk/pub/databases/chebi/flat_files/"
-CHEBI_TABLES = ("compounds", "relation", "relation_type", "compound_origins", "source", "names", "chemical_data")
+CHEBI_TABLES = (
+    "compounds",
+    "relation",
+    "relation_type",
+    "compound_origins",
+    "source",
+    "names",
+    "chemical_data",
+    "structures",
+)
 RHEA_URL = "https://www.rhea-db.org/rhea/?" + urllib.parse.urlencode(
     {"query": "", "columns": "rhea-id,equation,chebi-id,ec,uniprot", "format": "tsv", "limit": "100000"}
 )
@@ -118,6 +127,7 @@ class Origin:
 class Chebi:
     names: dict[str, str] = field(default_factory=dict)
     formulas: dict[str, str] = field(default_factory=dict)
+    smiles: dict[str, str] = field(default_factory=dict)
     synonyms: dict[str, set[str]] = field(default_factory=dict)  # id -> normalised names
     parents: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # is_a
     roles: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))  # has_role
@@ -180,6 +190,14 @@ def parse_chebi(files: dict[str, Path]) -> Chebi:
         formula = (row.get("formula") or "").strip()
         if cid and formula and cid not in data.formulas:
             data.formulas[cid] = formula
+
+    # structures.tsv is the biggest file by far (molfiles); only SMILES is read out of it.
+    for row in read_tsv(files["structures"]):
+        cid = chebi_curie(_col(row, "compound_id"))
+        smiles = (row.get("smiles") or "").strip()
+        default = (row.get("default_structure") or "").strip().lower() in ("true", "t", "1", "y")
+        if cid and smiles and (default or cid not in data.smiles):
+            data.smiles[cid] = smiles
 
     types = {_col(r, "id"): _col(r, "code", "name") for r in read_tsv(files["relation_type"])}
     rows = [
@@ -313,6 +331,7 @@ class HumanMolecule:
     chebi_id: str
     name: str
     formula: str | None
+    smiles: str | None
     evidence: str
     study_count: int
     components: list[str]
@@ -324,6 +343,7 @@ class HumanMolecule:
     matched_by: str | None
     rhea_status: str
     rhea_ids: list[str]
+    rhea_ecs: list[str]
     genes: list[str]
 
 
@@ -389,22 +409,28 @@ def build(chebi: Chebi, rhea: list[RheaReaction], enzymes: dict[str, list[dict]]
         for c in r.chebi_ids:
             uses[root(c)].add(r.rhea_id)
 
-    def placement(cid: str) -> tuple[str, list[str], list[str]]:
+    def ecs_of(ids: list[str]) -> list[str]:
+        """The EC numbers of these Rhea reactions, fully specified ones first."""
+        out = {e for m in ids for e in rhea_by_id[m].ec_codes if e.count(".") == 3 and "-" not in e}
+        return sorted(out)[:6]
+
+    def placement(cid: str) -> tuple[str, list[str], list[str], list[str]]:
         found = uses.get(root(cid), set())
         human = sorted(m for m in found if m in enzymes)
         if human:
             genes = sorted({e["symbol"] for m in human for e in enzymes[m] if e.get("symbol")})
-            return "human_enzyme", human[:8], genes[:8]
+            return "human_enzyme", human[:8], ecs_of(human), genes[:8]
         for anc in sorted(chebi.ancestors(cid, 3)):
             classed = sorted(m for m in uses.get(root(anc), ()) if m in enzymes)
             if classed:
                 genes = sorted({e["symbol"] for m in classed for e in enzymes[m] if e.get("symbol")})
-                return "class_reaction", classed[:8], genes[:8]
+                return "class_reaction", classed[:8], ecs_of(classed), genes[:8]
+        ordered = sorted(found)
         if any(rhea_by_id[m].enzymes > 0 for m in found):
-            return "other_enzyme", sorted(found)[:8], []
+            return "other_enzyme", ordered[:8], ecs_of(ordered), []
         if found:
-            return "no_enzyme", sorted(found)[:8], []
-        return "none", [], []
+            return "no_enzyme", ordered[:8], ecs_of(ordered), []
+        return "none", [], [], []
 
     # Families: the ChEBI class with the most human molecules directly under it.
     seen = human_set(chebi)
@@ -422,7 +448,7 @@ def build(chebi: Chebi, rhea: list[RheaReaction], enzymes: dict[str, list[dict]]
         if not mid:
             mid = next((by_name[n] for n in sorted(chebi.synonyms.get(cid, ())) if n in by_name), None)
             how = "name"
-        status, rhea_ids, genes = placement(cid)
+        status, rhea_ids, rhea_ecs, genes = placement(cid)
         fam = max(
             (p for p in chebi.parents.get(cid, ()) if under[p] >= FAMILY_MIN),
             key=lambda p: (under[p], p),
@@ -433,6 +459,7 @@ def build(chebi: Chebi, rhea: list[RheaReaction], enzymes: dict[str, list[dict]]
                 chebi_id=cid,
                 name=chebi.names.get(cid, cid),
                 formula=chebi.formulas.get(cid),
+                smiles=chebi.smiles.get(cid),
                 evidence="detected" if detected else "reported",
                 study_count=len({o.accession for o in detected if o.accession}),
                 components=sorted({o.component for o in origins if o.component})[:10],
@@ -447,6 +474,7 @@ def build(chebi: Chebi, rhea: list[RheaReaction], enzymes: dict[str, list[dict]]
                 matched_by=how if mid else None,
                 rhea_status=status,
                 rhea_ids=rhea_ids,
+                rhea_ecs=rhea_ecs,
                 genes=genes,
             )
         )
@@ -519,8 +547,9 @@ def load(conn: psycopg.Connection, result: Result, versions: dict[str, str | Non
         cur.execute("DELETE FROM human_molecule")
         cur.execute("DELETE FROM missing_reaction")
         with cur.copy(
-            "COPY human_molecule (chebi_id, name, formula, evidence, study_count, components, origins, exogenous, "
-            "family_id, family_name, molecule_id, matched_by, rhea_status, rhea_ids, genes) FROM STDIN"
+            "COPY human_molecule (chebi_id, name, formula, smiles, evidence, study_count, components, origins, "
+            "exogenous, family_id, family_name, molecule_id, matched_by, rhea_status, rhea_ids, rhea_ecs, genes) "
+            "FROM STDIN"
         ) as copy:
             for m in result.molecules:
                 copy.write_row(
@@ -528,6 +557,7 @@ def load(conn: psycopg.Connection, result: Result, versions: dict[str, str | Non
                         m.chebi_id,
                         m.name,
                         m.formula,
+                        m.smiles,
                         m.evidence,
                         m.study_count,
                         m.components,
@@ -539,6 +569,7 @@ def load(conn: psycopg.Connection, result: Result, versions: dict[str, str | Non
                         m.matched_by,
                         m.rhea_status,
                         m.rhea_ids,
+                        m.rhea_ecs,
                         m.genes,
                     )
                 )

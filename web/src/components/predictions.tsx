@@ -3,6 +3,11 @@ import { GAP_TYPES, type GapType } from "@/lib/domain";
 import { METHODS, SUGGESTS_LABELS, confidenceWord, type Prediction } from "@/lib/predictions";
 import { Card } from "./ui";
 
+/** Labels for the pseudo gap types that aren't rows of the gap view. */
+const GAP_LABELS: Record<string, string> = {
+  unexplained_molecule: "Seen in humans, no reaction",
+};
+
 /** The badge that marks everything a method guessed, as opposed to anything a person decided. */
 export function CandidateBadge({ size = "sm" }: { size?: "sm" | "md" }) {
   return (
@@ -66,7 +71,12 @@ export function PredictionRow({ p, showGap = false }: { p: Prediction; showGap?:
               {p.molecule_name ?? p.molecule_id}
             </Link>
           )}
-          <span> · {GAP_TYPES[p.gap_type as GapType]?.label ?? p.gap_type}</span>
+          {p.chebi_id && !p.molecule_id && (
+            <a className="link" href={`https://www.ebi.ac.uk/chebi/${p.chebi_id}`} target="_blank" rel="noreferrer">
+              {p.chebi_name ?? p.chebi_id}
+            </a>
+          )}
+          <span> · {GAP_TYPES[p.gap_type as GapType]?.label ?? GAP_LABELS[p.gap_type] ?? p.gap_type}</span>
         </p>
       )}
       <p className="mt-2 text-sm">{p.why}</p>

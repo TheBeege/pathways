@@ -52,6 +52,48 @@ def _substructures(smiles: str) -> frozenset[int]:
     return frozenset(gen.GetSparseCountFingerprint(mol).GetNonzeroElements())
 
 
+@lru_cache(maxsize=20000)
+def _substructure_counts(smiles: str) -> tuple[tuple[int, int], ...]:
+    """Morgan substructure identifiers with how many times each occurs."""
+    from rdkit import Chem, RDLogger
+    from rdkit.Chem import rdFingerprintGenerator
+
+    RDLogger.DisableLog("rdApp.*")
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        return ()
+    gen = rdFingerprintGenerator.GetMorganGenerator(radius=RADIUS)
+    return tuple(sorted(gen.GetSparseCountFingerprint(mol).GetNonzeroElements().items()))
+
+
+def molecule_counts(smiles: str | None) -> dict[int, int]:
+    """How many of each substructure a molecule has. Empty when RDKit can't read it."""
+    return dict(_substructure_counts(smiles)) if smiles else {}
+
+
+def count_similarity(a: dict[int, int], b: dict[int, int]) -> float:
+    """MinMax (count-aware Tanimoto): how alike two molecules are, chain length included.
+
+    The plain set version calls heptanoate and behenic acid identical, because a long chain
+    repeats the same substructures; counting them keeps the two apart.
+    """
+    if not a or not b:
+        return 0.0
+    keys = a.keys() | b.keys()
+    low = sum(min(a.get(k, 0), b.get(k, 0)) for k in keys)
+    high = sum(max(a.get(k, 0), b.get(k, 0)) for k in keys)
+    return low / high if high else 0.0
+
+
+def molecule_fingerprint(smiles: str | None) -> frozenset[int]:
+    """What one molecule is made of: its Morgan substructure identifiers.
+
+    Two molecules are called alike when these sets overlap (the Jaccard index, which on sets like
+    these is the Tanimoto similarity). Empty when RDKit can't read the structure.
+    """
+    return _substructures(smiles) if smiles else frozenset()
+
+
 def reaction_fingerprint(substrates: list[str], products: list[str]) -> frozenset[int]:
     """What the reaction changes: substructures on one side and not the other.
 

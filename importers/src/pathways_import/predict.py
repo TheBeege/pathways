@@ -92,6 +92,8 @@ class Prediction:
     reaction_id: str | None = None
     molecule_id: str | None = None
     compartment_id: str | None = None
+    # A molecule seen in humans that the model has no row for (migration 025), by ChEBI id.
+    chebi_id: str | None = None
     gene_id: str | None = None
     detail: dict = field(default_factory=dict)
 
@@ -420,9 +422,7 @@ def dead_ends_from(flow: list[Participation], skip_reactions: frozenset[str] = f
 
 def _atoms(formula: str | None) -> Counter[str]:
     """Element counts from a formula like C6H12O6, ignoring anything exotic."""
-    return Counter(
-        {el: int(n or 1) for el, n in re.findall(r"([A-Z][a-z]?)(\d*)", formula or "") if el}
-    )
+    return Counter({el: int(n or 1) for el, n in re.findall(r"([A-Z][a-z]?)(\d*)", formula or "") if el})
 
 
 def _close_enough(a: Metabolite, b: Metabolite, max_difference: int = 12) -> bool:
@@ -928,8 +928,9 @@ def load_predictions(conn: psycopg.Connection, method: str, predictions: list[Pr
         cur.execute("DELETE FROM prediction WHERE method = %s", (method,))
         if predictions:
             with cur.copy(
-                """COPY prediction (method, gap_type, reaction_id, molecule_id, compartment_id, suggests,
-                                    value, gene_id, label, why, score, detail, source_version) FROM STDIN"""
+                """COPY prediction (method, gap_type, reaction_id, molecule_id, compartment_id, chebi_id,
+                                    suggests, value, gene_id, label, why, score, detail, source_version)
+                   FROM STDIN"""
             ) as copy:
                 for p in predictions:
                     copy.write_row(
@@ -939,6 +940,7 @@ def load_predictions(conn: psycopg.Connection, method: str, predictions: list[Pr
                             p.reaction_id,
                             p.molecule_id,
                             p.compartment_id,
+                            p.chebi_id,
                             p.suggests,
                             p.value,
                             p.gene_id,
@@ -953,7 +955,7 @@ def load_predictions(conn: psycopg.Connection, method: str, predictions: list[Pr
         "%s: %d predictions on %d gaps",
         method,
         len(predictions),
-        len({(p.reaction_id, p.molecule_id, p.compartment_id) for p in predictions}),
+        len({(p.reaction_id, p.molecule_id, p.compartment_id, p.chebi_id) for p in predictions}),
     )
     return len(predictions)
 
@@ -1206,9 +1208,7 @@ def run_all(
                 load_metrics(conn, evaluate_citations(reactions_with_citations(conn), activities))
         if MISSING_STEP in want:
             everything = reaction_chemistry(conn)
-            index = chemistry.SimilarityIndex(
-                {r.id: fp for r in everything if (fp := r.fingerprint())}
-            )
+            index = chemistry.SimilarityIndex({r.id: fp for r in everything if (fp := r.fingerprint())})
             names = {r.id: r.name for r in everything}
             enzymes = {r.id: [e.symbol or e.gene_id for e in r.enzymes] for r in everything}
             mols = metabolites(conn)
@@ -1250,9 +1250,7 @@ def run_all(
             load_predictions(
                 conn,
                 REACTION_SIMILARITY,
-                add_tissue_support(
-                    enzymes_by_similarity(orphans, everything), tissues_by_gene, per_reaction_tissues
-                ),
+                add_tissue_support(enzymes_by_similarity(orphans, everything), tissues_by_gene, per_reaction_tissues),
                 None,
             )
             if benchmark:

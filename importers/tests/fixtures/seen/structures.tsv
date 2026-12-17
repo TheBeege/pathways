@@ -1,0 +1,16 @@
+id	compound_id	status_id	molfile	smiles	standard_inchi	standard_inchi_key	dimension	default_structure
+1	422	1	molfile	OC(C)C(O)=O			2D	true
+2	16651	1	molfile	CC(O)C([O-])=O			2D	true
+3	15378	1	molfile	[H+]			2D	true
+4	15377	1	molfile	O			2D	true
+5	27732	1	molfile	Cn1cnc2n(C)c(=O)n(C)c(=O)c12			2D	true
+6	91001	1	molfile	CCCCCC(O)=O			2D	true
+7	91002	1	molfile	CCCCCCC(O)=O			2D	true
+8	91003	1	molfile	CCCCCCCC(O)=O			2D	true
+9	91004	1	molfile	CCCCCCCCC(O)=O			2D	true
+10	91012	1	molfile	NCC(=O)NCCCC(O)=O			2D	true
+11	91013	1	molfile	NCC(=O)NCCCCC(O)=O			2D	true
+12	91014	1	molfile	NCC(=O)NCCCCCC(O)=O			2D	true
+13	91015	1	molfile	NCC(=O)NCCCCCCC(O)=O			2D	true
+14	91016	1	molfile	NCC(=O)NCCCCCCCC(O)=O			2D	true
+15	91020	1	molfile	CCO			2D	true

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CandidateBadge } from "@/components/predictions";
 import { Breadcrumbs, Card, Container, Pagination, Stat } from "@/components/ui";
+import { predictionsByChebi, type Prediction } from "@/lib/predictions";
 import {
   EVIDENCE,
   REACTION_KIND,
@@ -25,6 +27,10 @@ export const metadata: Metadata = {
 };
 
 const PAGE_SIZE = 30;
+const METHOD_TITLES: Record<string, string> = {
+  molecule_chemistry: "nearest molecule the model knows",
+  foreign_enzyme: "enzyme known in another species",
+};
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 
 export default async function SeenPage({ searchParams }: PageProps<"/gaps/seen">) {
@@ -129,6 +135,7 @@ async function Molecules({
   filter: Parameters<typeof listHumanMolecules>[0];
 }) {
   const { rows, total } = await listHumanMolecules({ ...filter, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const guesses = await predictionsByChebi(rows.map((r) => r.chebi_id));
   const family = state.family ? summary.families.find((f) => f.id === state.family) : undefined;
   return (
     <section className="mt-6">
@@ -205,7 +212,7 @@ async function Molecules({
       <p className="mt-4 text-sm text-faint">{total.toLocaleString("en-US")} molecules</p>
       <ul className="mt-2 space-y-3">
         {rows.map((m) => (
-          <MoleculeRow key={m.chebi_id} m={m} />
+          <MoleculeRow key={m.chebi_id} m={m} guesses={guesses[m.chebi_id] ?? []} />
         ))}
       </ul>
       {rows.length === 0 && <p className="mt-4 text-muted">Nothing matches these filters.</p>}
@@ -214,7 +221,7 @@ async function Molecules({
   );
 }
 
-function MoleculeRow({ m }: { m: HumanMolecule }) {
+function MoleculeRow({ m, guesses = [] }: { m: HumanMolecule; guesses?: Prediction[] }) {
   return (
     <li>
       <Card className="p-4">
@@ -259,6 +266,32 @@ function MoleculeRow({ m }: { m: HumanMolecule }) {
           {m.family_name && <> · {m.family_name}</>}
           {m.exogenous && <> · drug or pollutant</>}
         </p>
+        {guesses.length > 0 && (
+          <details className="mt-2 rounded-lg border border-dashed border-line bg-surface/60 p-3">
+            <summary className="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
+              <CandidateBadge />
+              <span className="text-muted">
+                {guesses.length === 1 ? "A guess at what might handle it" : `${guesses.length} guesses at what might handle it`}:{" "}
+                {guesses.map((g) => g.label).join(", ")}
+              </span>
+            </summary>
+            <ul className="mt-2 space-y-2">
+              {guesses.map((g) => (
+                <li key={g.id} className="text-sm">
+                  <span className="font-medium">{g.label}</span> <span className="text-xs text-faint">({METHOD_TITLES[g.method] ?? g.method})</span>
+                  <p className="mt-0.5 text-muted">{g.why}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-faint">
+              Nobody has checked these. They close nothing and are not evidence.{" "}
+              <Link className="link" href="/predictions/methods">
+                How the methods work, and how often they are right
+              </Link>
+              .
+            </p>
+          </details>
+        )}
         {(m.components.length > 0 || m.origins.length > 0) && (
           <p className="mt-1 text-xs text-faint">
             {m.components.length > 0 && <>Found in {m.components.slice(0, 4).join(", ")}. </>}

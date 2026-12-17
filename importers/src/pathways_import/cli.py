@@ -4,7 +4,18 @@ import os
 import sys
 from pathlib import Path
 
-from pathways_import import baseline, checks, db, enrich, freshness, human_gem, literature, predict, seen
+from pathways_import import (
+    baseline,
+    checks,
+    db,
+    enrich,
+    freshness,
+    human_gem,
+    literature,
+    predict,
+    predict_molecules,
+    seen,
+)
 
 DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".cache"
 
@@ -67,6 +78,10 @@ def main() -> None:
     )
     se.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
     se.add_argument("--refresh", action="store_true", help="Download again even if cached")
+    se.add_argument(
+        "--only", help=f"Comma-separated subset of the prediction methods: {','.join(predict_molecules.METHODS)}"
+    )
+    se.add_argument("--no-benchmark", action="store_true", help="Skip measuring the prediction methods")
 
     lit = sub.add_parser(
         "literature", help="Search Europe PMC for evidence that closes gaps (needs an Anthropic API key)"
@@ -159,7 +174,17 @@ def main() -> None:
                 reconnect=db.connect,
             )
         elif args.command == "seen":
+            only = {x.strip() for x in args.only.split(",")} if args.only else None
             seen.run(conn, args.cache / "seen", args.cache / "enrich", args.refresh, reconnect=db.connect)
+            # These predict about molecules seen.run just listed, so they run right after it.
+            predict_molecules.run_all(
+                conn,
+                args.cache / "predict",
+                only,
+                args.refresh,
+                benchmark=not args.no_benchmark,
+                reconnect=db.connect,
+            )
         elif args.command == "literature":
             types = tuple(t.strip() for t in args.types.split(",") if t.strip() in literature.SEARCHABLE)
             literature.run(

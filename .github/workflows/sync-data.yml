@@ -50,7 +50,8 @@ jobs:
           uv run pathways-import checks || status=$?
           # Predictions are rebuilt from scratch each sync, after the checks they build on.
           uv run pathways-import predict || status=$?
-          # Molecules seen in people and reactions human enzymes run that the model lacks (ChEBI, Rhea).
+          # Molecules seen in people and reactions human enzymes run that the model lacks (ChEBI, Rhea),
+          # then the predictions about those molecules, which read what this step just wrote.
           uv run pathways-import seen || status=$?
           # What upstream offers now, for /data. Never fails the sync.
           uv run pathways-import freshness || true

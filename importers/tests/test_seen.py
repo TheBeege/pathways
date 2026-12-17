@@ -89,6 +89,13 @@ def test_unplaced_molecules_are_sorted_by_how_close_rhea_gets():
     assert m["CHEBI:27732"].rhea_status == "none"
 
 
+def test_structures_give_each_molecule_its_smiles_and_ecs_come_from_rhea():
+    m = by_id(result())
+    assert m["CHEBI:91002"].smiles == "CCCCCCC(O)=O"
+    assert m["CHEBI:91002"].rhea_ecs == ["1.1.1.1"]
+    assert m["CHEBI:27732"].rhea_ecs == []  # no Rhea reaction at all
+
+
 def test_detected_evidence_counts_studies_and_flags_exogenous_compounds():
     m = by_id(result())
     caffeine = m["CHEBI:27732"]
