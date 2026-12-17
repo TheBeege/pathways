@@ -1,0 +1,22 @@
+id	name	status_id	source	parent_id	merge_type	chebi_accession	definition	ascii_name	stars
+422	L-lactic acid	1	ChEBI			CHEBI:422		L-lactic acid	3
+16651	(S)-lactate	1	ChEBI			CHEBI:16651		(S)-lactate	3
+15378	hydron	1	ChEBI			CHEBI:15378		hydron	3
+15377	water	1	ChEBI			CHEBI:15377		water	3
+77746	human metabolite	1	ChEBI			CHEBI:77746		human metabolite	3
+75771	mouse metabolite	1	ChEBI			CHEBI:75771		mouse metabolite	3
+35703	xenobiotic	1	ChEBI			CHEBI:35703		xenobiotic	3
+27732	caffeine	1	ChEBI			CHEBI:27732		caffeine	3
+91001	foo acid	1	ChEBI			CHEBI:91001		foo acid	3
+91002	bar acid	1	ChEBI			CHEBI:91002		bar acid	3
+91003	baz	1	ChEBI			CHEBI:91003		baz	3
+91010	fatty acid class	1	ChEBI			CHEBI:91010		fatty acid class	3
+91004	qux fatty acid	1	ChEBI			CHEBI:91004		qux fatty acid	3
+91011	glycine conjugate	1	ChEBI			CHEBI:91011		glycine conjugate	3
+91012	glycine conjugate one	1	ChEBI			CHEBI:91012		glycine conjugate one	3
+91013	glycine conjugate two	1	ChEBI			CHEBI:91013		glycine conjugate two	3
+91014	glycine conjugate three	1	ChEBI			CHEBI:91014		glycine conjugate three	3
+91015	glycine conjugate four	1	ChEBI			CHEBI:91015		glycine conjugate four	3
+91016	glycine conjugate five	1	ChEBI			CHEBI:91016		glycine conjugate five	3
+25000	some class	1	ChEBI			CHEBI:25000		some class	3
+91020	mouse only	1	ChEBI			CHEBI:91020		mouse only	3

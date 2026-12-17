@@ -80,6 +80,39 @@ export const METHODS: Record<string, Method> = {
     gapTypes: ["dead_end_metabolite"],
     suggests: "reaction",
   },
+  flux_consistency: {
+    id: "flux_consistency",
+    title: "Reactions that would restore flux",
+    oneLiner: "One reaction that lets a stranded metabolite move again, checked by solving the model",
+    how: "A dead-end metabolite can only be made here, or only be used up, so mass balance forces every reaction that touches it to zero flux: in a flux-balance model those reactions are blocked. This method asks which single reaction, added to the model, would let them run again. The candidates are the dull ones that genome-scale models are usually missing: a transporter, where the same metabolite already sits in another compartment and nothing moves it between the two; a copy of a reaction that happens in another compartment, where every metabolite it needs is present here as well; or, outside the cell, an exchange with the medium. Each candidate is then tested rather than assumed — it is added to the stoichiometric model and the linear program maximises flux through it, so a candidate only appears if the solved model agrees it would carry flux. Most are thrown out. Transport candidates also carry the model’s own precedent: how often it already moves this molecule somewhere, and how busy that membrane is.",
+    sources: [
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+      { name: "HiGHS", href: "https://highs.dev", licence: "MIT" },
+    ],
+    limits:
+      "This is arithmetic, not evidence. A reaction that makes the model balance is a hypothesis, and flux gap-filling is well known for proposing transporters nobody has ever found; no part of it checks that a transport protein exists, that the enzyme is present in the compartment, or that the direction is thermodynamically sensible. It only speaks for dead-end metabolites that the full stoichiometry really does block, and only where the molecule already exists somewhere else in the model, which leaves most gaps untouched. Where several compartments would do, several are offered, and the model cannot tell which. Everything comes from the model’s own chemistry, one reaction at a time, so a hole that needs two new reactions, or chemistry the model has never seen, stays a hole.",
+    tested:
+      "By taking transporters out. A transport reaction whose removal strands the metabolite it moves is hidden, the method is run on the smaller model, and it is scored on whether it proposes transport back to the compartment the removed reaction actually connected. Proposing some transporter is the easy part, so the numbers are also reported for the cases where the metabolite exists in three or more other compartments and the method has to choose.",
+    gapTypes: ["dead_end_metabolite"],
+    suggests: "reaction",
+  },
+  rule_step: {
+    id: "rule_step",
+    title: "Reactions from known templates",
+    oneLiner: "A reaction template of a known enzyme family, fired on a stranded metabolite",
+    how: "Every other method here can only offer chemistry the model already contains: an enzyme carried over from a similar reaction, or a whole reaction borrowed from elsewhere. This one generalises instead. RetroRules turns known biochemical reactions into reaction templates — a pattern covering the atoms that change, at a chosen radius around the reaction centre, with the EC number and the reaction it came from. Applying a template to a stranded metabolite enumerates what enzymes of that family could do to it. A candidate is kept only when every molecule on the other side is one this compartment already has, because an invented metabolite is a bigger gap rather than a filled one; only specific templates are used (radius 6 to 8, which means most of the molecule has to match), and a template that fires on hundreds of metabolites is dropped as too generic to mean anything. Candidates with one molecule each side are then screened against thermodynamics like any other proposed step.",
+    sources: [
+      { name: "RetroRules", href: "https://retrorules.org", licence: "CC BY 4.0" },
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+      { name: "RDKit", href: "https://www.rdkit.org", licence: "BSD-3-Clause" },
+    ],
+    limits:
+      "A template is a family of reactions some enzyme somewhere is known to catalyze. It says the chemistry is of a known kind, and nothing at all about whether a human enzyme does it, in this compartment, to this molecule — no gene is named, and many templates come from reactions in other organisms. Structures are matched on the molecular skeleton where the exact structure does not match, so stereochemistry or protonation can differ, and the suggestion says when that happened. Metabolites with no structure in the model get nothing. The enumeration is capped in several places for time, so a quiet gap is not evidence that no template fits it.",
+    tested:
+      "By hiding reactions. Simple one-substrate, one-product reactions of the model are held out one at a time, the templates are fired on the substrate, and the method is scored on whether the real product comes back — in the top three, and as the first suggestion. The test is kinder than production, because there any molecule in the model may be the partner rather than only those in the same compartment, so read the precision figure next to it.",
+    gapTypes: ["dead_end_metabolite"],
+    suggests: "reaction",
+  },
   unassigned_enzyme: {
     id: "unassigned_enzyme",
     title: "Human proteins with no reaction",
@@ -96,6 +129,74 @@ export const METHODS: Record<string, Method> = {
       "Only reactions whose enzyme catalyzes nothing else can be tested, because any other enzyme stays assigned when the reaction is hidden and would never be offered. Those are held out and the method is scored on whether the real enzyme comes back.",
     gapTypes: ["orphan_reaction"],
     suggests: "enzyme",
+  },
+  molecule_chemistry: {
+    id: "molecule_chemistry",
+    title: "Nearest molecule the model knows",
+    oneLiner: "The enzymes that handle whatever this unexplained molecule most looks like",
+    how: "This one is about a molecule rather than a reaction: something ChEBI records in human samples that no reaction in the model makes or uses. Pathways breaks every model molecule into its substructures, does the same to the unexplained molecule, and finds the ones that share the most. It then names the enzymes known to act on that nearest molecule. A compound that looks like a bile acid is probably handled by the enzymes that handle bile acids, so the answer is a family to look in, not an enzyme that was shown to do anything.",
+    sources: [
+      { name: "ChEBI", href: "https://www.ebi.ac.uk/chebi", licence: "CC BY 4.0" },
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+    ],
+    limits:
+      "Looking alike is not being alike: one extra bond can put a molecule beyond an enzyme's reach, and enzymes that act on very different molecules share no structure to find. The molecule may also not be made by the body at all, in which case no human enzyme is the answer. Scores are capped well below a confident claim for that reason.",
+    tested:
+      "A molecule the model does know is hidden from the search, and the method has to name the enzymes that act on it from the other molecules alone. A second number repeats the test with near-identical neighbours thrown out, since those usually share their enzymes and flatter the method.",
+    gapTypes: [],
+    suggests: "enzyme",
+  },
+  foreign_enzyme: {
+    id: "foreign_enzyme",
+    title: "Enzyme known in another species",
+    oneLiner: "Human proteins carrying the EC number of a reaction only other organisms are known to run",
+    how: "Some molecules seen in humans do have a reaction in Rhea, but every enzyme known to run it belongs to another organism. Pathways takes that reaction's EC number, which says what kind of chemistry it is, and lists reviewed human proteins annotated with the same EC. Where the EC number is shared by more than a dozen human proteins it says nothing at all, since naming twenty candidates is not a prediction.",
+    sources: [
+      { name: "Rhea", href: "https://www.rhea-db.org", licence: "CC BY 4.0" },
+      { name: "UniProt", href: "https://www.uniprot.org", licence: "CC BY 4.0" },
+      { name: "ChEBI", href: "https://www.ebi.ac.uk/chebi", licence: "CC BY 4.0" },
+    ],
+    limits:
+      "The honest answer for many of these molecules is that no human enzyme makes them: they come from food, medicines or gut bacteria. An EC number in common also doesn't mean an enzyme accepts the same substrate. Treat a suggestion as a question to ask, not a lead to follow blindly.",
+    tested:
+      "Measured on reactions where a human enzyme is already known: the enzyme is hidden and the method has to name a human protein carrying the same EC number. That is an easier question than the real one, where no human enzyme is annotated at all, so read the number as a ceiling rather than what to expect.",
+    gapTypes: [],
+    suggests: "enzyme",
+  },
+};
+
+/**
+ * A screen is not a method: it suggests nothing of its own, it only judges what the methods
+ * suggest, and it is measured on its own terms.
+ */
+export interface Screen {
+  id: string;
+  title: string;
+  oneLiner: string;
+  how: string;
+  sources: { name: string; href: string; licence: string }[];
+  limits: string;
+  tested: string;
+  /** Which methods it is applied to. */
+  applies: string[];
+}
+
+export const SCREENS: Record<string, Screen> = {
+  thermodynamics: {
+    id: "thermodynamics",
+    title: "Thermodynamic screening",
+    oneLiner: "Whether a proposed step could run at all, and what the model's own reactions cost",
+    how: "eQuilibrator estimates the Gibbs energy of a biochemical reaction from its component groups, trained on the equilibrium constants measured in NIST's thermodynamics of enzyme-catalysed reactions database. Pathways uses it twice. Reactions the model already has get an energy, shown on the reaction page, at human conditions rather than the textbook standard state: pH 7.4, ionic strength 0.15 M, pMg 3, 37 °C. Reactions nobody has recorded — the steps the gap-filling methods propose — are judged: a step that would have to climb more than 30 kJ/mol at 1 mM concentrations cannot run in a cell without something paying for it, so it is marked against, scored down, and the number goes into the sentence a curator reads.",
+    sources: [
+      { name: "eQuilibrator", href: "https://equilibrator.weizmann.ac.il", licence: "MIT" },
+      { name: "MetaNetX", href: "https://www.metanetx.org", licence: "CC BY 4.0" },
+      { name: "ChEBI", href: "https://www.ebi.ac.uk/chebi/", licence: "CC BY 4.0" },
+    ],
+    limits:
+      "An estimate from chemical groups is not a measurement, and the uncertainty is often tens of kilojoules — where it is larger than 40 kJ/mol the screen says nothing rather than guessing. For reactions the model has, the energy is computed properly; for a proposed step there is no reaction to hand eQuilibrator, so it is added up from per-compound formation energies, which is coarser and assumes the errors are independent when they are not. Transport is left out entirely: moving a molecule across a membrane is about gradients and charge, which none of this covers. Metabolites with no MetaNetX or ChEBI identifier get no energy at all, and KEGG identifiers are deliberately not used, because KEGG needs a licence.",
+    tested:
+      "Against Human-GEM's own curated directions, which eQuilibrator never sees: a reaction the model marks irreversible is a claim that it runs one way, and the estimate should agree. How often it does, and how often it flatly contradicts the model, are both published below. For the gap-filling methods the screen is also measured the only way that matters — the held-out test is run again with uphill steps thrown out, so its hit rate can be compared with the unscreened one. That comparison says the screen does not help: thrown-out steps included two of the twenty-eight answers the test got right and nothing it got wrong. So an uphill step is marked and scored down, never dropped, and what the screen really buys is a number in front of whoever reads the suggestion.",
+    applies: ["missing_step", "rule_step"],
   },
 };
 
@@ -118,6 +219,30 @@ export const METRIC_LABELS: Record<string, { label: string; help: string }> = {
     label: "First guess, with tissue data",
     help: "The same first-guess test after candidates expressed where the pathway is are moved up. Compare it with the plain first-guess number to see whether tissue data helps.",
   },
+  hit_rate_without_twins_molecules: {
+    label: "Hit rate, hard cases",
+    help: "The same test with near-identical molecules thrown out, so the method has to generalise.",
+  },
+  hit_rate_with_a_choice: {
+    label: "Hit rate, with a real choice",
+    help: "The same test over the held-out cases where the metabolite also exists in three or more other compartments, so the method has to pick the right one rather than the only one.",
+  },
+  hit_rate_with_thermodynamics: {
+    label: "Hit rate, with the energy screen",
+    help: "The same held-out test with steps eQuilibrator calls uphill thrown out. Compare it with the plain hit rate to see whether the screen helps.",
+  },
+  direction_agreement: {
+    label: "Agrees with the model's direction",
+    help: "Of the reactions Human-GEM marks irreversible, how often the estimated energy makes that direction the downhill one. eQuilibrator never sees the annotation.",
+  },
+  direction_conflict: {
+    label: "Contradicts the model",
+    help: "Of those same reactions, how often the estimate says the model's direction is more than 30 kJ/mol uphill. Either the direction, the coupling or the estimate is wrong — all three are worth a look.",
+  },
+  reversible_near_equilibrium: {
+    label: "Reversible and near equilibrium",
+    help: "Of the reactions the model marks reversible, how many sit within 30 kJ/mol of equilibrium, which is what reversible should mean.",
+  },
   ec_class_match: {
     label: "Right kind of chemistry",
     help: "How often the reaction it matched does the same kind of chemistry (the first three digits of the EC number), even where the gene itself was different.",
@@ -138,6 +263,9 @@ export interface Prediction {
   molecule_id: string | null;
   molecule_name: string | null;
   compartment_id: string | null;
+  /** A molecule seen in humans that the model has no row for; see lib/seen.ts. */
+  chebi_id: string | null;
+  chebi_name: string | null;
   gene_id: string | null;
   gene_symbol: string | null;
   detail: Record<string, unknown>;
@@ -158,13 +286,25 @@ export function hasPredictions(): Promise<boolean> {
   return tableExists("prediction");
 }
 
-const SELECT = `SELECT p.id, p.method, p.gap_type, p.suggests, p.value, p.label, p.why, p.score,
-                       p.reaction_id, r.name AS reaction_name, p.molecule_id, m.name AS molecule_name,
-                       p.compartment_id, p.gene_id, g.symbol AS gene_symbol, p.detail, p.source_version
-                FROM prediction p
-                LEFT JOIN reaction r ON r.id = p.reaction_id
-                LEFT JOIN molecule m ON m.id = p.molecule_id
-                LEFT JOIN gene g ON g.id = p.gene_id`;
+const BASE = `SELECT p.id, p.method, p.gap_type, p.suggests, p.value, p.label, p.why, p.score,
+                     p.reaction_id, r.name AS reaction_name, p.molecule_id, m.name AS molecule_name,
+                     p.compartment_id, p.gene_id, g.symbol AS gene_symbol, p.detail, p.source_version,
+                     to_jsonb(p) ->> 'chebi_id' AS chebi_id`;
+const FROM = `FROM prediction p
+              LEFT JOIN reaction r ON r.id = p.reaction_id
+              LEFT JOIN molecule m ON m.id = p.molecule_id
+              LEFT JOIN gene g ON g.id = p.gene_id`;
+
+/**
+ * The read, with the name of the seen-in-humans molecule when that table is there. Both the
+ * chebi_id column and human_molecule arrive with migrations production only runs on a sync, so
+ * each is read defensively rather than assumed.
+ */
+async function select(): Promise<string> {
+  if (!(await tableExists("human_molecule"))) return `${BASE}, NULL AS chebi_name ${FROM}`;
+  return `${BASE}, h.name AS chebi_name ${FROM}
+          LEFT JOIN human_molecule h ON h.chebi_id = to_jsonb(p) ->> 'chebi_id'`;
+}
 
 export async function listPredictions(opts: {
   method?: string;
@@ -187,7 +327,7 @@ export async function listPredictions(opts: {
   const limit = Math.min(opts.limit ?? 50, 200);
   const [rows, counted] = await Promise.all([
     query<Prediction>(
-      `${SELECT}${filter} ORDER BY p.score DESC, p.method, p.id LIMIT ${limit} OFFSET ${Math.max(opts.offset ?? 0, 0)}`,
+      `${await select()}${filter} ORDER BY p.score DESC, p.method, p.id LIMIT ${limit} OFFSET ${Math.max(opts.offset ?? 0, 0)}`,
       params,
     ),
     query<{ total: number }>(`SELECT count(*)::int AS total FROM prediction p${filter}`, params),
@@ -197,12 +337,12 @@ export async function listPredictions(opts: {
 
 export async function predictionsForReaction(reactionId: string): Promise<Prediction[]> {
   if (!(await hasPredictions())) return [];
-  return query<Prediction>(`${SELECT} WHERE p.reaction_id = $1 ORDER BY p.score DESC, p.id`, [reactionId]);
+  return query<Prediction>(`${await select()} WHERE p.reaction_id = $1 ORDER BY p.score DESC, p.id`, [reactionId]);
 }
 
 export async function predictionsForMolecule(moleculeId: string): Promise<Prediction[]> {
   if (!(await hasPredictions())) return [];
-  return query<Prediction>(`${SELECT} WHERE p.molecule_id = $1 ORDER BY p.score DESC, p.id`, [moleculeId]);
+  return query<Prediction>(`${await select()} WHERE p.molecule_id = $1 ORDER BY p.score DESC, p.id`, [moleculeId]);
 }
 
 /** How many predictions each method has, so a page can show the live methods only. */
@@ -238,4 +378,25 @@ export function confidenceWord(score: number): string {
   if (score >= 0.9) return "Strong";
   if (score >= 0.7) return "Moderate";
   return "Weak";
+}
+
+/** Predictions about a molecule seen in humans that the model has no row for. */
+export async function predictionsForChebi(chebiId: string): Promise<Prediction[]> {
+  if (!(await hasPredictions())) return [];
+  return query<Prediction>(
+    `${await select()} WHERE to_jsonb(p) ->> 'chebi_id' = $1 ORDER BY p.score DESC, p.id`,
+    [chebiId],
+  );
+}
+
+/** Predictions for a page of seen-in-humans molecules, grouped by ChEBI id. */
+export async function predictionsByChebi(ids: string[]): Promise<Record<string, Prediction[]>> {
+  if (!ids.length || !(await hasPredictions())) return {};
+  const rows = await query<Prediction>(
+    `${await select()} WHERE to_jsonb(p) ->> 'chebi_id' = ANY($1) ORDER BY p.score DESC, p.id`,
+    [ids],
+  );
+  const out: Record<string, Prediction[]> = {};
+  for (const r of rows) if (r.chebi_id) (out[r.chebi_id] ??= []).push(r);
+  return out;
 }

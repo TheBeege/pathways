@@ -12,6 +12,7 @@ import { listSubmissions, viewerInfo } from "@/lib/curation";
 import { getGeneDiseases, getReaction } from "@/lib/data";
 import { predictionsForReaction } from "@/lib/predictions";
 import { forecastInfo } from "@/lib/forecasts";
+import { CONDITIONS, asEnergy, energyForReaction, readsAs } from "@/lib/thermodynamics";
 import { DiseaseList } from "@/components/disease-list";
 import { GAP_TYPES, citationUrl, isCurrency, reactionLocation, reactionTitle } from "@/lib/domain";
 import { ContributeForm } from "@/components/contribute-form";
@@ -39,10 +40,11 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
   const { id } = await params;
   const [r, user, version] = await Promise.all([getReaction(id), getUser(), dataVersion()]);
   if (!r) notFound();
-  const [submissions, diseases, predictions] = await Promise.all([
+  const [submissions, diseases, predictions, energy] = await Promise.all([
     listSubmissions({ reactionId: id, viewerId: user?.id }),
     getGeneDiseases(r.geneClaims.map((g) => g.id as string)),
     predictionsForReaction(id),
+    energyForReaction(id),
   ]);
   const forecast = { info: await forecastInfo(predictions, user), signedIn: !!user };
   const title = reactionTitle(r.name, r.id, r.participants);
@@ -91,6 +93,23 @@ export default async function ReactionPage({ params }: PageProps<"/reactions/[id
           {r.reversible ? "Reversible" : "Irreversible"}. Cofactors such as ATP and water are shown in grey. Subscripts mark
           compartments when the reaction crosses them.
         </p>
+        {energy && (
+          <div className="mt-4 border-t border-line pt-3 text-sm">
+            <span className="font-medium">Energy</span>{" "}
+            <span title={`\u0394rG'\u00b0 ${asEnergy(energy.dg_prime, energy.uncertainty)} at standard concentrations`}>
+              {asEnergy(energy.dg_physiological)} at 1 mM
+            </span>{" "}
+            <span className="text-muted">({asEnergy(energy.dg_prime, energy.uncertainty)} at 1 M)</span>
+            <p className="mt-1 text-xs text-faint">
+              {readsAs(energy, r.reversible)} Estimated by{" "}
+              <a className="link" href="https://equilibrator.weizmann.ac.il" target="_blank" rel="noreferrer">
+                eQuilibrator
+              </a>{" "}
+              from the reaction\u2019s component groups at {CONDITIONS}, not measured for this reaction. It is not
+              evidence and closes no gap.
+            </p>
+          </div>
+        )}
       </Card>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[2fr_1fr]">

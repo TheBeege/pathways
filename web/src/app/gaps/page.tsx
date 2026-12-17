@@ -50,6 +50,10 @@ export default async function GapsPage({ searchParams }: PageProps<"/gaps">) {
           Dead ends grouped by pathway
         </Link>
         .{" "}
+        <Link className="link" href="/gaps/seen">
+          Molecules seen in humans that the model lacks
+        </Link>{" "}
+        are listed apart, with reactions human enzymes run that it doesn&apos;t have.{" "}
         <Link className="link" href="/predictions">
           What the system guesses might fill a gap
         </Link>{" "}

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { METHODS, listBenchmarks, listPredictions } from "@/lib/predictions";
+import { METHODS, SCREENS, listBenchmarks, listPredictions } from "@/lib/predictions";
 
 /**
  * Predictions: what Pathways' own methods guess might fill a gap. Filter by ?method=, ?type=
@@ -41,6 +41,18 @@ export async function GET(req: NextRequest) {
       sources: m.sources,
       accuracy: benchmarks
         .filter((b) => b.method === m.id)
+        .map((b) => ({ metric: b.metric, value: Number(b.value), sample: b.sample, detail: b.detail, run_at: b.run_at })),
+    })),
+    screens: Object.values(SCREENS).map((s) => ({
+      id: s.id,
+      title: s.title,
+      how: s.how,
+      limits: s.limits,
+      tested: s.tested,
+      applies_to: s.applies,
+      sources: s.sources,
+      accuracy: benchmarks
+        .filter((b) => b.method === s.id)
         .map((b) => ({ metric: b.metric, value: Number(b.value), sample: b.sample, detail: b.detail, run_at: b.run_at })),
     })),
   });

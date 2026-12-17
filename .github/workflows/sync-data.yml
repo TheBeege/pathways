@@ -31,7 +31,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: uv sync --extra chem   # RDKit, for the reaction-similarity predictions
+      # RDKit for the chemistry predictions, HiGHS for the flux-consistency ones
+      - run: uv sync --extra chem --extra fba
       - name: Import
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -48,8 +49,14 @@ jobs:
           status=0
           uv run pathways-import enrich || status=$?
           uv run pathways-import checks || status=$?
+          # Reaction energies from the files the Thermodynamics refresh workflow commits. Does
+          # nothing, and says so, while those files are absent.
+          uv run pathways-import thermo load || status=$?
           # Predictions are rebuilt from scratch each sync, after the checks they build on.
           uv run pathways-import predict || status=$?
+          # Molecules seen in people and reactions human enzymes run that the model lacks (ChEBI, Rhea),
+          # then the predictions about those molecules, which read what this step just wrote.
+          uv run pathways-import seen || status=$?
           # What upstream offers now, for /data. Never fails the sync.
           uv run pathways-import freshness || true
           exit $status

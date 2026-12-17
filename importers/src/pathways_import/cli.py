@@ -4,7 +4,20 @@ import os
 import sys
 from pathlib import Path
 
-from pathways_import import baseline, checks, db, enrich, freshness, human_gem, literature, predict
+from pathways_import import (
+    baseline,
+    checks,
+    db,
+    enrich,
+    freshness,
+    human_gem,
+    literature,
+    predict,
+    predict_molecules,
+    rules,
+    seen,
+    thermo,
+)
 
 DEFAULT_CACHE = Path(__file__).resolve().parents[2] / ".cache"
 
@@ -60,6 +73,53 @@ def main() -> None:
     pr.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
     pr.add_argument("--refresh", action="store_true", help="Download again even if cached")
     pr.add_argument("--no-benchmark", action="store_true", help="Skip measuring the methods against known answers")
+
+    se = sub.add_parser(
+        "seen",
+        help="Molecules seen in humans (ChEBI) and reactions human enzymes run (Rhea, UniProt) that the model lacks",
+    )
+    se.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
+    se.add_argument("--refresh", action="store_true", help="Download again even if cached")
+    se.add_argument(
+        "--only", help=f"Comma-separated subset of the prediction methods: {','.join(predict_molecules.METHODS)}"
+    )
+    se.add_argument("--no-benchmark", action="store_true", help="Skip measuring the prediction methods")
+
+    th = sub.add_parser(
+        "thermo",
+        help="Reaction energies from eQuilibrator: compute the data files, or load them into the database",
+    )
+    th_sub = th.add_subparsers(dest="thermo_command", required=True)
+    th_compute = th_sub.add_parser(
+        "compute",
+        help="Ask eQuilibrator for every energy it can give (downloads a 1.5 GB cache; for CI, not a sync)",
+    )
+    th_compute.add_argument("--out", type=Path, default=thermo.DATA_DIR, help="Directory to write the files to")
+    th_load = th_sub.add_parser("load", help="Load the computed files into the database")
+    th_load.add_argument("--dir", type=Path, default=thermo.DATA_DIR, help="Directory holding the files")
+
+    ru = sub.add_parser(
+        "rules",
+        help="Candidate reactions from RetroRules templates: enumerate them, or load the enumeration",
+    )
+    ru_sub = ru.add_subparsers(dest="rules_command", required=True)
+    ru_refresh = ru_sub.add_parser(
+        "refresh", help="Download RetroRules and enumerate candidates (hours; for CI, not a sync)"
+    )
+    ru_refresh.add_argument("--out", type=Path, default=rules.DATA_DIR, help="Directory to write the files to")
+    ru_refresh.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="Download directory")
+    ru_refresh.add_argument(
+        "--diameters",
+        default=",".join(str(d) for d in rules.DEFAULT_DIAMETERS),
+        help="Template diameters to use, comma-separated (bigger is more specific)",
+    )
+    ru_refresh.add_argument("--rule-limit", type=int, help="Stop after this many templates (for a trial run)")
+    ru_refresh.add_argument(
+        "--minutes", type=float, default=150.0, help="Time budget for the enumeration and for the measurement"
+    )
+    ru_refresh.add_argument("--benchmark-cases", type=int, default=60)
+    ru_load = ru_sub.add_parser("load", help="Not needed on its own: `predict` reads the files")
+    ru_load.add_argument("--dir", type=Path, default=rules.DATA_DIR)
 
     lit = sub.add_parser(
         "literature", help="Search Europe PMC for evidence that closes gaps (needs an Anthropic API key)"
@@ -151,6 +211,54 @@ def main() -> None:
                 benchmark=not args.no_benchmark,
                 reconnect=db.connect,
             )
+        elif args.command == "seen":
+            only = {x.strip() for x in args.only.split(",")} if args.only else None
+            seen.run(conn, args.cache / "seen", args.cache / "enrich", args.refresh, reconnect=db.connect)
+            # These predict about molecules seen.run just listed, so they run right after it.
+            predict_molecules.run_all(
+                conn,
+                args.cache / "predict",
+                only,
+                args.refresh,
+                benchmark=not args.no_benchmark,
+                reconnect=db.connect,
+            )
+        elif args.command == "thermo":
+            if args.thermo_command == "compute":
+                thermo.compute(conn, args.out, release=human_gem.RELEASE)
+            else:
+                compounds = thermo.read_compounds(args.dir)
+                reactions = thermo.read_reactions(args.dir)
+                if not compounds and not reactions:
+                    logging.getLogger(__name__).warning(
+                        "No thermodynamics files in %s; run `thermo compute` first.", args.dir
+                    )
+                else:
+                    meta = thermo.read_meta(args.dir)
+                    thermo.load(conn, compounds, reactions, meta.get("computed_at", "unknown"))
+                    predict.load_metrics(
+                        conn,
+                        [
+                            predict.Metric("thermodynamics", score.metric, score.value, score.sample, score.detail)
+                            for score in thermo.direction_scores(reactions, thermo.reversibility(conn))
+                        ],
+                    )
+        elif args.command == "rules":
+            if args.rules_command == "refresh":
+                rules.refresh(
+                    conn,
+                    args.out,
+                    args.cache / "rules",
+                    diameters=tuple(int(d) for d in args.diameters.split(",") if d.strip()),
+                    rule_limit=args.rule_limit,
+                    time_budget=args.minutes * 60,
+                    benchmark_cases=args.benchmark_cases,
+                )
+            else:
+                predict.load_predictions(
+                    conn, predict.RULE_STEP, predict.rule_predictions(conn, directory=args.dir), None
+                )
+                predict.load_metrics(conn, predict.rule_metrics(args.dir))
         elif args.command == "literature":
             types = tuple(t.strip() for t in args.types.split(",") if t.strip() in literature.SEARCHABLE)
             literature.run(

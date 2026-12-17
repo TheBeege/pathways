@@ -1,5 +1,5 @@
 /**
- * Forecasts (migration 025): a game played on predictions.
+ * Forecasts (migration 027): a game played on predictions.
  *
  * A player stakes game points on whether curators will accept a prediction as the answer to its
  * gap. It is a game and only a game: game points are not credit, they never reach the credit
@@ -77,7 +77,7 @@ export function net(f: { state: ForecastState; side: Side; stake: number; chance
   return f.state === f.side ? winnings(f.stake, f.side, f.chance) : -f.stake;
 }
 
-/** True once migration 025 has run. */
+/** True once migration 027 has run. */
 export function hasForecasts(): Promise<boolean> {
   return tableExists("forecast");
 }

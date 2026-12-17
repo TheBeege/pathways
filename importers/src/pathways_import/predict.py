@@ -15,6 +15,14 @@ Methods so far:
 - unassigned_enzyme: a reviewed human protein that catalyzes nothing in the model shares a protein
   family (InterPro domains) with the enzyme of the most chemically similar reaction. Two
   unexplained things — a reaction with no enzyme and a protein with no reaction — put together.
+- flux_consistency: a dead-end metabolite strands every reaction that touches it, because mass
+  balance forces them to zero flux. One reaction added to the model — a transporter, a copy of a
+  reaction from another compartment, an exchange — would let them run again, and the linear
+  program is solved to check that it really would.
+- rule_step: a reaction template from RetroRules, built from a known biochemical reaction, fires on
+  a stranded metabolite and lands on another molecule the compartment already has. The only method
+  here that proposes chemistry the model does not already contain. Enumerated by the "Rule
+  candidates refresh" workflow, not during a sync.
 - citation_hint: a reaction with no citation is already assigned to a gene, and UniProt's
   catalytic-activity annotation for that gene cites papers for exactly this chemistry (same
   Rhea reaction, or same EC number). Those papers are the obvious candidates for the missing
@@ -40,7 +48,7 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from pathways_import import chemistry, enrich
+from pathways_import import chemistry, enrich, flux, rules, thermo
 from pathways_import.db import is_alive
 from pathways_import.enrich import Activity, rhea_master
 from pathways_import.http import download
@@ -51,7 +59,9 @@ CITATION_HINT = "citation_hint"
 REACTION_SIMILARITY = "reaction_similarity"
 MISSING_STEP = "missing_step"
 UNASSIGNED_ENZYME = "unassigned_enzyme"
-METHODS = (CITATION_HINT, REACTION_SIMILARITY, MISSING_STEP, UNASSIGNED_ENZYME)
+FLUX_CONSISTENCY = "flux_consistency"
+RULE_STEP = "rule_step"
+METHODS = (CITATION_HINT, REACTION_SIMILARITY, MISSING_STEP, UNASSIGNED_ENZYME, FLUX_CONSISTENCY, RULE_STEP)
 
 # How sure each kind of citation match is. A Rhea id is the same reaction; an EC number is the
 # same kind of chemistry, which the paper may describe for a different substrate.
@@ -92,6 +102,8 @@ class Prediction:
     reaction_id: str | None = None
     molecule_id: str | None = None
     compartment_id: str | None = None
+    # A molecule seen in humans that the model has no row for (migration 025), by ChEBI id.
+    chebi_id: str | None = None
     gene_id: str | None = None
     detail: dict = field(default_factory=dict)
 
@@ -420,9 +432,7 @@ def dead_ends_from(flow: list[Participation], skip_reactions: frozenset[str] = f
 
 def _atoms(formula: str | None) -> Counter[str]:
     """Element counts from a formula like C6H12O6, ignoring anything exotic."""
-    return Counter(
-        {el: int(n or 1) for el, n in re.findall(r"([A-Z][a-z]?)(\d*)", formula or "") if el}
-    )
+    return Counter({el: int(n or 1) for el, n in re.findall(r"([A-Z][a-z]?)(\d*)", formula or "") if el})
 
 
 def _close_enough(a: Metabolite, b: Metabolite, max_difference: int = 12) -> bool:
@@ -534,6 +544,7 @@ def evaluate_missing_steps(
     enzymes: dict[str, list[str]],
     sample: int = 400,
     min_cases: int = MIN_BENCHMARK_CASES,
+    compounds: dict[str, thermo.CompoundEnergy] | None = None,
 ) -> list[Metric]:
     """Take away a reaction the model has, and see whether the method puts it back.
 
@@ -556,6 +567,7 @@ def evaluate_missing_steps(
 
     before = {(d.molecule_id, d.compartment_id) for d in dead_ends_from(flow)}
     answered = hits = eligible = 0
+    screened_answered = screened_hits = 0
     for rid in cases:
         gone = frozenset({rid})
         after = [d for d in dead_ends_from(flow, gone) if (d.molecule_id, d.compartment_id) not in before]
@@ -563,14 +575,37 @@ def evaluate_missing_steps(
             continue  # taking it away broke nothing, so there is nothing to re-derive
         eligible += 1
         predictions = missing_steps(after, molecules, index, names, enzymes, exclude=gone)
+        subs, prods = pairs[rid]
+        correct = [p for p in predictions if p.detail.get("from") in subs and p.detail.get("to") in prods]
         if predictions:
             answered += 1
-            subs, prods = pairs[rid]
-            if any(p.detail.get("from") in subs and p.detail.get("to") in prods for p in predictions):
+            if correct:
                 hits += 1
+        if compounds:
+            kept = add_thermodynamics(list(predictions), compounds, drop_uphill=True)
+            if kept:
+                screened_answered += 1
+                if any(p.detail.get("from") in subs and p.detail.get("to") in prods for p in kept):
+                    screened_hits += 1
         if eligible >= sample:
             break
+    screen_metrics = (
+        [
+            Metric(
+                MISSING_STEP,
+                "hit_rate_with_thermodynamics",
+                (screened_hits / screened_answered) if screened_answered else 0.0,
+                screened_answered,
+                f"The same test with steps eQuilibrator calls uphill thrown out: {screened_hits} right of "
+                f"{screened_answered} answered, against {hits} of {answered} with no energy screen. Compare the "
+                "two before believing the screen helps.",
+            )
+        ]
+        if compounds
+        else []
+    )
     return [
+        *screen_metrics,
         Metric(
             MISSING_STEP,
             "coverage",
@@ -588,6 +623,59 @@ def evaluate_missing_steps(
             f"{hits} of those {answered} were proposed back: the method suggested a step between the very "
             "metabolites of the reaction that had been removed.",
         ),
+    ]
+
+
+# ------------------------------------------------------------------ flux consistency (FBA)
+
+
+def flux_predictions(conn: psycopg.Connection, per_gap: int = 2) -> list[Prediction]:
+    """Reactions that would let a stranded metabolite carry flux, confirmed by solving the model."""
+    network = flux.load_network(conn)
+    names = flux.molecule_names(conn)
+    compartments = flux.compartment_names(conn)
+    gaps = flux.stranded_gaps(conn)
+    blocked = flux.structurally_blocked(network)
+    log.info(
+        "flux: %d reactions, %d stranded metabolites, %d reactions structurally blocked",
+        len(network.stoichiometry),
+        len(gaps),
+        len(blocked),
+    )
+    tester = flux.FluxTest(network)
+    proposals, tally = flux.propose(
+        gaps, network, tester, names, compartments, blocked=blocked, per_gap=per_gap
+    )
+    log.info("flux: %s", ", ".join(f"{k}={v}" for k, v in sorted(tally.items())))
+    return [
+        Prediction(
+            method=FLUX_CONSISTENCY,
+            gap_type="dead_end_metabolite",
+            suggests="reaction",
+            value=p.candidate.value,
+            label=p.candidate.label,
+            why=p.why,
+            score=p.candidate.score,
+            molecule_id=p.gap.molecule_id,
+            compartment_id=p.gap.compartment_id,
+            detail={
+                **p.candidate.detail,
+                "max_flux": round(p.flux, 3),
+                "blocked_reactions": p.blocked,
+                "reversible": p.candidate.reversible,
+            },
+        )
+        for p in proposals
+    ]
+
+
+def flux_metrics(conn: psycopg.Connection, sample: int = 120) -> list[Metric]:
+    network = flux.load_network(conn)
+    names = flux.molecule_names(conn)
+    compartments = flux.compartment_names(conn)
+    return [
+        Metric(FLUX_CONSISTENCY, s.metric, s.value, s.sample, s.detail)
+        for s in flux.evaluate(network, names, compartments, sample=sample)
     ]
 
 
@@ -662,6 +750,135 @@ def add_tissue_support(
             )
     predictions.sort(key=lambda p: (p.reaction_id or "", -p.score, p.value))
     return predictions
+
+
+# ------------------------------------------------------------------ candidates from reaction rules
+
+
+def rule_predictions(
+    conn: psycopg.Connection,
+    candidates: list[rules.Candidate] | None = None,
+    directory=None,
+) -> list[Prediction]:
+    """Turn the enumerated rule candidates into predictions, dropping any whose gap has closed.
+
+    The enumeration itself runs in its own workflow (it needs the RetroRules download and takes
+    hours); this only reads the file, checks the gap is still open and writes the reasoning.
+    """
+    found = candidates if candidates is not None else rules.read_candidates(
+        directory if directory is not None else rules.DATA_DIR
+    )
+    if not found:
+        return []
+    open_gaps = gap_dead_ends(conn)
+    names = {m.id: m.name for m in metabolites(conn).values()}
+    out: list[Prediction] = []
+    for c in found:
+        if (c.molecule_id, c.compartment_id) not in open_gaps:
+            continue
+        molecule = names.get(c.molecule_id, c.molecule_id)
+        partners = [names.get(p, p) for p in c.partners]
+        left, right = (
+            (molecule, " + ".join(partners)) if c.direction == "consumes" else (" + ".join(partners), molecule)
+        )
+        score = round(min(0.5, 0.3 + (0.1 if c.exact else 0.0) + (0.05 if c.rule_diameter >= 16 else 0.0)), 2)
+        detail = {
+            "rule_id": c.rule_id,
+            "rule_ec": c.rule_ec,
+            "rule_diameter": c.rule_diameter,
+            "rule_score": round(c.rule_score, 3),
+            "source_reaction": c.source_reaction,
+            "partners": c.partners,
+            "exact_structure_match": c.exact,
+            "direction": c.direction,
+        }
+        if len(c.partners) == 1:
+            # One molecule each side, so the thermodynamic screen can judge it.
+            detail["from"] = c.molecule_id if c.direction == "consumes" else c.partners[0]
+            detail["to"] = c.partners[0] if c.direction == "consumes" else c.molecule_id
+        out.append(
+            Prediction(
+                method=RULE_STEP,
+                gap_type="dead_end_metabolite",
+                suggests="reaction",
+                value=f"{c.rule_id}:{'+'.join(c.partners)}",
+                label=f"A reaction {left} → {right}",
+                why=(
+                    f"{molecule} is stranded here, and RetroRules template {c.rule_id} "
+                    + (f"(EC {c.rule_ec}, " if c.rule_ec else "(")
+                    + f"radius {c.rule_diameter // 2} around the reaction centre, from reaction {c.source_reaction}) "
+                    f"turns it into {' + '.join(partners)}, "
+                    + ("which this compartment already has. " if len(partners) == 1 else "which are already here. ")
+                    + (
+                        ""
+                        if c.exact
+                        else "The match is on the molecular skeleton rather than the exact structure, so the "
+                        "stereochemistry or protonation may differ. "
+                    )
+                    + "A template is a family of reactions some enzyme somewhere is known to catalyze, not a "
+                    "reaction anyone has seen in a human cell: it says the chemistry is of a known kind, and "
+                    "nothing about whether a human enzyme does it here."
+                ),
+                score=score,
+                molecule_id=c.molecule_id,
+                compartment_id=c.compartment_id,
+                detail=detail,
+            )
+        )
+    return out
+
+
+def rule_metrics(directory=None) -> list[Metric]:
+    return [
+        Metric(RULE_STEP, s.metric, s.value, s.sample, s.detail)
+        for s in rules.read_benchmark(directory if directory is not None else rules.DATA_DIR)
+    ]
+
+
+# ------------------------------------------------------------------ thermodynamic screening
+
+
+def add_thermodynamics(
+    predictions: list[Prediction],
+    compounds: dict[str, thermo.CompoundEnergy],
+    drop_uphill: bool = False,
+) -> list[Prediction]:
+    """Say what the energy of a proposed step would be, and hold it against the step if it is bad.
+
+    Only steps between two named metabolites can be judged this way: a suggested enzyme or paper
+    has no energy, and a transporter's energy is about membranes rather than chemistry. A step
+    that would have to climb more than thermo.UPHILL kJ/mol at 1 mM is chemistry that fits a hole
+    on paper and cannot happen in a cell at sensible concentrations.
+
+    With drop_uphill the uphill ones are thrown out rather than marked, which is how the benchmark
+    asks whether the screen helps or only adds words.
+    """
+    out: list[Prediction] = []
+    for p in predictions:
+        source, target = p.detail.get("from"), p.detail.get("to")
+        energy = (
+            thermo.step_energy([str(source)], [str(target)], compounds)
+            if source and target and compounds
+            else None
+        )
+        if energy is None:
+            out.append(p)
+            continue
+        value, uncertainty = energy
+        call = thermo.verdict(value, uncertainty)
+        p.detail["dg_prime"] = round(value, 1)
+        p.detail["dg_uncertainty"] = round(uncertainty, 1)
+        p.detail["thermodynamics"] = call
+        p.why += " " + thermo.sentence(value, uncertainty)
+        if call == "uphill":
+            if drop_uphill:
+                continue
+            p.score = round(max(0.1, p.score - 0.1), 2)
+        elif call == "downhill":
+            p.score = round(min(0.9, p.score + 0.05), 2)
+        out.append(p)
+    out.sort(key=lambda p: (p.molecule_id or "", p.reaction_id or "", -p.score, p.value))
+    return out
 
 
 # ------------------------------------------------------------------ measuring a method
@@ -928,8 +1145,9 @@ def load_predictions(conn: psycopg.Connection, method: str, predictions: list[Pr
         cur.execute("DELETE FROM prediction WHERE method = %s", (method,))
         if predictions:
             with cur.copy(
-                """COPY prediction (method, gap_type, reaction_id, molecule_id, compartment_id, suggests,
-                                    value, gene_id, label, why, score, detail, source_version) FROM STDIN"""
+                """COPY prediction (method, gap_type, reaction_id, molecule_id, compartment_id, chebi_id,
+                                    suggests, value, gene_id, label, why, score, detail, source_version)
+                   FROM STDIN"""
             ) as copy:
                 for p in predictions:
                     copy.write_row(
@@ -939,6 +1157,7 @@ def load_predictions(conn: psycopg.Connection, method: str, predictions: list[Pr
                             p.reaction_id,
                             p.molecule_id,
                             p.compartment_id,
+                            p.chebi_id,
                             p.suggests,
                             p.value,
                             p.gene_id,
@@ -953,7 +1172,7 @@ def load_predictions(conn: psycopg.Connection, method: str, predictions: list[Pr
         "%s: %d predictions on %d gaps",
         method,
         len(predictions),
-        len({(p.reaction_id, p.molecule_id, p.compartment_id) for p in predictions}),
+        len({(p.reaction_id, p.molecule_id, p.compartment_id, p.chebi_id) for p in predictions}),
     )
     return len(predictions)
 
@@ -1204,11 +1423,12 @@ def run_all(
             load_predictions(conn, CITATION_HINT, citation_hints(reactions_needing_citations(conn), activities), None)
             if benchmark:
                 load_metrics(conn, evaluate_citations(reactions_with_citations(conn), activities))
+        compounds = thermo.read_compounds()
+        if compounds:
+            log.info("thermodynamics: %d metabolites have a formation energy to screen steps with", len(compounds))
         if MISSING_STEP in want:
             everything = reaction_chemistry(conn)
-            index = chemistry.SimilarityIndex(
-                {r.id: fp for r in everything if (fp := r.fingerprint())}
-            )
+            index = chemistry.SimilarityIndex({r.id: fp for r in everything if (fp := r.fingerprint())})
             names = {r.id: r.name for r in everything}
             enzymes = {r.id: [e.symbol or e.gene_id for e in r.enzymes] for r in everything}
             mols = metabolites(conn)
@@ -1218,11 +1438,13 @@ def run_all(
             load_predictions(
                 conn,
                 MISSING_STEP,
-                missing_steps(stranded, mols, index, names, enzymes),
+                add_thermodynamics(missing_steps(stranded, mols, index, names, enzymes), compounds),
                 None,
             )
             if benchmark:
-                load_metrics(conn, evaluate_missing_steps(flow, mols, index, names, enzymes))
+                load_metrics(
+                    conn, evaluate_missing_steps(flow, mols, index, names, enzymes, compounds=compounds)
+                )
         tissues_by_gene = expression(conn) if {REACTION_SIMILARITY, UNASSIGNED_ENZYME} & want else {}
         per_reaction_tissues = pathway_tissues(conn, tissues_by_gene) if tissues_by_gene else {}
         if UNASSIGNED_ENZYME in want:
@@ -1243,6 +1465,14 @@ def run_all(
             )
             if benchmark:
                 load_metrics(conn, evaluate_unassigned(everything, proteins, per_accession))
+        if FLUX_CONSISTENCY in want:
+            load_predictions(conn, FLUX_CONSISTENCY, flux_predictions(conn), None)
+            if benchmark:
+                load_metrics(conn, flux_metrics(conn))
+        if RULE_STEP in want:
+            load_predictions(conn, RULE_STEP, add_thermodynamics(rule_predictions(conn), compounds), None)
+            if benchmark:
+                load_metrics(conn, rule_metrics())
         if REACTION_SIMILARITY in want:
             everything = reaction_chemistry(conn)
             orphan_ids = gap_reaction_ids(conn, "orphan_reaction")
@@ -1250,9 +1480,7 @@ def run_all(
             load_predictions(
                 conn,
                 REACTION_SIMILARITY,
-                add_tissue_support(
-                    enzymes_by_similarity(orphans, everything), tissues_by_gene, per_reaction_tissues
-                ),
+                add_tissue_support(enzymes_by_similarity(orphans, everything), tissues_by_gene, per_reaction_tissues),
                 None,
             )
             if benchmark:
