@@ -49,6 +49,7 @@ recorded. Say so wherever the number is shown.
 | `citation_hint` | Needs a citation | The model already names the enzyme; UniProt cites papers for that enzyme's catalytic activities. Where an activity is the same Rhea reaction or the same EC number, those papers are the obvious candidates. | UniProt (CC BY 4.0), Rhea (CC BY 4.0) |
 | `reaction_similarity` | Enzyme unknown | Describe a reaction by what it changes (Morgan substructures that appear on one side and not the other) and carry the enzyme over from the reactions whose changes look the same. BridgIT's idea, from Human-GEM's own structures. | Human-GEM (CC BY 4.0), RDKit |
 | `unassigned_enzyme` | Enzyme unknown | A reviewed human protein that catalyzes nothing in the model shares InterPro domains with the enzyme of the most chemically similar reaction. The weakest method here, and scored as such. | UniProt (CC BY 4.0), InterPro (CC0), Human-GEM (CC BY 4.0) |
+| `flux_consistency` | Dead-end metabolite | A stranded metabolite blocks every reaction that touches it. Find the single reaction — a transporter, a copy of a reaction from another compartment, an exchange — that would let them carry flux again, and solve the model to check that it would. | Human-GEM (CC BY 4.0), HiGHS |
 | `missing_step` | Dead-end metabolite | One metabolite can only be made here, another can only be used up: a step between them is a candidate, if the model already does that chemistry somewhere. | Human-GEM (CC BY 4.0), RDKit |
 
 Held out for `citation_hint`: reactions that do have a recorded paper. The method never sees
@@ -67,11 +68,45 @@ too, and the method is scored on whether it proposes a step between that reactio
 metabolites. Measured on 2026-12-16: of 400 removals, 28 stranded two metabolites this method
 could join back up, and all 28 were re-derived correctly. Low coverage, high precision.
 
+Held out for `flux_consistency`: transport reactions whose removal strands the metabolite they
+move. The reaction is hidden, the method runs on the smaller model, and it is scored on whether it
+proposes transport back to the compartment the removed reaction connected. Proposing *a*
+transporter is the method's whole shape and therefore the easy part, so the numbers are also
+reported over the cases where the metabolite exists in three or more other compartments and the
+method has to choose between them. Measured on 2026-12-17 over 120 held-out transporters: 97%
+coverage, 99% hit rate, 91% as the first suggestion, 91% on the 33 cases with three or more
+compartments to choose from, and 57% precision — of 200 suggestions, 115 name the compartment pair
+of the reaction that was removed. The precision number is the one to read: where several
+compartments would balance the metabolite, the method offers several and cannot tell which.
+
 Held out for `unassigned_enzyme`: only reactions whose enzyme catalyzes nothing else. For any other
 reaction the enzyme stays assigned while the reaction is hidden, so the method would never offer
 it. Those cases are hidden, their enzymes count as unassigned, and the method is scored on whether
 the real one comes back. The numbers need a UniProt download, so they appear after a data sync, not
 from a sandbox.
+
+### Flux consistency, in more detail
+
+The flux model is the usual one: S·v = 0 with bounds from each reaction's reversibility, the same
+problem COBRApy would build from the same data. COBRApy was the obvious tool and is what this
+method is modelled on, but the solver that comes with it here (GLPK) needs about 0.4 s per
+flux-variability test and took over ten minutes for one consistency scan of the 12,748-reaction
+model, so the LPs are handed to HiGHS directly. A cheap structural pass runs first — drop every
+metabolite nothing can make or nothing can use, and the reactions that need it, until nothing
+changes — which finds most blocked reactions in a fraction of a second; the LP then confirms the
+rest and prices every candidate, because structural pruning cannot see a reaction blocked by a
+cofactor nobody can regenerate.
+
+Over the whole model on 2026-12-17 (12,748 reactions, 932 stranded metabolites, 580 reactions
+blocked by structural pruning alone): 1,505 candidates tested, 984 thrown out by the solver, 396
+predictions on 257 gaps. The other 675 gaps got nothing — no candidate that balances, usually
+because the metabolite exists nowhere else in the model. Building the predictions takes about
+seven minutes and measuring them about four, on top of a data sync.
+
+Two things this method is not. It is not evidence that a transporter exists: a model is not a
+cell. And it is not MILP gap filling against a universal reaction database, which is the textbook
+version; everything offered here comes from the model's own chemistry, one reaction at a time, so
+that the reason fits in a sentence a curator can judge.
 
 ### Tissue support (re-ranking)
 

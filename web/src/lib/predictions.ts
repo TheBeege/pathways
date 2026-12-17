@@ -80,6 +80,22 @@ export const METHODS: Record<string, Method> = {
     gapTypes: ["dead_end_metabolite"],
     suggests: "reaction",
   },
+  flux_consistency: {
+    id: "flux_consistency",
+    title: "Reactions that would restore flux",
+    oneLiner: "One reaction that lets a stranded metabolite move again, checked by solving the model",
+    how: "A dead-end metabolite can only be made here, or only be used up, so mass balance forces every reaction that touches it to zero flux: in a flux-balance model those reactions are blocked. This method asks which single reaction, added to the model, would let them run again. The candidates are the dull ones that genome-scale models are usually missing: a transporter, where the same metabolite already sits in another compartment and nothing moves it between the two; a copy of a reaction that happens in another compartment, where every metabolite it needs is present here as well; or, outside the cell, an exchange with the medium. Each candidate is then tested rather than assumed — it is added to the stoichiometric model and the linear program maximises flux through it, so a candidate only appears if the solved model agrees it would carry flux. Most are thrown out. Transport candidates also carry the model’s own precedent: how often it already moves this molecule somewhere, and how busy that membrane is.",
+    sources: [
+      { name: "Human-GEM", href: "https://github.com/SysBioChalmers/Human-GEM", licence: "CC BY 4.0" },
+      { name: "HiGHS", href: "https://highs.dev", licence: "MIT" },
+    ],
+    limits:
+      "This is arithmetic, not evidence. A reaction that makes the model balance is a hypothesis, and flux gap-filling is well known for proposing transporters nobody has ever found; no part of it checks that a transport protein exists, that the enzyme is present in the compartment, or that the direction is thermodynamically sensible. It only speaks for dead-end metabolites that the full stoichiometry really does block, and only where the molecule already exists somewhere else in the model, which leaves most gaps untouched. Where several compartments would do, several are offered, and the model cannot tell which. Everything comes from the model’s own chemistry, one reaction at a time, so a hole that needs two new reactions, or chemistry the model has never seen, stays a hole.",
+    tested:
+      "By taking transporters out. A transport reaction whose removal strands the metabolite it moves is hidden, the method is run on the smaller model, and it is scored on whether it proposes transport back to the compartment the removed reaction actually connected. Proposing some transporter is the easy part, so the numbers are also reported for the cases where the metabolite exists in three or more other compartments and the method has to choose.",
+    gapTypes: ["dead_end_metabolite"],
+    suggests: "reaction",
+  },
   unassigned_enzyme: {
     id: "unassigned_enzyme",
     title: "Human proteins with no reaction",
@@ -117,6 +133,10 @@ export const METRIC_LABELS: Record<string, { label: string; help: string }> = {
   top_hit_rate_with_tissues: {
     label: "First guess, with tissue data",
     help: "The same first-guess test after candidates expressed where the pathway is are moved up. Compare it with the plain first-guess number to see whether tissue data helps.",
+  },
+  hit_rate_with_a_choice: {
+    label: "Hit rate, with a real choice",
+    help: "The same test over the held-out cases where the metabolite also exists in three or more other compartments, so the method has to pick the right one rather than the only one.",
   },
   ec_class_match: {
     label: "Right kind of chemistry",
