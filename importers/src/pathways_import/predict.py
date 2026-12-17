@@ -15,6 +15,10 @@ Methods so far:
 - unassigned_enzyme: a reviewed human protein that catalyzes nothing in the model shares a protein
   family (InterPro domains) with the enzyme of the most chemically similar reaction. Two
   unexplained things — a reaction with no enzyme and a protein with no reaction — put together.
+- flux_consistency: a dead-end metabolite strands every reaction that touches it, because mass
+  balance forces them to zero flux. One reaction added to the model — a transporter, a copy of a
+  reaction from another compartment, an exchange — would let them run again, and the linear
+  program is solved to check that it really would.
 - citation_hint: a reaction with no citation is already assigned to a gene, and UniProt's
   catalytic-activity annotation for that gene cites papers for exactly this chemistry (same
   Rhea reaction, or same EC number). Those papers are the obvious candidates for the missing
@@ -40,7 +44,7 @@ from pathlib import Path
 import psycopg
 from psycopg.types.json import Jsonb
 
-from pathways_import import chemistry, enrich
+from pathways_import import chemistry, enrich, flux
 from pathways_import.db import is_alive
 from pathways_import.enrich import Activity, rhea_master
 from pathways_import.http import download
@@ -51,7 +55,8 @@ CITATION_HINT = "citation_hint"
 REACTION_SIMILARITY = "reaction_similarity"
 MISSING_STEP = "missing_step"
 UNASSIGNED_ENZYME = "unassigned_enzyme"
-METHODS = (CITATION_HINT, REACTION_SIMILARITY, MISSING_STEP, UNASSIGNED_ENZYME)
+FLUX_CONSISTENCY = "flux_consistency"
+METHODS = (CITATION_HINT, REACTION_SIMILARITY, MISSING_STEP, UNASSIGNED_ENZYME, FLUX_CONSISTENCY)
 
 # How sure each kind of citation match is. A Rhea id is the same reaction; an EC number is the
 # same kind of chemistry, which the paper may describe for a different substrate.
@@ -588,6 +593,59 @@ def evaluate_missing_steps(
             f"{hits} of those {answered} were proposed back: the method suggested a step between the very "
             "metabolites of the reaction that had been removed.",
         ),
+    ]
+
+
+# ------------------------------------------------------------------ flux consistency (FBA)
+
+
+def flux_predictions(conn: psycopg.Connection, per_gap: int = 2) -> list[Prediction]:
+    """Reactions that would let a stranded metabolite carry flux, confirmed by solving the model."""
+    network = flux.load_network(conn)
+    names = flux.molecule_names(conn)
+    compartments = flux.compartment_names(conn)
+    gaps = flux.stranded_gaps(conn)
+    blocked = flux.structurally_blocked(network)
+    log.info(
+        "flux: %d reactions, %d stranded metabolites, %d reactions structurally blocked",
+        len(network.stoichiometry),
+        len(gaps),
+        len(blocked),
+    )
+    tester = flux.FluxTest(network)
+    proposals, tally = flux.propose(
+        gaps, network, tester, names, compartments, blocked=blocked, per_gap=per_gap
+    )
+    log.info("flux: %s", ", ".join(f"{k}={v}" for k, v in sorted(tally.items())))
+    return [
+        Prediction(
+            method=FLUX_CONSISTENCY,
+            gap_type="dead_end_metabolite",
+            suggests="reaction",
+            value=p.candidate.value,
+            label=p.candidate.label,
+            why=p.why,
+            score=p.candidate.score,
+            molecule_id=p.gap.molecule_id,
+            compartment_id=p.gap.compartment_id,
+            detail={
+                **p.candidate.detail,
+                "max_flux": round(p.flux, 3),
+                "blocked_reactions": p.blocked,
+                "reversible": p.candidate.reversible,
+            },
+        )
+        for p in proposals
+    ]
+
+
+def flux_metrics(conn: psycopg.Connection, sample: int = 120) -> list[Metric]:
+    network = flux.load_network(conn)
+    names = flux.molecule_names(conn)
+    compartments = flux.compartment_names(conn)
+    return [
+        Metric(FLUX_CONSISTENCY, s.metric, s.value, s.sample, s.detail)
+        for s in flux.evaluate(network, names, compartments, sample=sample)
     ]
 
 
@@ -1243,6 +1301,10 @@ def run_all(
             )
             if benchmark:
                 load_metrics(conn, evaluate_unassigned(everything, proteins, per_accession))
+        if FLUX_CONSISTENCY in want:
+            load_predictions(conn, FLUX_CONSISTENCY, flux_predictions(conn), None)
+            if benchmark:
+                load_metrics(conn, flux_metrics(conn))
         if REACTION_SIMILARITY in want:
             everything = reaction_chemistry(conn)
             orphan_ids = gap_reaction_ids(conn, "orphan_reaction")
