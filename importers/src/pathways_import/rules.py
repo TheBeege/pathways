@@ -197,10 +197,30 @@ def key_index(smiles_by_molecule: dict[str, str]) -> tuple[dict[str, str], dict[
     return exact, rough
 
 
+def wants_explicit_hydrogens(smarts: str) -> bool:
+    """Does this template name hydrogen atoms in their own right?
+
+    The rr02 RP2 set we use is the *explicit hydrogen* one: many of its templates match a
+    hydrogen as an atom of the pattern. RDKit's SMILES parser leaves hydrogens implicit, so such
+    a template matches nothing at all unless the substrate is passed through AddHs first — which
+    is what RetroPath2 itself does. Templates without a hydrogen atom are run on the plain
+    molecule, because adding hydrogens there only multiplies equivalent matches.
+    """
+    reactants = smarts.split(">>")[0]
+    return "#1" in reactants or "[H" in reactants
+
+
 def _as_keys(products, chem) -> list[str] | None:
-    """InChIKeys for one set of molecules a template produced, or None if any is unusable."""
+    """InChIKeys for one set of molecules a template produced, or None if any is unusable.
+
+    A fragment with no heavy atom — a lone hydrogen, which the explicit-hydrogen templates hand
+    back as a product in its own right — is left out: the model balances protons separately and
+    has no metabolite for a hydrogen radical.
+    """
     keys = []
     for mol in products:
+        if mol.GetNumHeavyAtoms() == 0:
+            continue
         try:
             chem.SanitizeMol(mol)
             key = chem.MolToInchiKey(mol)
@@ -243,7 +263,11 @@ def apply_rules(
         if mol is None:
             tally["no_structure"] += 1
             continue
-        targets.append((molecule, compartment, need, mol))
+        try:
+            with_hydrogens = Chem.AddHs(mol)
+        except Exception:  # noqa: BLE001 - a structure RDKit cannot hydrogenate is simply skipped
+            with_hydrogens = mol
+        targets.append((molecule, compartment, need, mol, with_hydrogens))
 
     for i, rule in enumerate(rules, start=1):
         if time_budget and time.monotonic() - started > time_budget:
@@ -259,22 +283,32 @@ def apply_rules(
             tally["rule_needs_several_reactants"] += 1
             continue
         hits = 0
-        for molecule, compartment, need, mol in targets:
+        explicit_hydrogens = wants_explicit_hydrogens(rule.smarts)
+        if explicit_hydrogens:
+            tally["rule_wants_explicit_hydrogens"] += 1
+        for molecule, compartment, need, mol, with_hydrogens in targets:
             # A forward template consumes the metabolite; a retro one makes it.
             if need == "producer" and rule.usage == "retro":
                 continue
             if need == "consumer" and rule.usage == "forward":
                 continue
+            substrate = with_hydrogens if explicit_hydrogens else mol
             try:
-                outcomes = reaction.RunReactants((mol,))
+                outcomes = reaction.RunReactants((substrate,))
             except Exception:  # noqa: BLE001
                 continue
+            if outcomes:
+                tally["template_fired"] += 1
             seen: set[tuple[str, ...]] = set()
             for products in outcomes:
-                if not products or len(products) > MAX_PARTNERS:
+                if not products:
                     continue
                 keys = _as_keys(products, Chem)
                 if keys is None:
+                    tally["product_unreadable"] += 1
+                    continue
+                # Counted after the hydrogen fragments are dropped, not before.
+                if not keys or len(keys) > MAX_PARTNERS:
                     continue
                 partners = []
                 is_exact = True
@@ -283,7 +317,12 @@ def apply_rules(
                     if found is None:
                         found = rough_keys.get(skeleton(key))
                         is_exact = False
-                    if found is None or found not in present.get(compartment, set()):
+                    if found is None:
+                        tally["product_not_in_the_model"] += 1
+                        partners = []
+                        break
+                    if found not in present.get(compartment, set()):
+                        tally["partner_not_in_this_compartment"] += 1
                         partners = []
                         break
                     partners.append(found)

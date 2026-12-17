@@ -60,11 +60,32 @@ def test_a_metabolite_that_needs_a_producer_gets_the_retro_template():
     assert found[0].direction == "produces" and found[0].rule_id == "RR-02-reduce"
 
 
+def test_a_template_written_with_explicit_hydrogens_still_fires():
+    """The rr02 RP2 set names hydrogens as atoms; without AddHs such a template matches nothing.
+
+    This is why the first real enumeration run produced zero candidates from 131,889 templates.
+    """
+    hydrogen_rule = [
+        RULE_CSV[0],
+        '"RR-02-explicit-h","[#1:4]-[#6:1]-[#8:2]-[#1:3]>>[#6:1]=[#8:2].[#1:3].[#1:4]",'
+        '"1.1.1.1","1","16","0.9","MNXR02","1","1","forward","0.9"',
+    ]
+    assert rules.wants_explicit_hydrogens("[#1:4]-[#6:1]-[#8:2]-[#1:3]>>[#6:1]=[#8:2]")
+    assert not rules.wants_explicit_hydrogens("[#6:1]-[#8;H1:2]>>[#6:1]=[#8:2]")
+    found, tally = rules.apply_rules(
+        rules.parse_rules(hydrogen_rule), [("ethanol", "c", "producer")], SMILES, {"c": set(SMILES)}
+    )
+    assert tally["rule_wants_explicit_hydrogens"] == 1
+    assert tally["template_fired"] >= 1
+    assert [c.partners for c in found] == [["acetaldehyde"]]
+
+
 def test_a_product_the_compartment_hasnt_got_is_not_a_candidate():
-    found, _ = rules.apply_rules(
+    found, tally = rules.apply_rules(
         rule_set(), [("ethanol", "c", "producer")], SMILES, {"c": {"ethanol", "propanol"}}
     )
     assert found == []
+    assert tally["partner_not_in_this_compartment"] == 1
 
 
 def test_a_metabolite_without_a_structure_is_counted_and_skipped():
