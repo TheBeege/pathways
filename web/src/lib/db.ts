@@ -81,7 +81,72 @@ function db(): Promise<Backend> {
 
 export async function query<T extends Row = Row>(text: string, params: unknown[] = []): Promise<T[]> {
   const { query: q } = await db();
-  return (await q(text, params)) as T[];
+  const rows = (await q(text, params)) as T[];
+  if (WRITE.test(text)) forgetCachedReads();
+  return rows;
+}
+
+/** A statement that changes data (a data-modifying CTE counts too). */
+const WRITE = /\b(insert\s+into|update\s+[\w.]+\s+set|delete\s+from|refresh\s+materialized|truncate)\b/i;
+
+declare global {
+  var __pathwaysReadCache: Map<string, { at: number; stamp: string; rows: Promise<Row[]> }> | undefined;
+  var __pathwaysWriteStamp: { at: number; stamp: Promise<string> } | undefined;
+}
+
+/** How often a server instance asks whether anything in the database changed. */
+const STAMP_TTL = 60_000;
+/** The longest a cached read is reused, even when nothing seems to have changed. */
+export const CACHED_READ_MAX_AGE = 6 * 60 * 60_000;
+
+/**
+ * A value that changes whenever any table gains, changes or loses rows: Postgres's own running
+ * count of row writes. Reading it costs one tiny row, checked at most once a minute. The count
+ * restarts when the database restarts, which only means one extra refresh.
+ */
+export function writeStamp(): Promise<string> {
+  const hit = globalThis.__pathwaysWriteStamp;
+  if (hit && Date.now() - hit.at < STAMP_TTL) return hit.stamp;
+  const entry = {
+    at: Date.now(),
+    stamp: queryOne(
+      `SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::text AS s FROM pg_stat_user_tables`,
+    ).then((r) => String(r?.s ?? "0")),
+  };
+  entry.stamp.catch(() => {
+    if (globalThis.__pathwaysWriteStamp === entry) globalThis.__pathwaysWriteStamp = undefined;
+  });
+  globalThis.__pathwaysWriteStamp = entry;
+  return entry.stamp;
+}
+
+/**
+ * `query` for big reads over the whole dataset (every gap, every pathway's molecules), which only
+ * change with a data sync or a curation. Neon's free plan meters the bytes it sends, and these
+ * reads were a megabyte or more on every page view, so each server instance keeps the rows until
+ * the database changes (see writeStamp). A write through this module empties the cache at once;
+ * another instance notices within STAMP_TTL. Don't use it for anything about the signed-in user.
+ * The rows are shared between callers: read them, don't change them.
+ */
+export async function cachedQuery<T extends Row = Row>(text: string, params: unknown[] = []): Promise<T[]> {
+  const stamp = await writeStamp();
+  const store = (globalThis.__pathwaysReadCache ??= new Map());
+  const key = JSON.stringify([text, params]);
+  const hit = store.get(key);
+  if (hit && hit.stamp === stamp && Date.now() - hit.at < CACHED_READ_MAX_AGE) return hit.rows as Promise<T[]>;
+  const entry = { at: Date.now(), stamp, rows: query(text, params) };
+  entry.rows.catch(() => {
+    if (store.get(key) === entry) store.delete(key);
+  });
+  store.set(key, entry);
+  return entry.rows as Promise<T[]>;
+}
+
+/** Drop every cached read, after a write. */
+export function forgetCachedReads(): void {
+  globalThis.__pathwaysReadCache?.clear();
+  globalThis.__pathwaysWriteStamp = undefined;
+  globalThis.__pathwaysGapContext = undefined;
 }
 
 export async function queryOne<T extends Row = Row>(text: string, params: unknown[] = []): Promise<T | null> {
@@ -98,6 +163,7 @@ export async function transaction<T>(fn: (q: Query) => Promise<T>): Promise<T> {
     refresh = gapRefreshWanted.has(q);
     return out;
   });
+  forgetCachedReads();
   if (refresh) await refreshGapView();
   return result;
 }

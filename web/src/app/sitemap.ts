@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { query } from "@/lib/db";
+import { cachedQuery } from "@/lib/db";
 import { siteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -9,10 +9,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   const pages = ["", "/map", "/pathways", "/gaps", "/gaps?good=1", "/predictions", "/predictions/methods", "/overlay", "/landscape", "/landscape/brief", "/guide", "/contribute/paper", "/downloads", "/cite", "/about", "/api-docs", "/leaderboard"];
   const [pathways, reactions, molecules, genes] = await Promise.all([
-    query(`SELECT id FROM pathway ORDER BY id`),
-    query(`SELECT id FROM reaction ORDER BY id`),
-    query(`SELECT id FROM molecule ORDER BY id`),
-    query(`SELECT id FROM gene ORDER BY id`),
+    cachedQuery(`SELECT id FROM pathway ORDER BY id`),
+    cachedQuery(`SELECT id FROM reaction ORDER BY id`),
+    cachedQuery(`SELECT id FROM molecule ORDER BY id`),
+    cachedQuery(`SELECT id FROM gene ORDER BY id`),
   ]);
   return [
     ...pages.map((p) => ({ url: `${base}${p}`, lastModified: now, changeFrequency: "daily" as const, priority: p ? 0.8 : 1 })),

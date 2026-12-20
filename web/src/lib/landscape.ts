@@ -6,7 +6,7 @@
  * Everything here describes what the databases record. It never says what to fund.
  */
 import { cache } from "react";
-import { query, queryOne, tableExists } from "./db";
+import { cachedQuery, query, queryOne, tableExists } from "./db";
 import { CURRENCY, categoryOf, isCurrency } from "./domain";
 
 export type Level = "documented" | "no_paper" | "no_enzyme";
@@ -117,13 +117,13 @@ async function loadLandscape(): Promise<Landscape> {
              EXISTS (SELECT 1 FROM gene_disease) AS diseases,
              EXISTS (SELECT 1 FROM gene WHERE publications IS NOT NULL) AS publications,
              EXISTS (SELECT 1 FROM paper) AS papers`),
-    query(`
+    cachedQuery(`
       SELECT p.id, p.name, p.kind, pr.reaction_id, k.level
       FROM pathway p
       JOIN pathway_reaction pr ON pr.pathway_id = p.id
       JOIN reaction_knowledge k ON k.reaction_id = pr.reaction_id
       WHERE p.kind = 'metabolic'`),
-    query(`
+    cachedQuery(`
       SELECT DISTINCT pr.pathway_id, c.gene_id, g.publications,
              (SELECT count(*)::int FROM gene_disease d WHERE d.gene_id = c.gene_id) AS diseases,
              (SELECT array_agg(d.disease) FROM gene_disease d WHERE d.gene_id = c.gene_id) AS disease_names
@@ -131,7 +131,7 @@ async function loadLandscape(): Promise<Landscape> {
       JOIN pathway p ON p.id = pr.pathway_id AND p.kind = 'metabolic'
       JOIN claim c ON c.reaction_id = pr.reaction_id AND c.predicate = 'catalyzed_by' AND c.status = 'accepted'
       JOIN gene g ON g.id = c.gene_id`),
-    query(`
+    cachedQuery(`
       SELECT DISTINCT pr.pathway_id, rp.molecule_id, m.name
       FROM pathway_reaction pr
       JOIN pathway p ON p.id = pr.pathway_id AND p.kind = 'metabolic'
@@ -600,7 +600,7 @@ export async function comparePortfolio(text: string): Promise<PortfolioResult> {
        GROUP BY e.ref, p.doi`,
       [[...pmids], [...dois]],
     ),
-    query(
+    cachedQuery(
       `SELECT p.id AS pathway_id, p.name, p.kind, pr.reaction_id, k.level
        FROM pathway p
        JOIN pathway_reaction pr ON pr.pathway_id = p.id
