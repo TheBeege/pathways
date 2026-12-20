@@ -6,7 +6,7 @@
  */
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js";
 import { unstable_cache } from "next/cache";
-import { query } from "./db";
+import { cachedQuery, query } from "./db";
 import { isCurrency } from "./domain";
 import { listPathways } from "./data";
 import { flowLabel, FLOW_CHAR_W, type FlowLayout } from "./flow-label";
@@ -81,7 +81,7 @@ export async function flowEdges(detail: FlowDetail, opts: { k?: number; strict?:
   const pathways = (await listPathways()).filter((p) => p.kind === "metabolic");
   const ids = new Set(pathways.map((p) => p.id));
   // For each pathway and molecule: does it make it, use it, or both (reversible)?
-  const rows = (await query(
+  const rows = (await cachedQuery(
     `SELECT pr.pathway_id, rp.molecule_id, m.name,
             bool_or(rp.stoichiometry > 0 AND NOT r.reversible) AS makes,
             bool_or(rp.stoichiometry < 0 AND NOT r.reversible) AS uses,

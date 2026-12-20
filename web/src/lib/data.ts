@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { isMissingSchema, query, queryOne, type Row } from "./db";
+import { cachedQuery, isMissingSchema, query, queryOne, type Row } from "./db";
 import { metaboliteClusters } from "./grouping";
 import { getEvidenceTypes, withTrust, type Trust } from "./trust";
 import { CURRENCY, GAP_TYPES, categoryOf, isCurrency, type GapType, type Participant } from "./domain";
@@ -42,7 +42,7 @@ export interface PathwaySummary {
 }
 
 export async function listPathways(): Promise<PathwaySummary[]> {
-  const rows = await query(`
+  const rows = await cachedQuery(`
     SELECT p.id, p.name, p.kind,
            count(DISTINCT pr.reaction_id)::int AS reactions,
            count(DISTINCT g.reaction_id) FILTER (WHERE g.gap_type IN ('orphan_reaction', 'unmapped_reaction'))::int AS "gapReactions",
@@ -364,7 +364,7 @@ export interface OverviewEdge {
 export async function getOverview(): Promise<{ nodes: OverviewNode[]; edges: OverviewEdge[] }> {
   const pathways = (await listPathways()).filter((p) => p.kind === "metabolic");
   const ids = new Set(pathways.map((p) => p.id));
-  const rows = await query(
+  const rows = await cachedQuery(
     `SELECT DISTINCT pr.pathway_id, rp.molecule_id, m.name
      FROM pathway_reaction pr
      JOIN pathway p ON p.id = pr.pathway_id AND p.kind = 'metabolic'

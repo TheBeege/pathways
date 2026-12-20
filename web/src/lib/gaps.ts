@@ -1,6 +1,6 @@
 /** The gap board: every open gap with the context used to filter, group and rank it. */
 import { goodGapSql, hasQualityTables } from "./quality";
-import { query, queryOne, tableExists } from "./db";
+import { CACHED_READ_MAX_AGE, cachedQuery, query, queryOne, tableExists, writeStamp } from "./db";
 import { applyGapQuery, type GapFact, type GapQuery } from "./gap-filters";
 import { gapsIn, groupFamilies, type GapFamily } from "./gap-families";
 import { genesExpressedIn, reactionsActiveIn } from "./tissue";
@@ -9,6 +9,8 @@ export type GapItem = GapFact;
 
 interface GapContext {
   at: number;
+  /** writeStamp when it was read. */
+  stamp: string;
   pathwayOf: Map<string, { id: string; name: string; kind: string }>;
   compartmentsOf: Map<string, string[]>;
   reactionsAt: Map<string, string[]>;
@@ -24,15 +26,19 @@ declare global {
   var __pathwaysGapContext: Promise<GapContext> | undefined;
 }
 
-/** What changes only with a data sync: pathways, compartments, genes, candidates. Cached for a few minutes. */
-function gapContext(): Promise<GapContext> {
+/**
+ * What changes only with a data sync or a curation: pathways, compartments, genes, candidates.
+ * Several megabytes, so each server instance keeps it until the database changes (see writeStamp).
+ */
+async function gapContext(): Promise<GapContext> {
+  const stamp = await writeStamp();
   const cached = globalThis.__pathwaysGapContext;
   if (cached) {
-    return cached.then((c) => {
-      if (Date.now() - c.at < 5 * 60_000) return c;
-      globalThis.__pathwaysGapContext = undefined;
-      return gapContext();
-    });
+    const c = await cached.catch(() => null);
+    if (c && c.stamp === stamp && Date.now() - c.at < CACHED_READ_MAX_AGE) return c;
+    // Another request may have started a fresh load while this one waited: share it.
+    const fresh = globalThis.__pathwaysGapContext;
+    if (fresh && fresh !== cached) return fresh;
   }
   const p = (async (): Promise<GapContext> => {
     const quality = await hasQualityTables();
@@ -72,6 +78,7 @@ function gapContext(): Promise<GapContext> {
     ]);
     const ctx: GapContext = {
       at: Date.now(),
+      stamp,
       pathwayOf: new Map(paths.map((r) => [r.reaction_id, { id: r.id, name: r.name, kind: r.kind }])),
       compartmentsOf: new Map(comps.map((r) => [r.reaction_id, r.c])),
       reactionsAt: new Map(),
@@ -103,7 +110,7 @@ export async function loadGapFacts(): Promise<{ facts: GapFact[]; loaded: GapCon
   const quality = await hasQualityTables();
   const [ctx, base, subs] = await Promise.all([
     gapContext(),
-    query(
+    cachedQuery(
       `WITH g AS (
          SELECT gap_type, reaction_id, molecule_id, compartment_id, NULL::text AS dismissed FROM gap
          ${quality ? "UNION ALL SELECT gap_type, reaction_id, molecule_id, compartment_id, reason FROM gap_dismissal" : ""})
