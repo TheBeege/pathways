@@ -13,6 +13,7 @@ import {
   isCurator,
   parseCitation,
 } from "./domain";
+import { CurationError } from "./errors";
 import { isDemoId, orcidEnabled, type Viewer } from "./auth";
 import { notify, notifyWatchers } from "./notify";
 
@@ -26,7 +27,7 @@ export interface SubmissionInput {
   note?: string | null;
 }
 
-export class CurationError extends Error {}
+export { CurationError };
 
 /** Throws for a banned account: they can't submit, vote, report or propose. */
 export function assertActive(user: Viewer) {

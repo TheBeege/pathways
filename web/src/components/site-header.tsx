@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getUser } from "@/lib/auth";
-import { demoMode } from "@/lib/db";
+import { demoMode, readOnlyCopy } from "@/lib/db";
 import { SearchBox } from "./search-box";
 import { signOutAction } from "@/app/actions";
 import { unreadCount } from "@/lib/notify";
@@ -23,6 +23,7 @@ const NAV = [
 
 export async function SiteHeader() {
   const user = await getUser();
+  const readOnly = await readOnlyCopy();
   const unread = user ? await unreadCount(user.id) : 0;
   const bell = (
     <Link
@@ -43,6 +44,12 @@ export async function SiteHeader() {
       {demoMode && (
         <div className="bg-ink px-4 py-1.5 text-center text-xs text-white">
           Demo preview: contributions are saved temporarily and reset when the server restarts.
+        </div>
+      )}
+      {readOnly && (
+        <div role="status" className="bg-ink px-4 py-1.5 text-center text-xs text-white">
+          Our database is unavailable, so you&apos;re seeing a read-only copy that may be out of date. Signing in and
+          contributing are paused until it&apos;s back.
         </div>
       )}
       {/* Sticky only on wider screens: on a phone it would take a fifth of the screen. */}

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { orcidBase, orcidEnabled, signIn } from "@/lib/auth";
+import { ReadOnlyError } from "@/lib/db";
 
 const ORCID_TIMEOUT_MS = 10_000;
 
@@ -53,6 +54,7 @@ export async function GET(req: NextRequest) {
   try {
     await signIn({ id: orcid, name });
   } catch (err) {
+    if (err instanceof ReadOnlyError) return fail("Signing in is paused while our database is unavailable. Please try again later.");
     console.error("Sign-in failed after ORCID", err);
     return fail("Something went wrong on our side while signing you in. Please try again in a few minutes.");
   }

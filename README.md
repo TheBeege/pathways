@@ -51,7 +51,7 @@ Then open http://localhost:3000.
 
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | Postgres connection string. Unset = demo mode with the bundled snapshot. |
+| `DATABASE_URL` | Postgres connection string. Unset = demo mode with the bundled snapshot. If it's set but the database can't be used (such as a Neon quota running out), the site serves the snapshot read-only and retries every minute. |
 | `AUTH_SECRET` | Signs session cookies. Required in production. |
 | `ORCID_CLIENT_ID`, `ORCID_CLIENT_SECRET` | Enable "Sign in with ORCID". Register at https://orcid.org/developer-tools with redirect URI `https://<your-domain>/auth/orcid/callback`. |
 | `ORCID_ENV` | `sandbox` to use sandbox.orcid.org while testing. |

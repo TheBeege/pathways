@@ -207,7 +207,7 @@ export async function createOverlayShareAction(
     const { clientIp, hashSender } = await import("@/lib/sender");
     return await createShare(clean, user ? { userId: user.id } : { ipHash: hashSender(await clientIp(), "share") });
   } catch (err) {
-    if (err instanceof ShareLimitError) return { error: err.message };
+    if (err instanceof ShareLimitError || err instanceof CurationError) return { error: err.message };
     console.error("Couldn't create an overlay share link", err);
     return { error: "Couldn't create a link. Please try again." };
   }
