@@ -1,0 +1,62 @@
+name: Refresh the bundled data
+
+# Rebuilds web/data/snapshot.tar.gz, the copy of the data the site falls back to when its database
+# can't be used (and runs on without one). Imports everything from the original sources into an
+# empty Postgres on this runner, so it never touches the production database and the copy holds no
+# one's account or contributions. The file is uploaded as the run's "snapshot" artifact: put it in
+# a pull request, so the tests run on it before the site uses it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    if: ${{ github.repository == 'TheBeege/pathways' }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pathways
+          POSTGRES_PASSWORD: pathways
+          POSTGRES_DB: pathways
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pathways" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://pathways:pathways@localhost:5432/pathways
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # The same steps as Sync data. A source that is down leaves its part empty; the rest carries on.
+      - name: Import
+        working-directory: importers
+        run: |
+          uv sync --extra chem --extra fba
+          uv run pathways-import human-gem
+          for step in enrich checks "thermo load" predict seen freshness; do
+            # shellcheck disable=SC2086 # "thermo load" is two words on purpose
+            uv run pathways-import $step || echo "::warning::$step did not finish; its data may be missing from the snapshot"
+          done
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Build the snapshot
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm snapshot | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snapshot
+          path: web/data/snapshot.tar.gz
+          retention-days: 14
