@@ -76,6 +76,17 @@ def test_download_never_leaves_a_truncated_file(monkeypatch, tmp_path, no_sleep)
     assert len(tries) == 2
 
 
+def test_download_retries_when_fewer_bytes_arrive_than_announced(monkeypatch, tmp_path, no_sleep):
+    # The server closes the connection early without an error: seen on Rhea and ChEBI files.
+    class Answer(io.BytesIO):
+        headers = {"Content-Length": "10"}
+
+    answers = [Answer(b"whole"), Answer(b"whole file")]
+    monkeypatch.setattr(http.urllib.request, "urlopen", lambda req, timeout: answers.pop(0))
+    dest = http.download("https://example.org/data.tsv.gz", tmp_path / "data.tsv.gz")
+    assert dest.read_bytes() == b"whole file"
+
+
 def test_download_raises_after_attempts_and_cleans_up(monkeypatch, tmp_path, no_sleep):
     monkeypatch.setattr(http.urllib.request, "urlopen", lambda req, timeout: (_ for _ in ()).throw(TimeoutError()))
     dest = tmp_path / "data.tsv"

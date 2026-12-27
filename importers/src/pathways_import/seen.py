@@ -595,7 +595,10 @@ def load(conn: psycopg.Connection, result: Result, versions: dict[str, str | Non
 
 
 def fetch(cache: Path, enrich_cache: Path, refresh: bool) -> tuple[dict[str, Path], Path, Path]:
-    chebi = {t: download(f"{CHEBI_BASE}{t}.tsv.gz", cache / f"chebi-{t}.tsv.gz", refresh) for t in CHEBI_TABLES}
+    # EBI's file server often refuses connections, so eight files need more tries than usual.
+    chebi = {
+        t: download(f"{CHEBI_BASE}{t}.tsv.gz", cache / f"chebi-{t}.tsv.gz", refresh, attempts=8) for t in CHEBI_TABLES
+    }
     rhea = download(RHEA_URL, cache / "rhea-reactions.tsv", refresh)
     # The same UniProt file enrich downloads; reused when enrich ran first in this job.
     uniprot = download(UNIPROT_URL, enrich_cache / "uniprot-human.tsv.gz", refresh)

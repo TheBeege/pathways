@@ -110,6 +110,10 @@ def download(
             with urllib.request.urlopen(req, timeout=timeout) as res, part.open("wb") as fh:
                 shutil.copyfileobj(res, fh, 1 << 20)
                 got = getattr(res, "headers", None) or {}
+                # Copied in pieces, a transfer the server cut short ends like a finished one.
+                expected = got.get("Content-Length")
+                if expected and not got.get("Content-Encoding") and fh.tell() != int(expected):
+                    raise http.client.IncompleteRead(b"", int(expected) - fh.tell())
                 kept = {h: got[h] for h in VERSION_HEADERS if got.get(h)}
             part.replace(dest)
             headers_path(dest).write_text(json.dumps(kept))
