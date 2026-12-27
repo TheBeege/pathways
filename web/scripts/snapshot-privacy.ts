@@ -16,6 +16,10 @@ export const PRIVATE_TABLES = new Set([
   "gap_dismissal",
   "summary_proposal",
   "beta_feedback",
+  "overlay_share",
+  "community_override",
+  "data_change",
+  "data_conflict",
 ]);
 
 /** Only bot accounts are copied from app_user. */

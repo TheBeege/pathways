@@ -8,10 +8,12 @@
  * (Neon suspends a free project that has used up its month) or can't be reached, reads come from
  * the snapshot, changes are refused with a ReadOnlyError, and Postgres is tried again every minute.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
 import { CurationError } from "./errors";
+import { sharedRows } from "./shared-cache";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string, any>;
@@ -207,18 +209,25 @@ const STAMP_TTL = 60_000;
 export const CACHED_READ_MAX_AGE = 6 * 60 * 60_000;
 
 /**
- * A value that changes whenever any table gains, changes or loses rows: Postgres's own running
- * count of row writes. Reading it costs one tiny row, checked at most once a minute. The count
- * restarts when the database restarts, which only means one extra refresh.
+ * A value that changes whenever a transaction that touched the imported or curated data commits
+ * (migration 027). Reading it costs one tiny row, checked at most once a minute. Until that
+ * migration has run it is Postgres's own count of row writes, which starts over when the database
+ * restarts, so it can't be used for anything that outlives this server instance.
  */
 export function writeStamp(): Promise<string> {
   const hit = globalThis.__pathwaysWriteStamp;
   if (hit && Date.now() - hit.at < STAMP_TTL) return hit.stamp;
   const entry = {
     at: Date.now(),
-    stamp: queryOne(
-      `SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::text AS s FROM pg_stat_user_tables`,
-    ).then((r) => String(r?.s ?? "0")),
+    stamp: tableExists("content_version")
+      .then((lasting) =>
+        queryOne(
+          lasting
+            ? `SELECT 'v' || count(*) || '.' || coalesce(max(tx)::text, '') AS s FROM content_version`
+            : `SELECT coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::text AS s FROM pg_stat_user_tables`,
+        ),
+      )
+      .then((r) => String(r?.s ?? "0")),
   };
   entry.stamp.catch(() => {
     if (globalThis.__pathwaysWriteStamp === entry) globalThis.__pathwaysWriteStamp = undefined;
@@ -230,9 +239,11 @@ export function writeStamp(): Promise<string> {
 /**
  * `query` for big reads over the whole dataset (every gap, every pathway's molecules), which only
  * change with a data sync or a curation. Neon's free plan meters the bytes it sends, and these
- * reads were a megabyte or more on every page view, so each server instance keeps the rows until
- * the database changes (see writeStamp). A write through this module empties the cache at once;
- * another instance notices within STAMP_TTL. Don't use it for anything about the signed-in user.
+ * reads were a megabyte or more on every page view. So each server instance keeps the rows until
+ * the database changes (see writeStamp), and a new instance gets them from a cache all instances
+ * share. A write through this module empties this instance's copy at once; another instance
+ * notices within STAMP_TTL. Don't use it for anything about the signed-in user, and add any new
+ * table it reads to the triggers of migration 027.
  * The rows are shared between callers: read them, don't change them.
  */
 export async function cachedQuery<T extends Row = Row>(text: string, params: unknown[] = []): Promise<T[]> {
@@ -241,7 +252,9 @@ export async function cachedQuery<T extends Row = Row>(text: string, params: unk
   const key = JSON.stringify([text, params]);
   const hit = store.get(key);
   if (hit && hit.stamp === stamp && Date.now() - hit.at < CACHED_READ_MAX_AGE) return hit.rows as Promise<T[]>;
-  const entry = { at: Date.now(), stamp, rows: query(text, params) };
+  const load = () => query(text, params);
+  const shareable = stamp.startsWith("v") && !demoMode && !(await db()).standIn;
+  const entry = { at: Date.now(), stamp, rows: shareable ? sharedRows([databaseId(), stamp, key], load) : load() };
   entry.rows.catch(() => {
     if (store.get(key) === entry) store.delete(key);
   });
@@ -249,11 +262,15 @@ export async function cachedQuery<T extends Row = Row>(text: string, params: unk
   return entry.rows as Promise<T[]>;
 }
 
+/** Tells databases apart in the shared cache, without putting the connection string in it. */
+function databaseId(): string {
+  return crypto.createHash("sha256").update(process.env.DATABASE_URL ?? "").digest("hex").slice(0, 16);
+}
+
 /** Drop every cached read, after a write. */
 export function forgetCachedReads(): void {
   globalThis.__pathwaysReadCache?.clear();
   globalThis.__pathwaysWriteStamp = undefined;
-  globalThis.__pathwaysGapContext = undefined;
 }
 
 export async function queryOne<T extends Row = Row>(text: string, params: unknown[] = []): Promise<T | null> {
@@ -334,6 +351,8 @@ export async function refreshGapView(): Promise<void> {
         WHERE schemaname = 'public' AND matviewname = 'gap'`,
     );
     await query(row?.ok ? `REFRESH MATERIALIZED VIEW CONCURRENTLY gap` : `REFRESH MATERIALIZED VIEW gap`);
+    if (await tableExists("content_version")) await query(`SELECT bump_content_version()`);
+    forgetCachedReads();
   } catch (err) {
     console.error("Refreshing the gap view failed", err);
   }

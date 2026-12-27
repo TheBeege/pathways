@@ -39,10 +39,6 @@ export interface GapFact {
   papers: number | null;
   hint_genes: string[] | null;
   hint_ec: string[] | null;
-  /** Reactions the tissue filter checks: the gap's own reaction, or those around a dead end. */
-  near_reactions: string[];
-  /** Known and candidate enzyme genes of those reactions. */
-  gene_ids: string[];
   /** The same reaction in other compartments with the same gap, listed under this one. */
   copies?: string[];
   /** Near-identical gaps (same type, pathway and reaction name apart from substrate) shown as this one row. */

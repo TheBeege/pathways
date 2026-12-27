@@ -45,7 +45,7 @@ cd web && pnpm install && pnpm dev
 
 Then open http://localhost:3000.
 
-**No Postgres?** Run `pnpm dev` in `web/` without `DATABASE_URL`. The site falls back to an embedded database (PGlite) loaded from `web/data/snapshot.tar.gz`. In that mode, contributions last only until the server restarts. Rebuild the snapshot after an import with `pnpm snapshot`.
+**No Postgres?** Run `pnpm dev` in `web/` without `DATABASE_URL`. The site falls back to an embedded database (PGlite) loaded from `web/data/snapshot.tar.gz`. In that mode, contributions last only until the server restarts. Rebuild the snapshot after an import with `pnpm snapshot`, or run the "Refresh the bundled data" workflow, which imports everything afresh.
 
 ## Configuration (web)
 
