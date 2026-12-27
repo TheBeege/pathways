@@ -94,8 +94,6 @@ export function groupFamilies(facts: GapFact[]): GapFact[] {
       genes: Math.max(...list.map((m) => m.genes)),
       disease_genes: Math.max(...list.map((m) => m.disease_genes)),
       papers: list.some((m) => m.papers !== null) ? Math.max(...list.map((m) => m.papers ?? 0)) : null,
-      near_reactions: [...new Set(list.flatMap((m) => m.near_reactions))],
-      gene_ids: [...new Set(list.flatMap((m) => m.gene_ids))],
       family: {
         key: familyId(key),
         label: labelFor(sorted.map((m) => m.reaction_name!)),

@@ -20,11 +20,7 @@ export async function GET(req: NextRequest) {
     pageSize: Math.min(200, Number(sp.get("pageSize")) || 50),
   });
   return NextResponse.json({
-        rows: rows.map((g) => {
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { near_reactions, gene_ids, ...rest } = g;
-      return { ...rest, status: statusOf(g) };
-    }),
+        rows: rows.map((g) => ({ ...g, status: statusOf(g) })),
     total,
     gaps,
     page,

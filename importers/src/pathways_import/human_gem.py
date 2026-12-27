@@ -87,6 +87,8 @@ def refresh_gap(cur: psycopg.Cursor) -> None:
     )
     row = cur.fetchone()
     cur.execute("REFRESH MATERIALIZED VIEW CONCURRENTLY gap" if row and row[0] else "REFRESH MATERIALIZED VIEW gap")
+    # A refresh fires no trigger, so tell the site its cached copy of the gaps is old (migration 027).
+    cur.execute("SELECT bump_content_version()")
 
 
 def slugify(name: str) -> str:

@@ -2,7 +2,7 @@
  * Tissue view (server): how strongly each reaction's enzymes are made in a tissue, from the Human
  * Protein Atlas RNA consensus data in gene_expression (filled by Sync data).
  */
-import { query } from "./db";
+import { cachedQuery, query } from "./db";
 import { evalGeneRule, TISSUE_THRESHOLD, type TissueLevel } from "./tissue-scale";
 
 declare global {
@@ -97,8 +97,8 @@ export function reactionsActiveIn(tissue: string): Promise<Set<string>> {
   if (c && Date.now() - c.at < TTL) return c.ids;
   const ids = (async () => {
     const [reactions, rows] = await Promise.all([
-      query(REACTION_GENES_SQL) as unknown as Promise<ReactionGenes[]>,
-      query(`SELECT gene_id, ntpm::float8 AS ntpm FROM gene_expression WHERE tissue = $1`, [tissue]),
+      cachedQuery(REACTION_GENES_SQL) as unknown as Promise<ReactionGenes[]>,
+      cachedQuery(`SELECT gene_id, ntpm::float8 AS ntpm FROM gene_expression WHERE tissue = $1`, [tissue]),
     ]);
     const expr = new Map(rows.map((r) => [r.gene_id as string, r.ntpm as number]));
     const active = new Set<string>();
