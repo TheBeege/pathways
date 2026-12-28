@@ -350,7 +350,7 @@ function EvidenceTypeTag({ type }: { type: EvidenceType }) {
       title={t.eco ? `Evidence & Conclusion Ontology term ${t.eco}` : "PubMed doesn't say what this paper studied, or we haven't fetched its details yet"}
     >
       {t.label}
-      {t.eco && <span className="ml-1 font-mono text-[11px] opacity-80">{t.eco}</span>}
+      {t.eco && <span className="ml-1 font-mono text-[11px]">{t.eco}</span>}
     </span>
   );
 }

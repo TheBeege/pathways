@@ -16,7 +16,9 @@ let otherId = "";
 
 async function seed(): Promise<void> {
   const rows = await query<{ reaction_id: string }>(
-    `SELECT reaction_id FROM gap WHERE gap_type = 'unsupported_reaction' ORDER BY reaction_id LIMIT 2`,
+    `SELECT reaction_id FROM gap WHERE gap_type = 'unsupported_reaction'
+        AND reaction_id NOT IN (SELECT reaction_id FROM prediction WHERE reaction_id IS NOT NULL)
+      ORDER BY reaction_id LIMIT 2`,
   );
   [reactionId, otherId] = rows.map((r) => r.reaction_id);
   const add = (rid: string, value: string, score: number) =>

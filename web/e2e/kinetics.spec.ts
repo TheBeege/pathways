@@ -13,7 +13,7 @@ test("reaction and gene pages carry enzyme speed data when there is some", async
   const section = page.locator("#kinetics");
   if (body.kinetics.length) {
     await expect(section.getByRole("heading", { name: "How fast and what controls it" })).toBeVisible();
-    await expect(section.getByText("CC BY 4.0")).toBeVisible();
+    await expect(section.getByText("CC BY 4.0").first()).toBeVisible();
   } else {
     await expect(section).toHaveCount(0);
   }

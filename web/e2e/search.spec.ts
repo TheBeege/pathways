@@ -11,7 +11,7 @@ test("search finds common spellings and identifiers", async ({ request }) => {
   expect((await searchFor(request, "pyruvic acid")).find((h) => h.exact)).toMatchObject({ label: "pyruvate" });
   expect((await searchFor(request, "chebi:422"))[0]).toMatchObject({ label: "L-lactate" });
   expect((await searchFor(request, "hmdb0000190"))[0]).toMatchObject({ label: "L-lactate" });
-  expect((await searchFor(request, "23444"))[0]).toMatchObject({ type: "reaction", exact: true });
+  expect((await searchFor(request, "23447"))[0]).toMatchObject({ type: "reaction", exact: true });
 });
 
 test("a metabolite name leads with the metabolite, and same-name reactions show their compartment", async ({
@@ -19,7 +19,7 @@ test("a metabolite name leads with the metabolite, and same-name reactions show 
 }) => {
   await page.goto("/search?q=lactate");
   await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText("Metabolites");
-  await page.goto("/search?q=RHEA:23444");
+  await page.goto("/search?q=RHEA:23447");
   await expect(page.getByText(/EC 1\.1\.1\.27 · Cytosol/)).toBeVisible();
   await expect(page.getByText(/EC 1\.1\.1\.27 · Mitochondria/)).toBeVisible();
 });

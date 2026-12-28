@@ -9,6 +9,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import postgres from "postgres";
 import { APP_USER_FILTER, PRIVATE_TABLES, scrubRow } from "./snapshot-privacy";
+import { dumpSnapshot } from "./snapshot-dump";
 
 async function main() {
   const url = process.env.DATABASE_URL;
@@ -36,8 +37,8 @@ async function main() {
     console.log(`${table}: ${rows.length} rows`);
   }
   await dst.exec("REFRESH MATERIALIZED VIEW gap");
-  const blob = await dst.dumpDataDir("gzip");
-  fs.writeFileSync(file, Buffer.from(await blob.arrayBuffer()));
+  const packed = await dumpSnapshot(dst);
+  fs.writeFileSync(file, packed);
   await src.end();
   await dst.close();
   console.log(`Wrote ${file}`);

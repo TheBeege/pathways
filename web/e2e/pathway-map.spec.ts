@@ -7,10 +7,13 @@ type Cy = {
 
 test("the pathway map draws metabolites, cofactor notes and split hubs, and downloads as PNG", async ({ page }) => {
   await page.goto("/pathways/pyruvate-metabolism");
-  await page.waitForFunction(() => {
-    const cy = (window as unknown as { __pathwayMap?: Cy }).__pathwayMap;
-    return !!cy && cy.nodes().length > 0;
-  });
+  const reactions = () =>
+    page.evaluate(() => (window as unknown as { __pathwayMap?: Cy }).__pathwayMap?.nodes("[kind='reaction']").length ?? 0);
+  await expect.poll(reactions).toBeGreaterThan(0);
+  // It opens on the main route; hubs repeat only on the full map.
+  const onRoute = await reactions();
+  await page.getByRole("group", { name: "How much to draw" }).getByText("All reactions").click();
+  await expect.poll(reactions).toBeGreaterThan(onRoute);
   const stats = await page.evaluate(() => {
     const cy = (window as unknown as { __pathwayMap: Cy & { nodes: (s?: string) => never } }).__pathwayMap as unknown as {
       nodes: (s?: string) => Array<{ visible: () => boolean; data: (k: string) => unknown }> & { length: number };
