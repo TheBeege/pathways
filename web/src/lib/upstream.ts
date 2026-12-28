@@ -11,7 +11,8 @@
  * has reviewed it and closed the gap as "not in humans".
  */
 import { query, tableExists } from "./db";
-import { isCurator } from "./domain";
+import { formatCoefficient, isCurator, type Participant } from "./domain";
+import { humanGemIssueUrl, type ReactionQuality } from "./quality";
 
 export const MIN_REVIEWERS = 2;
 
@@ -111,4 +112,63 @@ export async function getUpstreamStatus(reactionId: string): Promise<UpstreamSta
 
 export function citationText(c: { kind: string; ref: string }): string {
   return c.kind === "pmid" ? `PMID:${c.ref}` : c.kind === "doi" ? `doi:${c.ref}` : c.ref;
+}
+
+function equationText(participants: Participant[], reversible: boolean): string {
+  const side = (sign: number) =>
+    participants
+      .filter((p) => Math.sign(p.stoichiometry) === sign)
+      .map((p) => `${Math.abs(p.stoichiometry) === 1 ? "" : `${formatCoefficient(Math.abs(p.stoichiometry))} `}${p.name}[${p.compartment_id}]`)
+      .join(" + ");
+  return `${side(-1)} ${reversible ? "<=>" : "=>"} ${side(1)}`;
+}
+
+/** The prefilled Human-GEM issue for a reaction, or null and what it's still waiting for. */
+export function upstreamDraft(
+  reaction: { id: string; name: string; reversible: boolean; participants: Participant[]; gene_rule: string | null },
+  q: Pick<ReactionQuality, "absence">,
+  status: UpstreamStatus,
+  pageUrl: string,
+): { issue: string | null; waiting: string[] } {
+  const current = [
+    `\`${reaction.id}\` (${reaction.name}) currently reads:`,
+    "",
+    "```",
+    equationText(reaction.participants, reaction.reversible),
+    `GPR: ${reaction.gene_rule || "(none)"}`,
+    "```",
+  ].join("\n");
+  // Only fixes people here have reviewed get a drafted Human-GEM issue (see lib/upstream.ts).
+  const readyEnzymes = status.enzymes.filter((e) => !e.missing.length);
+  const pendingEnzymes = status.enzymes.filter((e) => e.missing.length);
+  const reviewerText = (names: string[]) => names.join(", ");
+  const issue =
+    q.absence && status.absence
+      ? humanGemIssueUrl({
+          title: `\`${reaction.id}\` needs an enzyme humans don't have (${q.absence.symbol ?? "no human gene"})`,
+          current,
+          evidence: [
+            `**Human gene status:** ${q.absence.detail}`,
+            `**Reviewed on Pathways** by curator ${status.absence.curator.name}: ${status.absence.note}`,
+          ],
+          proposal: [`**Remove \`${reaction.id}\`** from the human model, or keep it with a note that humans lack the enzyme.`],
+          pageUrl,
+        })
+      : readyEnzymes.length
+        ? humanGemIssueUrl({
+            title: `Add ${readyEnzymes.map((e) => e.symbol).join(", ")} as the enzyme for \`${reaction.id}\``,
+            current,
+            evidence: readyEnzymes.map(
+              (e) =>
+                `**${e.symbol}:** ${citationText(e.citation!)}. Accepted on Pathways after review by ${reviewerText(e.reviewers.map((r) => r.name))}.`,
+            ),
+            proposal: [`**Set the GPR of \`${reaction.id}\`** to include ${readyEnzymes.map((e) => e.symbol).join(" or ")}.`],
+            pageUrl,
+          })
+        : null;
+  // Why there's no draft yet, for things that could become one.
+  const waiting: string[] = [];
+  if (q.absence && !status.absence) waiting.push("the \u201chumans lack this enzyme\u201d finding needs a curator to review it and close the gap as not in humans");
+  if (!issue) for (const e of pendingEnzymes) waiting.push(`${e.symbol} still needs ${e.missing.join(", ")}`);
+  return { issue, waiting };
 }

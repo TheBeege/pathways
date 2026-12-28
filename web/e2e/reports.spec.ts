@@ -41,10 +41,10 @@ test("signed-out visitors are asked to sign in to report", async ({ page }) => {
 });
 
 test("missing citations don't count against completeness", async ({ page }) => {
-  // Glycolysis has 43 reactions: one with no known enzyme, one with unmapped chemistry, and
-  // many without a citation in the model. Only the first two count.
+  // Glycolysis has 43 reactions: one with no known enzyme, two with unmapped chemistry, and
+  // many without a citation in the model. Only the first three count.
   await page.goto("/pathways/glycolysis-gluconeogenesis");
-  await expect(page.getByText("95% complete").first()).toBeVisible();
+  await expect(page.getByText("93% complete").first()).toBeVisible();
 });
 
 test("the Report a problem link opens the form, and sign-in brings you back to it", async ({ page }) => {

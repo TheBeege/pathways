@@ -1,16 +1,15 @@
 import { expect, test } from "@playwright/test";
 
-// The demo snapshot has no paper details from Europe PMC, so cited reactions show as "Cited"
-// (papers we can't classify yet). The strong/moderate rules are tested in importers/tests/test_evidence_type.py.
+// The rules behind each level are tested in importers/tests/test_evidence_type.py.
 
 test("reaction page says how sure we are and what each citation is", async ({ page }) => {
   await page.goto("/reactions/MAR04388");
   const line = page.getByTestId("trust-line");
-  await expect(line).toContainText("Cited: 4 papers");
-  await expect(line).toContainText("Of 4 cited papers: 4 not yet classified");
-  await expect(page.locator("#evidence li").first()).toContainText("Not yet classified");
+  await expect(line).toContainText(/Strong: \d+ human stud/);
+  await expect(line).toContainText(/Of \d+ cited papers: \d+ studied humans/);
+  await expect(page.locator("#evidence li").first()).toContainText(/ECO:\d+/);
   // The header badge links to the evidence.
-  await page.locator('a[href="#evidence"] [data-trust="cited"]').click();
+  await page.locator('a[href="#evidence"] [data-trust="strong"]').click();
   await expect(page).toHaveURL(/#evidence$/);
 });
 

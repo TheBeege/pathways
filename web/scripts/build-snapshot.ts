@@ -10,6 +10,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import postgres from "postgres";
 import { APP_USER_FILTER, PRIVATE_TABLES, scrubRow } from "./snapshot-privacy";
+import { dumpSnapshot } from "./snapshot-dump";
 
 /** Imported data, and what is computed from it. Every other public table must be in PRIVATE_TABLES. */
 const TABLES = [
@@ -103,10 +104,10 @@ async function main() {
   await dst.exec("REFRESH MATERIALIZED VIEW gap_left_out");
   await dst.exec("VACUUM ANALYZE");
 
-  const blob = await dst.dumpDataDir("gzip");
+  const packed = await dumpSnapshot(dst);
   const out = path.resolve(__dirname, "../data/snapshot.tar.gz");
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, Buffer.from(await blob.arrayBuffer()));
+  fs.writeFileSync(out, packed);
   console.log(`Wrote ${out} (${(fs.statSync(out).size / 1e6).toFixed(1)} MB)`);
   await src.end();
   await dst.close();

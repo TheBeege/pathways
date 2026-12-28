@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { dumpSnapshot } from "./snapshot-dump";
 
 async function main() {
   const file = path.join(process.cwd(), "data", "snapshot.tar.gz");
@@ -26,8 +27,8 @@ async function main() {
     });
     console.log(`Applied ${name}`);
   }
-  const blob = await db.dumpDataDir("gzip");
-  fs.writeFileSync(file, Buffer.from(await blob.arrayBuffer()));
+  const packed = await dumpSnapshot(db);
+  fs.writeFileSync(file, packed);
   console.log(`Wrote ${file}`);
   await db.close();
 }

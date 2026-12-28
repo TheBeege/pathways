@@ -131,7 +131,10 @@ async function connectSnapshot(): Promise<Backend> {
   const { PGlite } = await import("@electric-sql/pglite");
   const file = path.join(process.cwd(), "data", "snapshot.tar.gz");
   const buf = fs.readFileSync(file);
-  const db = await PGlite.create({ loadDataDir: new Blob([buf]) });
+  const db = await PGlite.create({
+    loadDataDir: new Blob([buf]),
+    parsers: { 1700: Number }, // numeric as a number, like connectPostgres
+  });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const run = (target: any): Query => async (text, params = []) => {
     const res = await target.query(text, params);
